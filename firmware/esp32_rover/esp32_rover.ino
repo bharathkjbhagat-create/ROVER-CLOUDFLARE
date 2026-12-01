@@ -11,7 +11,6 @@
 #include <TinyGPSPlus.h>
 #include <esp_task_wdt.h>
 #include "mbedtls/md.h"
-#include "mbedtls/sha256.h"
 #include "config.h"
 #include "nav_core.h"
 
@@ -85,7 +84,10 @@ static void journal(const char *type, const char *msg, const char *sev, bool off
 // ------------------------------------------------------------------ crypto -
 static String hexOf(const uint8_t *b, size_t n) { String s; for (size_t i = 0; i < n; i++) { char t[3]; snprintf(t, 3, "%02x", b[i]); s += t; } return s; }
 static String sha256Hex(const String &data) {
-  uint8_t out[32]; mbedtls_sha256((const unsigned char *)data.c_str(), data.length(), out, 0); return hexOf(out, 32);
+  uint8_t out[32];
+  const mbedtls_md_info_t *info = mbedtls_md_info_from_type(MBEDTLS_MD_SHA256);
+  if (!info || mbedtls_md(info, (const unsigned char *)data.c_str(), data.length(), out) != 0) return "";
+  return hexOf(out, sizeof out);
 }
 static String hmacHex(const String &key, const String &msg) {
   uint8_t out[32]; mbedtls_md_context_t c; mbedtls_md_init(&c);
