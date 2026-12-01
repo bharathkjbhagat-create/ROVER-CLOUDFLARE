@@ -2,7 +2,7 @@ import { chromium } from "playwright";
 import fs from "node:fs/promises";
 import path from "node:path";
 
-const base = (process.env.DEFENX_BASE_URL || "https://defenx.bindukjagadish.workers.dev").replace(/\/$/, "");
+const base = (process.env.DEFENX_BASE_URL || "https://defenx.bharathkj2906.workers.dev").replace(/\/$/, "");
 const outDir = path.resolve("artifacts/browser-audit");
 await fs.mkdir(outDir, { recursive: true });
 
