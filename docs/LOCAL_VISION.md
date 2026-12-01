@@ -20,7 +20,7 @@ Set `DEFENX_AI_ALLOWED_ORIGINS` to comma-separated exact origins for the dashboa
 ## Run
 
 ```bat
-set DEFENX_AI_ALLOWED_ORIGINS=https://defenx.bindukjagadish.workers.dev,http://127.0.0.1:5000,http://localhost:5000
+set DEFENX_AI_ALLOWED_ORIGINS=https://defenx.bharathkj2906.workers.dev,http://127.0.0.1:5000,http://localhost:5000
 python -m uvicorn tools.local_ai_server.ai_server:app --host 127.0.0.1 --port 8000 --workers 1
 ```
 
