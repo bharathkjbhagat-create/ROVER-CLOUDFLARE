@@ -90,18 +90,41 @@ static String sha256Hex(const String &data) {
   return hexOf(out, sizeof out);
 }
 static String hmacHex(const String &key, const String &msg) {
-  uint8_t out[32];
+  // Implement HMAC-SHA256 using the stable digest API. ESP-IDF's bundled
+  // mbedTLS build may disable the dedicated HMAC wrapper functions.
+  uint8_t keyBlock[64] = {0};
+  uint8_t innerPad[64], outerPad[64], innerHash[32], out[32];
   const mbedtls_md_info_t *info = mbedtls_md_info_from_type(MBEDTLS_MD_SHA256);
   if (!info) return "";
+
+  if (key.length() > sizeof keyBlock) {
+    if (mbedtls_md(info, (const unsigned char *)key.c_str(), key.length(), keyBlock) != 0) return "";
+  } else if (key.length()) {
+    memcpy(keyBlock, key.c_str(), key.length());
+  }
+
+  for (size_t i = 0; i < sizeof keyBlock; ++i) {
+    innerPad[i] = keyBlock[i] ^ 0x36;
+    outerPad[i] = keyBlock[i] ^ 0x5c;
+  }
+
   mbedtls_md_context_t ctx;
   mbedtls_md_init(&ctx);
-  int rc = mbedtls_md_setup(&ctx, info, 1);
-  if (rc == 0) rc = mbedtls_md_hmac_starts(
-      &ctx, (const unsigned char *)key.c_str(), key.length());
-  if (rc == 0) rc = mbedtls_md_hmac_update(
-      &ctx, (const unsigned char *)msg.c_str(), msg.length());
-  if (rc == 0) rc = mbedtls_md_hmac_finish(&ctx, out);
+  int rc = mbedtls_md_setup(&ctx, info, 0);
+  if (rc == 0) rc = mbedtls_md_starts(&ctx);
+  if (rc == 0) rc = mbedtls_md_update(&ctx, innerPad, sizeof innerPad);
+  if (rc == 0) rc = mbedtls_md_update(&ctx, (const unsigned char *)msg.c_str(), msg.length());
+  if (rc == 0) rc = mbedtls_md_finish(&ctx, innerHash);
+  if (rc == 0) rc = mbedtls_md_starts(&ctx);
+  if (rc == 0) rc = mbedtls_md_update(&ctx, outerPad, sizeof outerPad);
+  if (rc == 0) rc = mbedtls_md_update(&ctx, innerHash, sizeof innerHash);
+  if (rc == 0) rc = mbedtls_md_finish(&ctx, out);
   mbedtls_md_free(&ctx);
+
+  memset(keyBlock, 0, sizeof keyBlock);
+  memset(innerPad, 0, sizeof innerPad);
+  memset(outerPad, 0, sizeof outerPad);
+  memset(innerHash, 0, sizeof innerHash);
   if (rc != 0) return "";
   return hexOf(out, sizeof out);
 }
