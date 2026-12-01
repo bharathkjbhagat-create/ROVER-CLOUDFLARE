@@ -92,9 +92,17 @@ static String sha256Hex(const String &data) {
 static String hmacHex(const String &key, const String &msg) {
   uint8_t out[32];
   const mbedtls_md_info_t *info = mbedtls_md_info_from_type(MBEDTLS_MD_SHA256);
-  if (!info || mbedtls_md_hmac(info,
-      (const unsigned char *)key.c_str(), key.length(),
-      (const unsigned char *)msg.c_str(), msg.length(), out) != 0) return "";
+  if (!info) return "";
+  mbedtls_md_context_t ctx;
+  mbedtls_md_init(&ctx);
+  int rc = mbedtls_md_setup(&ctx, info, 1);
+  if (rc == 0) rc = mbedtls_md_hmac_starts(
+      &ctx, (const unsigned char *)key.c_str(), key.length());
+  if (rc == 0) rc = mbedtls_md_hmac_update(
+      &ctx, (const unsigned char *)msg.c_str(), msg.length());
+  if (rc == 0) rc = mbedtls_md_hmac_finish(&ctx, out);
+  mbedtls_md_free(&ctx);
+  if (rc != 0) return "";
   return hexOf(out, sizeof out);
 }
 static bool constTimeEq(const String &a, const String &b) { if (a.length() != b.length()) return false; uint8_t d = 0; for (size_t i = 0; i < a.length(); i++) d |= a[i] ^ b[i]; return d == 0; }
