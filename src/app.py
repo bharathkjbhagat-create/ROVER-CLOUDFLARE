@@ -826,8 +826,11 @@ CREATE TABLE IF NOT EXISTS device_loss_events (
 
 def sync_worker_bindings(env):
     """Refresh module-level config after Cloudflare Worker bindings are attached."""
-    global CF_ENV, DATABASE_URL, NEON_DIRECT_DATABASE_URL, ADMIN_USERNAME, ADMIN_PASSWORD, ADMIN_PASSWORD_HASH
+    global CF_ENV, DATABASE_URL, NEON_DIRECT_DATABASE_URL, ADMIN_USERNAME, ADMIN_PASSWORD, ADMIN_PASSWORD_HASH, SESSION_SECRET_DEDICATED
     CF_ENV = env
+    # Worker bindings are attached at request time in Pyodide; refresh this
+    # diagnostic from the live binding instead of the import-time env proxy.
+    SESSION_SECRET_DEDICATED = bool(str(_config("SESSION_SECRET", "") or "").strip())
     DATABASE_URL = str(_config("DATABASE_URL", "") or "").strip()
     NEON_DIRECT_DATABASE_URL = str(_config("NEON_DIRECT_DATABASE_URL", "") or "").strip()
     ADMIN_USERNAME = str(_config("ADMIN_USERNAME", "ADMIN") or "ADMIN").strip().upper()
