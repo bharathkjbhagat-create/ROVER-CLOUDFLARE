@@ -27,7 +27,7 @@ camera frame to the authenticated same-origin endpoint `POST /api/yolo/detect`. 
 * `GET /api/yolo/status` reports only `configured: true|false`. Failures (not configured, upstream 401/429/5xx, network) are shown to the operator, never hidden.
 
 ## Production
-https://defenx.bindukjagadish.workers.dev
+https://defenx.bharathkj2906.workers.dev
 
 ## Required GitHub Actions secrets
 - CLOUDFLARE_API_TOKEN
