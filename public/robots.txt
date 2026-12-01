@@ -8,4 +8,4 @@ Allow: /sitemap.xml
 Disallow: /
 Disallow: /api/
 
-Sitemap: https://defenx.bindukjagadish.workers.dev/sitemap.xml
+Sitemap: https://defenx.bharathkj2906.workers.dev/sitemap.xml
