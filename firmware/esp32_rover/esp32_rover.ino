@@ -90,11 +90,12 @@ static String sha256Hex(const String &data) {
   return hexOf(out, sizeof out);
 }
 static String hmacHex(const String &key, const String &msg) {
-  uint8_t out[32]; mbedtls_md_context_t c; mbedtls_md_init(&c);
-  mbedtls_md_setup(&c, mbedtls_md_info_from_type(MBEDTLS_MD_SHA256), 1);
-  mbedtls_md_hmac_starts(&c, (const unsigned char *)key.c_str(), key.length());
-  mbedtls_md_hmac_update(&c, (const unsigned char *)msg.c_str(), msg.length());
-  mbedtls_md_hmac_finish(&c, out); mbedtls_md_free(&c); return hexOf(out, 32);
+  uint8_t out[32];
+  const mbedtls_md_info_t *info = mbedtls_md_info_from_type(MBEDTLS_MD_SHA256);
+  if (!info || mbedtls_md_hmac(info,
+      (const unsigned char *)key.c_str(), key.length(),
+      (const unsigned char *)msg.c_str(), msg.length(), out) != 0) return "";
+  return hexOf(out, sizeof out);
 }
 static bool constTimeEq(const String &a, const String &b) { if (a.length() != b.length()) return false; uint8_t d = 0; for (size_t i = 0; i < a.length(); i++) d |= a[i] ^ b[i]; return d == 0; }
 static String randomNonce() { uint8_t b[12]; esp_fill_random(b, sizeof b); return hexOf(b, sizeof b); }
