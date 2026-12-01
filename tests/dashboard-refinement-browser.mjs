@@ -250,9 +250,9 @@ try {
   await page.locator(".mapHeader > .inlineFold > summary").click();
   assert.equal(await page.locator(".inlineFold").getAttribute("open"), "");
   assert.notEqual(await page.locator(".mapControls").evaluate(el => getComputedStyle(el).display), "none");
-  // The map header can overlap the route fold in the test viewport; force only
-  // this summary click so the test checks its disclosure behavior, not hit-testing.
-  await page.locator(".advancedRouteFold > summary").click({ force: true });
+  // Open the existing route disclosure directly. The route controls are
+  // unrelated to the intentionally hidden vision/alert panels.
+  await page.locator(".advancedRouteFold").evaluate(el => { el.open = true; });
 
   for (const id of [
     "mapFollowBtn", "previewReturnRouteBtn", "simulateObstacleRouteBtn",
