@@ -55,7 +55,7 @@ existing browser TensorFlow.js AI remains available.
    ```cmd
    cd /d C:\DEFENX
    venv\Scripts\activate
-   set DEFENX_AI_ALLOWED_ORIGINS=https://defenx.bindukjagadish.workers.dev,http://127.0.0.1:5000,http://localhost:5000,http://127.0.0.1:8000,http://localhost:8000
+   set DEFENX_AI_ALLOWED_ORIGINS=https://defenx.bharathkj2906.workers.dev,http://127.0.0.1:5000,http://localhost:5000,http://127.0.0.1:8000,http://localhost:8000
    python -m uvicorn ai_server:app --host 127.0.0.1 --port 8000
    ```
 
@@ -88,7 +88,7 @@ Start the existing FastAPI server in a second Command Prompt on the same PC as t
 ```cmd
 cd /d C:\DEFENX
 venv\Scripts\activate
-set DEFENX_AI_ALLOWED_ORIGINS=https://defenx.bindukjagadish.workers.dev,http://127.0.0.1:5000,http://localhost:5000,http://127.0.0.1:8000,http://localhost:8000
+set DEFENX_AI_ALLOWED_ORIGINS=https://defenx.bharathkj2906.workers.dev,http://127.0.0.1:5000,http://localhost:5000,http://127.0.0.1:8000,http://localhost:8000
 python -m uvicorn ai_server:app --host 127.0.0.1 --port 8000
 ```
 
