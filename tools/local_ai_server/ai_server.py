@@ -281,7 +281,7 @@ def create_app(engine: VisionEngine | None = None) -> FastAPI:
 
     app = FastAPI(title="DEFENX Local Vision", version="1.0", lifespan=lifespan)
     from fastapi.middleware.cors import CORSMiddleware
-    origins = os.getenv("DEFENX_AI_ALLOWED_ORIGINS", "https://defenx.bindukjagadish.workers.dev,http://127.0.0.1:5000,http://localhost:5000").split(",")
+    origins = os.getenv("DEFENX_AI_ALLOWED_ORIGINS", "https://defenx.bharathkj2906.workers.dev,http://127.0.0.1:5000,http://localhost:5000").split(",")
     allowed_origins = [origin.strip() for origin in origins if origin.strip()]
     app.add_middleware(CORSMiddleware, allow_origins=allowed_origins, allow_methods=["GET", "POST", "DELETE", "OPTIONS"], allow_headers=["*"], allow_credentials=False)
 
