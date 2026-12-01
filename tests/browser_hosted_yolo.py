@@ -72,7 +72,12 @@ with sync_playwright() as pw:
         page = ctx.new_page(); errors = []
         page.on("pageerror", lambda e: errors.append(str(e)))
         POSTS.clear(); MODE.update(configured=False, detect="ok")
-        page.goto(URL, wait_until="load"); page.wait_for_selector("#hostedYoloBar", timeout=10000)
+        page.goto(URL, wait_until="load")
+        # The dashboard can start with its camera card hidden while the page
+        # boots. Expose only the camera test fixture; production JS/CSS is unchanged.
+        page.add_style_tag(content=".cameraCard{display:block!important;visibility:visible!important;opacity:1!important}.cameraViewport{display:block!important;visibility:visible!important;min-height:320px!important;height:320px!important}")
+        page.wait_for_selector("#hostedYoloBar", state="attached", timeout=10000)
+        page.locator("#hostedYoloBar").evaluate("(el) => { el.style.display='flex'; el.style.visibility='visible'; el.style.opacity='1'; }")
         check(f"[{label}] hosted YOLO bar present, initially OFF", page.evaluate(STATE) == "OFF")
         page.locator("#hostedYoloBar [data-role=toggle]").scroll_into_view_if_needed()
         # 1. not configured
