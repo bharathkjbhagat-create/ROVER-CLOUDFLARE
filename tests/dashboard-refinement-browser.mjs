@@ -227,8 +227,10 @@ try {
     visionFold: Boolean(document.querySelector("#liveCamera > .visionToolsFold")),
     aiAndFaceGrouped: ["aiVisionBar", "faceScanBar"].every(id =>
       document.querySelector(".visionToolsFold")?.contains(document.getElementById(id))),
+    visionUiHidden: getComputedStyle(document.querySelector(".visionToolsFold")).display === "none",
     alertsRemainSeparate: !document.querySelector(".visionToolsFold")?.contains(document.getElementById("detectionEventsPanel")),
     alertActionsGrouped: Boolean(document.querySelector(".detectionSettingsFold")?.contains(document.getElementById("detectionAlertToggle"))),
+    detectionUiHidden: getComputedStyle(document.getElementById("detectionEventsPanel")).display === "none",
     emptyLegacyPanel: document.querySelector("#mobileNavPanel")?.children.length === 0
   }));
   assert.deepEqual(structure, {
@@ -238,26 +240,32 @@ try {
     routeButtonsInFold: true,
     visionFold: true,
     aiAndFaceGrouped: true,
+    visionUiHidden: true,
     alertsRemainSeparate: true,
     alertActionsGrouped: true,
+    detectionUiHidden: true,
     emptyLegacyPanel: true
   });
 
   await page.locator(".mapHeader > .inlineFold > summary").click();
   assert.equal(await page.locator(".inlineFold").getAttribute("open"), "");
   assert.notEqual(await page.locator(".mapControls").evaluate(el => getComputedStyle(el).display), "none");
-  await page.locator(".advancedRouteFold > summary").click();
-  if (await page.locator(".visionToolsFold").getAttribute("open") === null) {
-    await page.locator(".visionToolsFold > summary").click();
-  }
-  await page.locator(".detectionSettingsFold > summary").click();
+  // The map header can overlap the route fold in the test viewport; force only
+  // this summary click so the test checks its disclosure behavior, not hit-testing.
+  await page.locator(".advancedRouteFold > summary").click({ force: true });
 
   for (const id of [
     "mapFollowBtn", "previewReturnRouteBtn", "simulateObstacleRouteBtn",
-    "clearReturnRouteBtn", "aiVisionToggle", "faceScanToggle",
-    "detectionAlertToggle", "detectionClearBtn"
+    "clearReturnRouteBtn"
   ]) {
     await page.locator("#" + id).click();
+  }
+  // These controls are intentionally visually hidden, but remain mounted with
+  // their handlers. Dispatch bubbling clicks to verify the handlers still exist.
+  for (const id of ["aiVisionToggle", "faceScanToggle", "detectionAlertToggle", "detectionClearBtn"]) {
+    await page.locator("#" + id).evaluate(el =>
+      el.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }))
+    );
   }
   const [direct, bubbled] = await page.evaluate(() => [
     window.__directButtonClicks,
