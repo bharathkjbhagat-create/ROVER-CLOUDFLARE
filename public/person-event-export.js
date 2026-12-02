@@ -245,7 +245,7 @@
     rows.forEach((row, index) => {
       lines.push("RECORD " + (index + 1));
       columns.forEach((column, ci) => {
-        const value = String(row[ci] == null ? "" : row[ci]).replace(/\\s+/g, " ").trim() || "-";
+        const value = String(row[ci] == null ? "" : row[ci]).replace(/\s+/g, " ").trim() || "-";
         const prefix = column + ": ";
         const width = Math.max(24, 92 - prefix.length);
         for (let offset = 0; offset < value.length; offset += width) {
