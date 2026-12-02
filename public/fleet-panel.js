@@ -11,14 +11,14 @@
   let data = null, fails = 0, pollTimer = null, me = null, primary = "ROVER-01", busy = false;
   const FLEET_CMDS = new Set(["FORWARD", "REVERSE", "LEFT", "RIGHT", "STOP", "EMERGENCY_STOP", "RESET_ESTOP", "RETURN_TO_BASE", "CANCEL_RETURN"]);
 
-  const conn = $("span", { className: "fleetConn", textContent: "CONNECTING" }); conn.dataset.s = "connecting";
+  const conn = $("span", { className: "fleetConn", textContent: "FLEET SYNC" }); conn.dataset.s = "connecting";
   const banner = $("div", { className: "fleetBanner" });
   const cells = {}; const grid = $("div", { className: "fleetGrid fleetPrimaryGrid" });
   const detailGrid = $("div", { className: "fleetGrid fleetDetailGrid" });
-  ["CONNECTION", "STATE"].forEach(k => {
+  ["STATE", "AUTONOMY"].forEach(k => {
     const b = $("b", { textContent: "—" }); cells[k] = b; grid.appendChild($("div", {}, [$("span", { textContent: k }), b]));
   });
-  ["BATTERY", "AUTONOMY", "GPS", "OBSTACLE", "CAMERA", "RETURN TO BASE", "OFFLINE QUEUE"].forEach(k => {
+  ["BATTERY", "GPS", "OBSTACLE", "CAMERA", "RETURN TO BASE", "OFFLINE QUEUE"].forEach(k => {
     const b = $("b", { textContent: "—" }); cells[k] = b; detailGrid.appendChild($("div", {}, [$("span", { textContent: k }), b]));
   });
   const msg = $("div", { className: "fleetBanner", id: "fleetMsg" });
@@ -101,7 +101,6 @@
     else banner.className = "fleetBanner";
     if (!r || !s) { Object.keys(cells).forEach(k => set(k, r ? "NO DATA YET" : "—", "warn")); actionsState(false); return; }
     const online = r.online, fsm = s.fsm || "UNKNOWN";
-    set("CONNECTION", online ? "ONLINE" : "OFFLINE", online ? "ok" : "bad");
     set("STATE", s.estop ? "EMERGENCY STOP" : fsm.replace(/_/g, " "), s.estop || /FAILED|PAUSED/.test(fsm) ? "bad" : (/RTB/.test(fsm) ? "warn" : "ok"));
     set("AUTONOMY", s.offline_autonomy ? "OFFLINE AUTONOMY" : (s.caps && s.caps.autonomous_navigation === true ? "AVAILABLE" : "NOT CONFIRMED"), s.offline_autonomy ? "warn" : (s.caps && s.caps.autonomous_navigation === true ? "ok" : "warn"));
     set("GPS", s.gps_valid ? ("FIX · ±" + (s.accuracy_m !== undefined ? s.accuracy_m.toFixed(1) : "?") + " m · " + (s.gps_sats !== undefined ? s.gps_sats : "?") + " sats") : "GPS UNAVAILABLE", s.gps_valid ? "ok" : "bad");
@@ -143,7 +142,7 @@
       if (!r.ok) throw new Error("http " + r.status);
       data = j; primary = j.primary || primary; fails = 0; conn.dataset.s = "online"; conn.textContent = "SYNCED"; render();
       if (evTick++ % 4 === 0) loadEvents();
-    } catch (_) { fails++; conn.dataset.s = fails > 2 ? "offline" : "reconnecting"; conn.textContent = fails > 2 ? "SERVER OFFLINE" : "RECONNECTING"; }
+    } catch (_) { fails++; conn.dataset.s = fails > 2 ? "offline" : "reconnecting"; conn.textContent = fails > 2 ? "API OFFLINE" : "RECONNECTING"; }
     busy = false; pollTimer = setTimeout(poll, document.hidden ? 6000 : 1500);
   }
   buildActions();
