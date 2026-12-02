@@ -32,3 +32,10 @@
 .deviceTelemetryFold[open]>summary::after{content:"－"}
 .deviceTelemetryFold>.statusCard{margin:0;border:0;border-top:1px solid var(--line);border-radius:0;box-shadow:none}
 .deviceTelemetryFold .cardHeader{display:none}
+
+/* Additional live rover metrics displayed directly in My Device. */
+.deviceExtraMetrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;padding:10px 12px 12px}
+.deviceExtraMetrics>div{min-width:0;padding:9px 10px;border:1px solid var(--line);border-radius:9px;background:var(--panel,#09131d)}
+.deviceExtraMetrics span{display:block;color:var(--muted);font-size:10px;letter-spacing:.04em}
+.deviceExtraMetrics b{display:block;margin-top:4px;font-size:13px;overflow-wrap:anywhere}
+@media(max-width:420px){.deviceExtraMetrics{gap:6px;padding-inline:9px}.deviceExtraMetrics>div{padding:8px}}
