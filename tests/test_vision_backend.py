@@ -171,6 +171,7 @@ class VisionBackendTests(unittest.TestCase):
         rid = str(uuid.uuid4())
         for method, url in [("get", "/api/face-enrollments"), ("post", "/api/face-enrollments"),
                             ("get", f"/api/face-enrollments/{rid}/photo"), ("delete", f"/api/face-enrollments/{rid}"),
+                            ("get", "/api/face-recognition/status"), ("post", "/api/face-recognition/match"),
                             ("get", "/api/detection-alerts"), ("post", "/api/detection-alerts")]:
             self.assertEqual(getattr(anon, method)(url).status_code, 401, url)
 
