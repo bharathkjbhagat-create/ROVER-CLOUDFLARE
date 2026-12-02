@@ -6,8 +6,8 @@ on:
   workflow_dispatch:
   schedule:
     - cron: "17 */6 * * *"
-  # Run only after the production deploy workflow finishes. The job-level
-  # condition below prevents audits against an unsuccessful deployment.
+  # Run after every production deployment attempt. The deploy workflow has
+  # its own pass/fail gate; this audit independently checks the live edge.
   workflow_run:
     workflows: ["Deploy DEFENX to Cloudflare"]
     types: [completed]
@@ -22,7 +22,6 @@ concurrency:
 
 jobs:
   browser-audit:
-    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 8
     steps:
