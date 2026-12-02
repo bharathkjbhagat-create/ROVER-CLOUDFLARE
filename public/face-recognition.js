@@ -22,7 +22,7 @@
   let faceapi = null, modelPromise = null, modelReady = false;
   let wanted = true; // operator preference: scanning is on unless it was switched off
   try { wanted = localStorage.getItem(PREF) !== "off"; } catch (_) {}
-  let enrolled = [], storageMode = "none";
+  let enrolled = [], storageMode = "none", remoteEnrolledCount = 0;
   let tracker = new core.Tracker(), lastFaces = [], working = false;
   const cropCanvas = document.createElement("canvas");
   const cropCtx = cropCanvas.getContext("2d", { willReadFrequently: true });
@@ -75,13 +75,32 @@
         storageMode = "server";
         return;
       }
+      // The full registry is administrator-only. Ordinary authenticated users
+      // receive only a readiness/count response and use the server-side matcher.
+      const remote = await fetchJson("/api/face-recognition/status");
       enrolled = [];
-      storageMode = "none";
+      if (remote.response.ok && remote.data.ok && remote.data.storage === "durable-object-encrypted") {
+        remoteEnrolledCount = Number(remote.data.enrolled_count) || 0;
+        storageMode = "remote";
+      } else {
+        storageMode = response.status === 401 || response.status === 403 ? "restricted" : "none";
+      }
     } catch (_) {
       // Biometric data must never fall back to unencrypted browser storage.
       enrolled = [];
       storageMode = "none";
     }
+  }
+
+  async function identifyDescriptor(descriptor) {
+    if (storageMode === "server") return core.matchIdentity(descriptor, enrolled);
+    if (storageMode !== "remote") return { state: "UNVERIFIED", confidence: 0 };
+    const { response, data } = await fetchJson("/api/face-recognition/match", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ descriptor })
+    });
+    if (!response.ok || !data.ok || !data.identity) throw new Error("Secure face matching unavailable");
+    return data.identity;
   }
 
   /* ---------------- live pipeline (called by ai-vision.js) ---------------- */
@@ -145,16 +164,16 @@
         const clarity = d.clarity || core.faceClarity(face);
         const mask = d.mask || { state: "UNCLEAR", confidence: 0 };
         // identity descriptor: refresh quickly until a stable vote exists, then slowly
-        const needs = storageMode === "server" && clarity.clear && descriptorBudget > 0 && (!d.descAt || now - d.descAt > (d.idHistory.length < 3 ? 900 : 6000));
+        const needs = (storageMode === "server" || storageMode === "remote") && clarity.clear && descriptorBudget > 0 && (!d.descAt || now - d.descAt > (d.idHistory.length < 3 ? 900 : 6000));
         if (needs) {
           descriptorBudget--;
           try {
             const descriptor = await descriptorFor(source, face.bbox);
             d.descAt = now;
-            if (descriptor) { d.idHistory.push(core.matchIdentity(descriptor, enrolled)); if (d.idHistory.length > 8) d.idHistory.shift(); }
+            if (descriptor) { d.idHistory.push(await identifyDescriptor(descriptor)); if (d.idHistory.length > 8) d.idHistory.shift(); }
           } catch (_) { d.descAt = now; }
         }
-        const identity = storageMode === "server" ? core.smoothIdentity(d.idHistory) : { state: "UNVERIFIED", confidence: 0, reason: "encrypted enrollment registry unavailable" };
+        const identity = (storageMode === "server" || storageMode === "remote") ? core.smoothIdentity(d.idHistory) : { state: "UNVERIFIED", confidence: 0, reason: "encrypted enrollment registry unavailable" };
         const spoof = ctx.isSpoofed ? ctx.isSpoofed(face.bbox) : null;
         const live = d.live.verified(now) && !spoof;
         const resolved = core.resolveFace({ clarity, mask, identity, live });
@@ -203,7 +222,7 @@
       const conf = f.identity === STATUS.RECOGNIZED || f.identity === STATUS.UNKNOWN ? " • " + Math.round(f.identityConfidence * 100) + "%" : "";
       const promptLabel = { blink: "BLINK", mouth: "OPEN AND CLOSE MOUTH", turn_left: "TURN HEAD LEFT", turn_right: "TURN HEAD RIGHT" };
       const prompt = f.liveChallenge ? " • ACTION " + ((f.challengeStep || 0) + 1) + "/3: " + (promptLabel[f.liveChallenge] || "FOLLOW PROMPT") : "";
-      const extra = (f.spoof ? " • " + STATUS.PHOTO : (f.reasons && f.reasons.length ? " • " + f.reasons.join(", ") : (f.identity === STATUS.UNVERIFIED && !f.live ? (storageMode !== "server" ? " • ENROLLED PROFILES UNAVAILABLE" : (f.possible ? " • MATCH: " + f.possible + " • confirm live action" : (f.identityVotes < 3 ? " • MATCHING FACE (" + (f.identityVotes || 0) + "/3)" : " • NO ENROLLED FACE MATCH"))) : ""))) + prompt;
+      const extra = (f.spoof ? " • " + STATUS.PHOTO : (f.reasons && f.reasons.length ? " • " + f.reasons.join(", ") : (f.identity === STATUS.UNVERIFIED && !f.live ? ((storageMode !== "server" && storageMode !== "remote") ? " • ENROLLED PROFILES UNAVAILABLE" : (f.possible ? " • MATCH: " + f.possible + " • confirm live action" : (f.identityVotes < 3 ? " • MATCHING FACE (" + (f.identityVotes || 0) + "/3)" : " • NO ENROLLED FACE MATCH"))) : ""))) + prompt;
       const maskText = f.mask + (f.mask === STATUS.NOT_CLEAR ? "" : " • " + Math.round(f.maskConfidence * 100) + "%");
       row.children[0].textContent = idLine + conf;
       row.children[1].textContent = maskText + extra;
@@ -220,12 +239,13 @@
     if (!sourceOk()) { setState("waiting", "WAITING FOR LIVE CAMERA"); return; }
     if (!wanted) { setState("paused", "FACE ID STOPPED BY OPERATOR"); return; }
     if (!modelReady) return;
-    if (storageMode !== "server") {
+    if (storageMode !== "server" && storageMode !== "remote") {
       const reason = storageMode === "restricted" ? "ENROLLMENT REGISTRY REQUIRES ADMIN SESSION" : "ENCRYPTED ENROLLMENT STORAGE UNAVAILABLE";
       setState("active", "FACE DETECTION LIVE • " + reason + " • NAME MATCHING UNAVAILABLE");
       return;
     }
-    setState("active", "FACE ID LIVE • " + enrolled.length + " ENROLLED (ENCRYPTED SERVER STORAGE)");
+    const total = storageMode === "server" ? enrolled.length : remoteEnrolledCount;
+    setState("active", "FACE ID LIVE • " + total + " ENROLLED (ENCRYPTED SERVER MATCHING)");
   }
   async function bootModels() {
     if (demoMode || !wanted || modelReady || state === "loading" || !sourceOk()) return;
