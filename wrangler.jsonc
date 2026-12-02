@@ -50,5 +50,34 @@
       "binding": "HYPERDRIVE",
       "id": "a8ee8cec855c484d9430b56023afbbde"
     }
-  ]
+  ],
+  "previews": {
+    "vars": {
+      "ENVIRONMENT": "preview"
+    },
+    "durable_objects": {
+      "bindings": [
+        {
+          "name": "REALTIME_HUB",
+          "class_name": "RealtimeHub"
+        }
+      ]
+    },
+    "ratelimits": [
+      {
+        "name": "LOGIN_RATE_LIMITER",
+        "namespace_id": "1002",
+        "simple": {
+          "limit": 10,
+          "period": 60
+        }
+      }
+    ],
+    "hyperdrive": [
+      {
+        "binding": "HYPERDRIVE",
+        "id": "8138ee532be448ca9b9f0141ca060620"
+      }
+    ]
+  }
 }
