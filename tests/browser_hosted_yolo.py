@@ -76,12 +76,14 @@ with sync_playwright() as pw:
         # The dashboard can start with its camera card hidden while the page
         # boots. Expose only the camera test fixture; production JS/CSS is unchanged.
         page.add_style_tag(content=".cameraCard{display:block!important;visibility:visible!important;opacity:1!important}.cameraViewport{display:block!important;visibility:visible!important;min-height:320px!important;height:320px!important}")
-        page.wait_for_selector("#hostedYoloBar", state="attached", timeout=10000)
-        page.locator("#hostedYoloBar").evaluate("(el) => { el.style.display='flex'; el.style.visibility='visible'; el.style.opacity='1'; }")
+        page.wait_for_selector("#hostedYoloBar", state="visible", timeout=10000)
+        visible_outside_fold = page.locator("#hostedYoloBar").evaluate(
+            "(el) => !el.closest('.visionToolsFold') && getComputedStyle(el).display !== 'none' && el.getBoundingClientRect().width > 0"
+        )
+        check(f"[{label}] hosted YOLO controls stay visible outside hidden AI fold", visible_outside_fold)
         check(f"[{label}] hosted YOLO bar present, initially OFF", page.evaluate(STATE) == "OFF")
-        # The bar can remain inside an off-screen/hidden camera wrapper in the test fixture.
-        # Invoke its real DOM click handler directly; this tests the same production listener.
-        def toggle(): page.locator("#hostedYoloBar [data-role=toggle]").evaluate("(el) => el.click()")
+        # Use a real Playwright click: hidden controls must fail this test, not bypass visibility.
+        def toggle(): page.locator("#hostedYoloBar [data-role=toggle]").click(timeout=5000)
         # 1. not configured
         toggle()
         check(f"[{label}] not configured -> clear message, no frame uploaded", wait_state(page, "NOT CONFIGURED") and not POSTS, page.evaluate(STATE))
