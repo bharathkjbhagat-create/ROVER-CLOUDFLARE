@@ -27,7 +27,10 @@
   bar.id = "hostedYoloBar";
   bar.dataset.state = "off";
   bar.innerHTML = "<b>HOSTED YOLO</b><span data-role=\"state\" role=\"status\" aria-live=\"polite\">OFF</span><button type=\"button\" data-role=\"toggle\" title=\"Start or stop hosted detection\">START</button><small class=\"hostedYoloPrivacy\">Downscaled live frames are sent to the configured provider while detection is on.</small>";
-  aiBar.insertAdjacentElement("afterend", bar);
+  // Keep the hosted detector usable when the compact dashboard hides the AI/face fold.
+  // The control bar must remain a visible sibling, not a child of that hidden fold.
+  const visionFold = aiBar.closest(".visionToolsFold");
+  (visionFold || aiBar).insertAdjacentElement("afterend", bar);
   const stateEl = bar.querySelector("[data-role=state]"), toggle = bar.querySelector("[data-role=toggle]");
 
   const canvas = document.createElement("canvas");
