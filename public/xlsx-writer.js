@@ -70,10 +70,17 @@
         ).join("") + '</row>'
       ).join("");
       const lastRow = all.length;
+      const columnWidths = columns.map((column, index) => {
+        const longest = Math.max(String(column).length, ...reportRows.slice(0, 250).map(row =>
+          String(row[index] == null ? "" : row[index]).length));
+        const width = Math.min(48, Math.max(12, Math.min(38, longest + 2)));
+        return '<col min="' + (index + 1) + '" max="' + (index + 1) +
+          '" width="' + width + '" customWidth="1"/>';
+      }).join("");
       const sheet = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
         '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">' +
         '<dimension ref="A1:' + (columns.length > 26 ? 'AZ' : String.fromCharCode(64 + columns.length)) + lastRow + '"/><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>' +
-        '<sheetFormatPr defaultRowHeight="15"/><sheetData>' + sheetRows + '</sheetData>' +
+        '<cols>' + columnWidths + '</cols><sheetFormatPr defaultRowHeight="18"/><sheetData>' + sheetRows + '</sheetData>' +
         '<autoFilter ref="A1:' + (columns.length > 26 ? 'AZ' : String.fromCharCode(64 + columns.length)) + lastRow + '"/></worksheet>';
       const files = [
         {name:"[Content_Types].xml",content:'<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
