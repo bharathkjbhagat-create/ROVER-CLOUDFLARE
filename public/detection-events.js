@@ -145,7 +145,27 @@
         const response = await fetch("/api/audit?limit=5000", { credentials: "same-origin", cache: "no-store" });
         const data = await response.json();
         if (!response.ok) throw new Error(data.error || "Admin access required");
-        const rows = buildRows(data.logs || []);
+        // Person-presence transitions are stored in /api/audit, while rich
+        // classified alerts are also exposed by /api/detection-alerts.
+        const rows = buildRows(Array.isArray(data.logs) ? data.logs : []);
+        const alertResponse = await fetch("/api/detection-alerts?limit=500", {
+          credentials: "same-origin", cache: "no-store"
+        });
+        if (alertResponse.ok) {
+          const alertData = await alertResponse.json();
+          const alertRows = (Array.isArray(alertData.alerts) ? alertData.alerts : []).map(a => [
+            a.at || "", "", "", "DETECTION_ALERT", a.label || a.category || "",
+            a.status || "", Number.isFinite(Number(a.confidence)) ? Math.round(Number(a.confidence) * 100) + "%" : "",
+            a.camera && a.camera.label ? a.camera.label : "", gpsText(a.gps),
+            [a.subject, a.mask, a.live_verified === true ? "Live verified" : ""].filter(Boolean).join(" • ")
+          ]);
+          const seen = new Set(rows.map(r => [r[0], r[3], r[4], r[5]].join("|")));
+          for (const row of alertRows) {
+            const key = [row[0], row[3], row[4], row[5]].join("|");
+            if (!seen.has(key)) { rows.push(row); seen.add(key); }
+          }
+        }
+        rows.sort((a, b) => String(b[0]).localeCompare(String(a[0])));
         if (format === "pdf") exportPdf(rows); else exportExcel(rows);
         status.textContent = rows.length ? "Person events exported (" + format.toUpperCase() + ")" : "Export created • no person events found";
       } catch (error) { status.textContent = error.message || "Could not export admin events"; }
