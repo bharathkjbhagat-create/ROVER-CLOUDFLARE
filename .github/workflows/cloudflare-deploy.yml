@@ -274,6 +274,9 @@ jobs:
           }
           fetch_until_marker "Camera WebRTC JavaScript" "/camera-webrtc.js?ci=$GITHUB_RUN_ID" "RTCPeerConnection" "/tmp/defenx-camera-sync.js"
           fetch_until_marker "Dashboard HTML camera loader" "/index.html?demo=1&ci=$GITHUB_RUN_ID" "camera-webrtc.js?v=20261114-online-01" "/tmp/defenx-camera-sync-index.html"
+          fetch_until_marker "Dashboard person-event export loader" "/index.html?demo=1&ci=$GITHUB_RUN_ID" "person-event-export.js?v=20261202-export-01" "/tmp/defenx-export-index.html"
+          fetch_until_marker "Person-event export data collector" "/person-event-export.js?ci=$GITHUB_RUN_ID" "collectExportRows" "/tmp/defenx-person-event-export.js"
+          fetch_until_marker "OpenXML XLSX writer" "/xlsx-writer.js?ci=$GITHUB_RUN_ID" "defenx-person-events.xlsx" "/tmp/defenx-xlsx-writer.js"
           db_health_ok=false
           for attempt in 1 2 3 4 5 6 7 8; do
             db_health_code="$(curl --connect-timeout 10 --max-time 22 -A 'Mozilla/5.0 (DEFENX database health check)' -sS -o /tmp/defenx-db-health.json -w '%{http_code}' "$base/api/health/database" || true)"
@@ -495,9 +498,18 @@ jobs:
           assert data.get("ok") is True and data.get("algorithm") == "AES-256-GCM", data
           PY
           echo "Cloudflare Web Crypto AES-GCM runtime check: PASS"
-          registry_code="$(curl -A 'Mozilla/5.0 (DEFENX encrypted registry migration check)' -sS -o /tmp/defenx-face-registry.json -w '%{http_code}' -b /tmp/defenx-cookies.txt "$base/api/face-enrollments")"
-          echo "/api/face-enrollments encrypted registry -> HTTP $registry_code"
-          test "$registry_code" = "200"
+          registry_code=""
+          for attempt in 1 2 3 4 5; do
+            registry_code="$(curl --connect-timeout 10 --max-time 25 -A 'Mozilla/5.0 (DEFENX encrypted registry migration check)' -sS -o /tmp/defenx-face-registry.json -w '%{http_code}' -b /tmp/defenx-cookies.txt "$base/api/face-enrollments" || true)"
+            echo "/api/face-enrollments encrypted registry -> HTTP $registry_code (attempt $attempt/5)"
+            if [ "$registry_code" = "200" ]; then break; fi
+            if [ "$attempt" -lt 5 ]; then sleep $((attempt * 3)); fi
+          done
+          if [ "$registry_code" != "200" ]; then
+            echo "Encrypted biometric registry remained unavailable after retries; response follows:"
+            cat /tmp/defenx-face-registry.json || true
+            exit 1
+          fi
           python - <<'PY'
           import json
           with open("/tmp/defenx-face-registry.json", encoding="utf-8") as handle:
