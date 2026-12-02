@@ -299,6 +299,15 @@ class FrontendControlTests(unittest.TestCase):
         self.assertIn('$("camRecordBtn")', self.js)
         self.assertNotIn('recording=!recording;const b=$("camRecordBtn")', self.js)
 
+    def test_enrolled_faces_never_alert_and_unknown_faces_alert(self):
+        events_js = (ROOT / "public" / "detection-events.js").read_text(encoding="utf-8")
+        self.assertIn('id="faceEnrollOpenBtn"', self.html)
+        self.assertIn("requireLiveness: false, alertKnown: false", self.face)
+        self.assertIn("live: resolved.liveVerified", self.face)
+        self.assertIn('unknown_face_unverified: "POSSIBLE UNKNOWN FACE • UNVERIFIED"', events_js)
+        self.assertIn("showFaceBanner", events_js)
+        self.assertIn('["unknown_person", "unknown_no_mask", "unknown_face_unverified"].includes(a.category)', events_js)
+
 
 if __name__ == "__main__":
     unittest.main()

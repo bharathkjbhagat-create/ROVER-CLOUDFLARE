@@ -193,16 +193,19 @@ class VisionEngine:
             aligned = self.face_recognizer.alignCrop(image, matching)
             feature = self.face_recognizer.feature(aligned).flatten().astype(np.float32)
             identity, similarity = "UNKNOWN", 0.0
-            ranked = []
+            best_by_person: dict[str, float] = {}
             for name, samples in gallery.items():
                 for sample in samples:
                     sample_vec = np.asarray(sample, dtype=np.float32)
                     denom = float(np.linalg.norm(feature) * np.linalg.norm(sample_vec))
-                    ranked.append((float(np.dot(feature, sample_vec) / denom) if denom else -1.0, name))
-            ranked.sort(reverse=True)
+                    score = float(np.dot(feature, sample_vec) / denom) if denom else -1.0
+                    if score > best_by_person.get(name, -2.0):
+                        best_by_person[name] = score
+            ranked = sorted(((score, name) for name, score in best_by_person.items()), reverse=True)
             if ranked and ranked[0][0] >= 0.42 and (len(ranked) == 1 or ranked[0][0] - ranked[1][0] >= 0.06):
                 similarity, identity = ranked[0]
-            results.append({"identity": identity, "match_status": "recognized" if identity != "UNKNOWN" else "unknown",
+            status = "recognized" if identity != "UNKNOWN" else "unknown"
+            results.append({"identity": identity, "match_status": status, "alert": status == "unknown",
                             "detection_confidence": round(float(matching[-1]), 4), "similarity": round(float(similarity), 4), "box": box})
         return results
 
@@ -250,16 +253,17 @@ class VisionEngine:
                                "source": source, "class_id": cid, "class_name": item["class_name"],
                                "confidence": item["confidence"], "box": item["box"], "track_id": item["track_id"], "message": label + " detected"})
         for face in faces:
-            if face["match_status"] == "recognized":
+            # Enrolled/known faces never raise an alert; only unknown faces alert.
+            if face["match_status"] == "unknown":
                 key = "face:" + str(face["track_id"])
                 present_alerts.add(key)
                 if monotonic_now - self.alert_last_seen.get(key, 0) < 10:
                     continue
                 self.alert_last_seen[key] = monotonic_now
-                events.append({"event_id": str(uuid.uuid4()), "type": "face_recognized", "timestamp": timestamp,
+                events.append({"event_id": str(uuid.uuid4()), "type": "unknown_face_alert", "verification": "unverified", "timestamp": timestamp,
                                "source": source, "identity": face["identity"], "confidence": face["detection_confidence"],
                                "similarity": face["similarity"], "box": face["box"], "track_id": face["track_id"],
-                               "message": "Known person detected: " + face["identity"]})
+                               "message": "Possible unknown face detected; liveness was not verified"})
         for key, seen_at in list(self.alert_last_seen.items()):
             if key not in present_alerts and monotonic_now - seen_at > 30:
                 del self.alert_last_seen[key]

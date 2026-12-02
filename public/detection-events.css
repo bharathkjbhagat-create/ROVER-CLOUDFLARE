@@ -21,3 +21,8 @@
 .detectionEvent.alert{border-left:3px solid #ff5b65}
 .detectionEvent.alert .detectionEventMark{color:#ff5b65}
 .detectionEvent small{line-height:1.45;word-break:break-word}
+#faceAlertPopup{position:fixed;right:16px;bottom:18px;z-index:99998;width:min(360px,calc(100vw - 32px));padding:13px 15px;border:2px solid #ff4d5e;border-radius:11px;background:rgba(46,7,14,.96);color:#fff;box-shadow:0 12px 32px rgba(0,0,0,.45);font:600 12px/1.4 system-ui,sans-serif}
+#faceAlertPopup>div{display:flex;justify-content:space-between;align-items:center;gap:8px}
+#faceAlertPopup b{color:#ff7b86;letter-spacing:.4px}
+#faceAlertCloseBtn{background:#3d1018;color:#ffd6da;border:1px solid #ff6674;border-radius:6px;padding:3px 8px;cursor:pointer;font-weight:800}
+#faceAlertPopup small{display:block;margin-top:6px;color:#ffdde0;font-size:11px}

@@ -1,11 +1,4 @@
-/* DEFENX on-device AI vision pipeline (orchestrator).
- * One sequential scheduler drives object detection (TensorFlow.js COCO-SSD) and
- * the face pipeline (face-recognition.js). Both read the SAME live camera element
- * and nothing else, so reference photographs can never enter this pipeline.
- * Camera frames and face descriptors stay in this browser; normalized boxes and face match states are relayed only to authenticated paired dashboards.
- * Decisions are made in vision-core.js: anything not positively established is
- * reported as UNVERIFIED rather than guessed.
- */
+/* Browser-side AI; frames stay local and only sanitized results sync. */
 (() => {
   "use strict";
   const core = window.DEFENX_VISION_CORE;
@@ -31,7 +24,7 @@
   const tfUrl = "https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.22.0/dist/tf.min.js";
   const modelUrl = "https://cdn.jsdelivr.net/npm/@tensorflow-models/coco-ssd@2.2.3/dist/coco-ssd.min.js";
   const slow = (navigator.hardwareConcurrency || 4) <= 4 || window.matchMedia("(max-width: 700px)").matches;
-  const OBJECT_DELAY = slow ? 1400 : 900, FACE_DELAY = slow ? 220 : 150;
+  const OBJECT_DELAY = slow ? 1100 : 750, FACE_DELAY = slow ? 130 : 80;
 
   let source = null, model = null, modelPromise = null, paused = false, running = false, timer = 0;
   const browserSync = () => window.DEFENX_BROWSER_VISION_SYNC;
@@ -99,7 +92,10 @@
   }
   function frameFor(now) { // one downscaled pixel grab per scheduler step, shared by all analyses
     if (cache.now === now && cache.value) return cache.value;
-    const d = sourceSize(source), scale = Math.min(1, 640 / d.width);
+    if (!source) return null;
+    const d = sourceSize(source);
+    if (!d.width || !d.height) return null;
+    const scale = Math.min(1, 640 / d.width);
     const w = Math.max(1, Math.round(d.width * scale)), h = Math.max(1, Math.round(d.height * scale));
     if (work.width !== w || work.height !== h) { work.width = w; work.height = h; }
     workCtx.drawImage(source, 0, 0, w, h);
@@ -108,7 +104,6 @@
     return cache.value;
   }
 
-  /* ---------------- COCO-SSD ---------------- */
   function loadScript(url, globalName) {
     if (window[globalName]) return Promise.resolve();
     return new Promise((resolve, reject) => {
@@ -137,7 +132,6 @@
     try { return await modelPromise; } finally { modelPromise = null; }
   }
 
-  /* ---------------- decisions ---------------- */
   function isSpoofed(box) { // picture cues around a face block "live" status
     const now = performance.now();
     for (const s of screens) {
@@ -166,6 +160,7 @@
     objMs = performance.now() - started; stats.objectMs = objMs;
     if (!running || paused || active !== source || generation !== sourceGeneration) return;
     const dims = sourceSize(active), frame = frameFor(now);
+    if (!frame || !dims.width || !dims.height) return;
     const dets = preds.map(p => ({ class: p.class, score: p.score, bbox: p.bbox }));
     screens = screens.filter(s => now - s.at < 3500)
       .concat(dets.filter(d => core.SCREEN_CLASSES.has(d.class) && d.score >= 0.35).map(d => ({ cls: d.class, bbox: d.bbox, at: now })));
@@ -255,20 +250,22 @@
     const fr = face() ? face().faces : [];
     for (const f of fr) {
       if (now - f.at > 1200) continue;
-      const matchStatus = !f.spoof && f.identity === STATUS.RECOGNIZED ? "recognized" : f.identity === STATUS.UNKNOWN ? "unknown" : "unverified";
+      const matchStatus = !f.live ? "unverified" : (!f.spoof && f.identity === STATUS.RECOGNIZED ? "recognized" : f.identity === STATUS.UNKNOWN ? "unknown" : "unverified");
       syncFaces.push({ match_status: matchStatus,
         normalized_box: { x1: f.bbox[0] / d.width, y1: f.bbox[1] / d.height, x2: (f.bbox[0] + f.bbox[2]) / d.width, y2: (f.bbox[1] + f.bbox[3]) / d.height } });
       const color = f.spoof ? COLORS[STATUS.PHOTO] : COLORS[f.identity] || COLORS[STATUS.UNVERIFIED];
-      const idLine = f.spoof ? STATUS.PHOTO : (f.identity === STATUS.RECOGNIZED ? STATUS.RECOGNIZED + " • " + f.name : f.identity);
+      const idLine = f.spoof ? STATUS.PHOTO : (f.identity === STATUS.RECOGNIZED ? "KNOWN • " + f.name : f.identity === STATUS.UNKNOWN ? (f.live ? "UNKNOWN FACE" : "POSSIBLE UNKNOWN • UNVERIFIED") : f.identity);
       const lines = [idLine];
-      if (!f.spoof && f.identity !== STATUS.NOT_CLEAR) lines.push(f.mask);
+      if (!f.spoof && f.identity === STATUS.RECOGNIZED) lines.push("SAFE • NO ALERT");
+      else if (!f.spoof && f.identity !== STATUS.NOT_CLEAR) lines.push(f.mask);
       const [x, y] = box(f.bbox, color, f.identity !== STATUS.RECOGNIZED && f.identity !== STATUS.UNKNOWN);
       label(x, y, lines, color);
       for (const category of f.alerts) {
-        const conf = category === "unknown_person" ? f.identityConfidence : Math.min(f.identityConfidence, f.maskConfidence);
+        const conf = category === "registered_no_mask" ? Math.min(f.identityConfidence, f.maskConfidence) : (f.identityConfidence || f.score || 0.7);
         offer({
-          category, trackId: "f" + f.id, live: true, confidence: conf,
-          status: category === "registered_no_mask" ? STATUS.NO_MASK : STATUS.UNKNOWN,
+          category: category === "unknown_person" || category === "unknown_no_mask" ? "unknown_face_unverified" : category,
+          trackId: "f" + f.id, live: f.live === true, confidence: conf,
+          status: category === "registered_no_mask" ? STATUS.NO_MASK : (f.live ? STATUS.UNKNOWN : "UNVERIFIED"),
           subject: category === "registered_no_mask" ? f.name : "UNKNOWN", mask: f.mask
         });
       }

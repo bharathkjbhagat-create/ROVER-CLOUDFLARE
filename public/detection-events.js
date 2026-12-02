@@ -1,28 +1,18 @@
-/* DEFENX detection events and alerts.
- * Receives only classified LIVE-camera results from ai-vision.js (never reference
- * uploads), suppresses repeats for one continuous detection, and records:
- * category, time, status, confidence, camera reference and GPS (with accuracy,
- * or "unavailable"). No images, face data or descriptors are stored or sent.
- */
+/* DEFENX detection events and alerts (live-camera results only). */
 (() => {
   "use strict";
-  const KEY = "defenx_detection_events_v1";
-  const PREF = "defenx_detection_alerts_v1";
-  const CFG = "defenx_alert_config_v1";
+  const KEY = "defenx_detection_events_v1", PREF = "defenx_detection_alerts_v1", CFG = "defenx_alert_config_v1";
   const panel = document.getElementById("detectionEventsPanel");
   if (!panel) return;
-  const core = window.DEFENX_VISION_CORE;
-  const list = document.getElementById("detectionEventList");
-  const status = document.getElementById("detectionAlertStatus");
-  const toggle = document.getElementById("detectionAlertToggle");
-  const permission = document.getElementById("detectionPermissionBtn");
-  const clear = document.getElementById("detectionClearBtn");
-  const vehicleToggle = document.getElementById("detectionVehicleToggle");
-  const objectToggle = document.getElementById("detectionObjectToggle");
+  const $ = id => document.getElementById(id), core = window.DEFENX_VISION_CORE;
+  const list = $("detectionEventList"), status = $("detectionAlertStatus"), toggle = $("detectionAlertToggle");
+  const permission = $("detectionPermissionBtn"), clear = $("detectionClearBtn");
+  const vehicleToggle = $("detectionVehicleToggle"), objectToggle = $("detectionObjectToggle");
   const demoMode = location.pathname === "/demo" || new URLSearchParams(location.search).get("demo") === "1";
   const LABELS = {
     unknown_person: "UNKNOWN PERSON", registered_no_mask: "REGISTERED PERSON WITHOUT MASK",
-    unknown_no_mask: "UNKNOWN PERSON WITHOUT MASK", vehicle_detected: "VEHICLE DETECTED", object_detected: "OBJECT DETECTED"
+    unknown_no_mask: "UNKNOWN PERSON WITHOUT MASK", unknown_face_unverified: "POSSIBLE UNKNOWN FACE • UNVERIFIED",
+    vehicle_detected: "VEHICLE DETECTED", object_detected: "OBJECT DETECTED"
   };
 
   const localExport = document.createElement("button");
@@ -47,7 +37,6 @@
     ]);
   });
 
-  // Admin export reads the protected audit API (no IP / user-agent columns).
   const auditTools = document.getElementById("detectionAuditTools");
   const auditExport = document.getElementById("exportDetectionAuditBtn");
   if (auditTools && auditExport) {
@@ -129,6 +118,31 @@
   }
 
   /* ---------- recording ---------- */
+  let faceAlertTimer = 0, alertCtx = null;
+  function playFaceBeep() {
+    try {
+      if (localStorage.getItem("rover_notification_sound") === "off") return;
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      if (!alertCtx) alertCtx = new AC();
+      if (alertCtx.state === "suspended") alertCtx.resume().catch(() => {});
+      if (alertCtx.state !== "running") return;
+      const t = alertCtx.currentTime, g = alertCtx.createGain(), o = alertCtx.createOscillator();
+      g.gain.setValueAtTime(0.001, t); g.gain.exponentialRampToValueAtTime(0.28, t + 0.02); g.gain.exponentialRampToValueAtTime(0.001, t + 0.42);
+      o.type = "triangle"; o.frequency.setValueAtTime(880, t); o.frequency.linearRampToValueAtTime(1240, t + 0.2);
+      o.connect(g); g.connect(alertCtx.destination); o.start(t); o.stop(t + 0.43);
+    } catch (_) {}
+  }
+  function showFaceBanner(ev) {
+    try { if (localStorage.getItem("rover_warning_display") === "off") return; } catch (_) {}
+    playFaceBeep();
+    let box = $("faceAlertPopup");
+    if (!box) { box = document.createElement("div"); box.id = "faceAlertPopup"; box.setAttribute("role", "alert"); document.body.appendChild(box); }
+    box.innerHTML = "<div><b>⚠ POSSIBLE UNKNOWN FACE</b><button type='button' id='faceAlertCloseBtn'>DISMISS</button></div><small>" + escapeText(ev.label) + " • " + Math.round(ev.confidence * 100) + "% • " + escapeText(ev.camera?.label || "LIVE CAMERA") + "</small>";
+    $("faceAlertCloseBtn")?.addEventListener("click", () => { box.remove(); clearTimeout(faceAlertTimer); });
+    clearTimeout(faceAlertTimer);
+    faceAlertTimer = setTimeout(() => { if (box.isConnected) box.remove(); }, 8000);
+  }
   function notify(title, body) {
     if (enabled && "Notification" in window && Notification.permission === "granted" && !document.hidden) {
       try { new Notification(title, { body }); } catch (_) {}
@@ -160,6 +174,7 @@
     };
     events.unshift(event); events = events.slice(0, 50); save(); render();
     send(event);
+    if (["unknown_person", "unknown_no_mask", "unknown_face_unverified"].includes(a.category)) showFaceBanner(event);
     notify("DEFENX • " + event.label, event.status + " • " + Math.round(event.confidence * 100) + "% • " + gpsText(event.gps));
     window.dispatchEvent(new CustomEvent("defenx-alert", { detail: event }));
     return true;

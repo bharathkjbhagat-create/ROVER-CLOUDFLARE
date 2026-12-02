@@ -1,9 +1,4 @@
-/* DEFENX vision core: pure decision logic for the live AI pipeline.
- * No DOM, no network, no models. It turns raw detector output (COCO-SSD boxes,
- * face-api landmarks/descriptors) plus pixel statistics into conservative
- * statuses. Every check here is a heuristic, not a guarantee: whenever the
- * evidence is insufficient the answer is UNVERIFIED / FACE NOT CLEAR.
- */
+/* DEFENX vision core: pure decision logic for the live AI pipeline (no DOM/network). */
 (function (root, factory) {
   if (typeof module === "object" && module.exports) module.exports = factory();
   else root.DEFENX_VISION_CORE = factory();
@@ -24,13 +19,12 @@
     screenContainment: 0.6, borderSideFraction: 0.6, maxFill: 0.85,
     confirmHits: 3, trackMaxAgeMs: 4000, livenessHoldMs: 60000,
     ear: { closedRatio: 0.72, minOpen: 0.17 }, nonRigid: 0.03,
-    faceMinWidth: 56, faceMinScore: 0.55, maxYaw: 0.45, minSharp: 25, lumaMin: 35, lumaMax: 235,
+    faceMinWidth: 36, faceMinScore: 0.42, maxYaw: 0.52, minSharp: 10, lumaMin: 28, lumaMax: 235,
     match: 0.6, unknown: 0.62, margin: 0.04,
     maskMouthContrastNoMask: 7, maskMouthContrastMask: 4, maskDeltaE: 12, noMaskDeltaE: 14,
     graphicPalette: 0.85, graphicFlat: 0.6
   };
 
-  /* ---------------- geometry ---------------- */
   const area = b => Math.max(0, b[2]) * Math.max(0, b[3]);
   function intersection(a, b) {
     const x1 = Math.max(a[0], b[0]), y1 = Math.max(a[1], b[1]);
@@ -362,19 +356,21 @@
     return Object.assign({}, rows[rows.length - 1], { confidence: rows.reduce((s, r) => s + r.confidence, 0) / rows.length });
   }
 
-  function resolveFace({ clarity, mask, identity, live }) {
-    if (!clarity.clear) return { identity: STATUS.NOT_CLEAR, mask: STATUS.NOT_CLEAR, name: null, alerts: [], reasons: clarity.reasons };
+  function resolveFace({ clarity, mask, identity, live, spoof = false, requireLiveness = true, alertKnown = true }) {
+    if (!clarity.clear) return { identity: STATUS.NOT_CLEAR, mask: STATUS.NOT_CLEAR, name: null, alerts: [], reasons: clarity.reasons, liveVerified: false };
     const maskStatus = mask.state === "MASK" ? STATUS.MASK : mask.state === "NO_MASK" ? STATUS.NO_MASK : STATUS.NOT_CLEAR;
+    const verified = !spoof && (requireLiveness ? !!live : true);
+    const liveVerified = !spoof && !!live;
     let idStatus = STATUS.UNVERIFIED, name = null;
-    if (live && identity && identity.state === "RECOGNIZED") { idStatus = STATUS.RECOGNIZED; name = identity.name; }
-    else if (live && identity && identity.state === "UNKNOWN") idStatus = STATUS.UNKNOWN;
+    if (verified && identity && identity.state === "RECOGNIZED") { idStatus = STATUS.RECOGNIZED; name = identity.name; }
+    else if (verified && identity && identity.state === "UNKNOWN") idStatus = STATUS.UNKNOWN;
     const alerts = [];
-    if (live) {
+    if (verified) {
       if (idStatus === STATUS.UNKNOWN && maskStatus === STATUS.NO_MASK) alerts.push("unknown_no_mask");
       else if (idStatus === STATUS.UNKNOWN) alerts.push("unknown_person");
-      else if (idStatus === STATUS.RECOGNIZED && maskStatus === STATUS.NO_MASK) alerts.push("registered_no_mask");
+      else if (alertKnown && idStatus === STATUS.RECOGNIZED && maskStatus === STATUS.NO_MASK) alerts.push("registered_no_mask");
     }
-    return { identity: idStatus, mask: maskStatus, name, alerts, reasons: [] };
+    return { identity: idStatus, mask: maskStatus, name, alerts, reasons: [], liveVerified };
   }
 
   class AlertGate {

@@ -66,7 +66,7 @@
     for (const face of snapshot.faces || []) {
       const status = ["recognized", "unknown", "unverified"].includes(face.match_status) ? face.match_status : "unknown";
       drawBox(face.box, status === "recognized" ? "#5be37d" : "#ff6b6b",
-        status === "recognized" ? "KNOWN FACE" : status === "unverified" ? "UNVERIFIED" : "UNKNOWN");
+        status === "recognized" ? "KNOWN • SAFE" : status === "unverified" ? "UNVERIFIED" : "POSSIBLE UNKNOWN • UNVERIFIED");
     }
   }
 

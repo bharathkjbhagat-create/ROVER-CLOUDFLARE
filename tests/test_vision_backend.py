@@ -384,6 +384,17 @@ class VisionBackendTests(unittest.TestCase):
         self.assertEqual(self.alert(source=None).status_code, 400)
         self.assertEqual(self.db.audit, [])
 
+    def test_unverified_face_alert_is_stored_with_explicit_unverified_status(self):
+        response = self.alert(category="unknown_face_unverified", status="UNVERIFIED", live_verified=False)
+        self.assertEqual(response.status_code, 200, response.get_data(as_text=True))
+        alert = self.client.get("/api/detection-alerts").get_json()["alerts"][0]
+        self.assertEqual(alert["category"], "unknown_face_unverified")
+        self.assertEqual(alert["label"], "POSSIBLE UNKNOWN FACE • UNVERIFIED")
+        self.assertEqual(alert["status"], "UNVERIFIED")
+        self.assertFalse(alert["live_verified"])
+        self.assertEqual(self.alert(category="unknown_face_unverified", status="UNVERIFIED", live_verified=True).status_code, 400)
+        self.assertEqual(self.alert(category="unknown_person", status="UNVERIFIED", live_verified=False).status_code, 400)
+
     def test_alert_validation(self):
         self.assertEqual(self.alert(category="made_up").status_code, 400)
         self.assertEqual(self.alert(status="PHOTO / SCREEN IMAGE").status_code, 400)  # photos never alert

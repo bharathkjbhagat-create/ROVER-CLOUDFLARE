@@ -2254,13 +2254,15 @@ ALERT_CATEGORIES = {
     "unknown_person": "UNKNOWN PERSON",
     "registered_no_mask": "REGISTERED PERSON WITHOUT MASK",
     "unknown_no_mask": "UNKNOWN PERSON WITHOUT MASK",
+    "unknown_face_unverified": "POSSIBLE UNKNOWN FACE • UNVERIFIED",
     "vehicle_detected": "VEHICLE DETECTED",
     "object_detected": "OBJECT DETECTED",
 }
 # Person-related alerts may only be raised from a live, verified presence.
 PERSON_ALERT_CATEGORIES = {"unknown_person", "registered_no_mask", "unknown_no_mask"}
+UNVERIFIED_PERSON_ALERT_CATEGORIES = {"unknown_face_unverified"}
 ALERT_STATUSES = {
-    "UNKNOWN PERSON", "FACE RECOGNIZED", "NO MASK", "MASK DETECTED",
+    "UNKNOWN PERSON", "FACE RECOGNIZED", "NO MASK", "MASK DETECTED", "UNVERIFIED",
     "LIVE VEHICLE", "REAL-WORLD OBJECT", "LIVE HUMAN",
 }
 
@@ -2636,9 +2638,9 @@ def _clean_alert_text(value, limit=80):
 def detection_alert_create():
     """Record an alert produced by a live camera detection.
 
-    Only classified live detections are accepted. Person alerts additionally
-    require the browser to assert verified live presence; reference-photo
-    uploads use a separate endpoint and can never reach this one.
+    Only classified camera detections are accepted. Verified person alert
+    categories require verified live presence; possible unknown-face alerts
+    are stored separately with an explicit unverified status.
     """
     data = request.get_json(silent=True) or {}
     category = str(data.get("category", "")).strip().lower()
@@ -2651,6 +2653,10 @@ def detection_alert_create():
         return _biometric_json({"ok": False, "error": "Alerts may only originate from the live camera"}, 400)
     if category in PERSON_ALERT_CATEGORIES and data.get("live_verified") is not True:
         return _biometric_json({"ok": False, "error": "Person alerts require verified live presence"}, 400)
+    if category in UNVERIFIED_PERSON_ALERT_CATEGORIES and (data.get("live_verified") is not False or status != "UNVERIFIED"):
+        return _biometric_json({"ok": False, "error": "Unverified person alerts must be explicitly marked unverified"}, 400)
+    if status == "UNVERIFIED" and category not in UNVERIFIED_PERSON_ALERT_CATEGORIES:
+        return _biometric_json({"ok": False, "error": "Unverified status requires an unverified alert category"}, 400)
     confidence = _finite_number(data.get("confidence"), None, 0, 1)
     if confidence is None:
         return _biometric_json({"ok": False, "error": "Confidence must be between 0 and 1"}, 400)

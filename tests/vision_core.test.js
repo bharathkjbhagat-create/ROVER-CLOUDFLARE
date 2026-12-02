@@ -264,6 +264,17 @@ test("combined statuses and alert categories", () => {
   r = core.resolveFace({ clarity: clear, mask: M("MASK"), identity: ID("UNVERIFIED"), live: true });
   assert.equal(r.identity, STATUS.UNVERIFIED); assert.deepEqual(r.alerts, []);
 });
+test("watchlist mode: enrolled faces never alert; other real faces alert immediately; spoofs stay blocked", () => {
+  const opts = { requireLiveness: false, alertKnown: false };
+  let r = core.resolveFace({ clarity: clear, mask: M("NO_MASK"), identity: ID("RECOGNIZED", "Bharath"), live: false, spoof: false, ...opts });
+  assert.equal(r.identity, STATUS.RECOGNIZED); assert.equal(r.name, "Bharath"); assert.deepEqual(r.alerts, []); assert.equal(r.liveVerified, false);
+  r = core.resolveFace({ clarity: clear, mask: M("NO_MASK"), identity: ID("UNKNOWN"), live: false, spoof: false, ...opts });
+  assert.equal(r.identity, STATUS.UNKNOWN); assert.deepEqual(r.alerts, ["unknown_no_mask"]); assert.equal(r.liveVerified, false);
+  r = core.resolveFace({ clarity: clear, mask: M("MASK"), identity: ID("UNKNOWN"), live: false, spoof: false, ...opts });
+  assert.equal(r.identity, STATUS.UNKNOWN); assert.deepEqual(r.alerts, ["unknown_person"]);
+  r = core.resolveFace({ clarity: clear, mask: M("NO_MASK"), identity: ID("UNKNOWN"), live: false, spoof: true, ...opts });
+  assert.equal(r.identity, STATUS.UNVERIFIED); assert.deepEqual(r.alerts, []);
+});
 test("AlertGate suppresses repeats for one continuous detection", () => {
   const g = new core.AlertGate(6000);
   assert.equal(g.offer("unknown_person", 1, 0), true);

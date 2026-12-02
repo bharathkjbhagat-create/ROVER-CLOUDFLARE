@@ -97,13 +97,23 @@ class LocalVisionTests(unittest.TestCase):
         self.assertEqual(len(detections), 2)
 
     def test_multiple_faces_keep_recognized_and_unknown_statuses(self):
-        self.engine._gallery = lambda: {"Bharath": [[1.0, 0.0]]}
+        self.engine._gallery = lambda: {"Bharath": [[1.0, 0.0], [0.99, 0.01]]}
         result = self.engine._faces(self.image)
         self.assertEqual(len(result), 2)
         self.assertEqual(result[0]["match_status"], "recognized")
         self.assertEqual(result[0]["identity"], "Bharath")
+        self.assertFalse(result[0]["alert"])
         self.assertEqual(result[1]["match_status"], "unknown")
         self.assertEqual(result[1]["identity"], "UNKNOWN")
+        self.assertTrue(result[1]["alert"])
+
+    def test_unknown_face_raises_alert_while_known_face_does_not(self):
+        self.engine._gallery = lambda: {"Bharath": [[1.0, 0.0]]}
+        out = self.engine.infer(self.image, False, True, "upload")
+        self.assertEqual(len(out["events"]), 1)
+        self.assertEqual(out["events"][0]["type"], "unknown_face_alert")
+        self.assertEqual(out["events"][0]["identity"], "UNKNOWN")
+        self.assertEqual(out["events"][0]["verification"], "unverified")
 
     def test_face_only_endpoint_does_not_require_or_call_yolo(self):
         self.engine.yolo = None
@@ -114,6 +124,9 @@ class LocalVisionTests(unittest.TestCase):
         self.assertEqual(response.json()["detections"], [])
 
     def test_inference_tracks_are_stable_and_repeated_alerts_are_throttled(self):
+        # Keep each synthetic face's identity stable across calls; the general
+        # fake recognizer alternates known/unknown vectors to test mixed faces.
+        self.engine.face_recognizer.feature = lambda aligned: np.asarray([[0.0, 1.0]], dtype=np.float32)
         first = self.engine.infer(self.image, True, True, "upload")
         second = self.engine.infer(self.image, True, True, "upload")
         self.assertEqual([d["track_id"] for d in first["detections"]], [d["track_id"] for d in second["detections"]])
