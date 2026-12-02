@@ -105,7 +105,7 @@ const context = {
   setTimeout() {},
   Date
 };
-const pdfCode = source.slice(start, end) + "\\nexportPdf(" + JSON.stringify(rows) + ");";
+const pdfCode = source.slice(start, end) + ";exportPdf(" + JSON.stringify(rows) + ");";
 vm.runInNewContext(pdfCode, context);
 captured.arrayBuffer().then(buffer => process.stdout.write(Buffer.from(buffer).toString("base64")))
   .catch(error => { console.error(error); process.exit(1); });
@@ -114,7 +114,7 @@ captured.arrayBuffer().then(buffer => process.stdout.write(Buffer.from(buffer).t
         self.assertTrue(payload.startswith(b"%PDF-1.4"))
         self.assertIn(b"EXPORT-TEST-PERSON", payload)
         self.assertIn(b"%%EOF", payload)
-        match = re.search(rb"startxref\\s+(\\d+)\\s+%%EOF", payload)
+        match = re.search(rb"startxref\s+(\d+)\s+%%EOF", payload)
         self.assertIsNotNone(match)
         self.assertEqual(payload[int(match.group(1)):int(match.group(1)) + 4], b"xref")
 
