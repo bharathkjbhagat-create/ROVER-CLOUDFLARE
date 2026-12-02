@@ -70,7 +70,6 @@ try {
   });
   console.log("PASS: USE PHONE CAMERA click starts the real camera lifecycle with a synthetic stream.");
 
-  const toggle = page.locator("#faceScanToggle");
   await page.waitForFunction(() => {
     const bar = document.getElementById("faceScanBar");
     return !document.getElementById("faceScanToggle") && bar?.dataset.state === "active" && window.DEFENX_FACE?.active();
