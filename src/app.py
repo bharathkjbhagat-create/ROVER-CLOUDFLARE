@@ -2367,13 +2367,12 @@ MAX_FACE_ENROLLMENTS = 50
 MAX_FACE_PHOTO_B64 = 24 * 1024       # request bodies are capped at 32 KB app-wide
 ALERT_CATEGORIES = {
     "unknown_person": "UNKNOWN PERSON",
-    "registered_no_mask": "REGISTERED PERSON WITHOUT MASK",
     "unknown_no_mask": "UNKNOWN PERSON WITHOUT MASK",
     "vehicle_detected": "VEHICLE DETECTED",
     "object_detected": "OBJECT DETECTED",
 }
 # Person-related alerts may only be raised from a live, verified presence.
-PERSON_ALERT_CATEGORIES = {"unknown_person", "registered_no_mask", "unknown_no_mask"}
+PERSON_ALERT_CATEGORIES = {"unknown_person", "unknown_no_mask"}
 ALERT_STATUSES = {
     "UNKNOWN PERSON", "FACE RECOGNIZED", "NO MASK", "MASK DETECTED",
     "LIVE VEHICLE", "REAL-WORLD OBJECT", "LIVE HUMAN",

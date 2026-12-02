@@ -32,7 +32,9 @@ for relative, budget in BUDGETS.items():
         print(f"FAIL {relative}: missing")
         failed = True
         continue
-    size = path.stat().st_size
+    # Count source bytes with normalized newlines so the same checkout has the
+    # same budget result on Windows (CRLF) and Linux (LF).
+    size = len(path.read_text(encoding="utf-8").encode("utf-8"))
     status = "PASS" if size <= budget else "FAIL"
     print(f"{status} {relative}: {size:,} bytes / {budget:,}-byte budget")
     if size > budget:

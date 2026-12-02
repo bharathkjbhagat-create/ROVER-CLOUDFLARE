@@ -265,11 +265,11 @@
       const [x, y] = box(f.bbox, color, f.identity !== STATUS.RECOGNIZED && f.identity !== STATUS.UNKNOWN);
       label(x, y, lines, color);
       for (const category of f.alerts) {
+        if (f.identity !== STATUS.UNKNOWN || !["unknown_person", "unknown_no_mask"].includes(category)) continue;
         const conf = category === "unknown_person" ? f.identityConfidence : Math.min(f.identityConfidence, f.maskConfidence);
         offer({
           category, trackId: "f" + f.id, live: true, confidence: conf,
-          status: category === "registered_no_mask" ? STATUS.NO_MASK : STATUS.UNKNOWN,
-          subject: category === "registered_no_mask" ? f.name : "UNKNOWN", mask: f.mask
+          status: STATUS.UNKNOWN, subject: "UNKNOWN", mask: f.mask
         });
       }
     }

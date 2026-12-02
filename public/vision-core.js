@@ -372,7 +372,8 @@
     if (live) {
       if (idStatus === STATUS.UNKNOWN && maskStatus === STATUS.NO_MASK) alerts.push("unknown_no_mask");
       else if (idStatus === STATUS.UNKNOWN) alerts.push("unknown_person");
-      else if (idStatus === STATUS.RECOGNIZED && maskStatus === STATUS.NO_MASK) alerts.push("registered_no_mask");
+      // A positively matched enrolled identity is always suppressed from face
+      // alerts. Mask status remains visible in the UI, but is not an alert.
     }
     return { identity: idStatus, mask: maskStatus, name, alerts, reasons: [] };
   }

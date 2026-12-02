@@ -10,7 +10,6 @@ from __future__ import annotations
 import http.cookiejar
 import json
 import os
-import signal
 import socket
 import subprocess
 import sys
@@ -129,7 +128,7 @@ class TwoClientIntegration(unittest.TestCase):
         wait_for(lambda: any(p["id"] == "PHONE-B" and p.get("battery") == 47 for l in self.lines(outA) for p in l.get("peers", [])), msg="A sees B's battery")
         self.assertTrue(self.fleet()["PHONE-A"]["online"] and self.fleet()["PHONE-B"]["online"])
         # Disconnect B hard (process killed, no goodbye) -> offline detection
-        b.send_signal(signal.SIGKILL); b.wait()
+        b.kill(); b.wait()
         wait_for(lambda: not self.fleet()["PHONE-B"]["online"], 20, msg="B detected offline")
         self.assertTrue(self.fleet()["PHONE-A"]["online"], "A must be unaffected")
         evs = self.op.call("GET", "/api/fleet/events?device=PHONE-B&limit=100")[1]["events"]
@@ -211,7 +210,7 @@ else:                                   # new process after 'reboot': queue relo
         tele = self.op.call("GET", "/api/telemetry")[1]
         self.assertEqual(tele["fleet_fsm"], "RTB_ARRIVED")
         # kill the rover: offline detection, and movement is refused while offline
-        rv.send_signal(signal.SIGKILL); rv.wait()
+        rv.kill(); rv.wait()
         wait_for(lambda: not self.fleet()["ROVER-01"]["online"], 20, msg="rover offline")
         st, body = self.op.call("POST", "/api/fleet/command", {"device_id": "ROVER-01", "command": "FORWARD"})
         self.assertEqual(st, 409); self.assertIn("device offline", body["reasons"])

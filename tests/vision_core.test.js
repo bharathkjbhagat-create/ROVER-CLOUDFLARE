@@ -256,7 +256,7 @@ test("combined statuses and alert categories", () => {
   r = core.resolveFace({ clarity: clear, mask: M("MASK"), identity: ID("UNKNOWN"), live: true });
   assert.equal(r.identity, STATUS.UNKNOWN); assert.equal(r.mask, STATUS.MASK); assert.deepEqual(r.alerts, ["unknown_person"]);
   r = core.resolveFace({ clarity: clear, mask: M("NO_MASK"), identity: ID("RECOGNIZED", "Ann"), live: true });
-  assert.equal(r.identity, STATUS.RECOGNIZED); assert.equal(r.name, "Ann"); assert.deepEqual(r.alerts, ["registered_no_mask"]);
+  assert.equal(r.identity, STATUS.RECOGNIZED); assert.equal(r.name, "Ann"); assert.deepEqual(r.alerts, []);
   r = core.resolveFace({ clarity: clear, mask: M("MASK"), identity: ID("RECOGNIZED", "Ann"), live: true });
   assert.deepEqual(r.alerts, []);
   r = core.resolveFace({ clarity: clear, mask: M("UNCLEAR"), identity: ID("UNKNOWN"), live: true });

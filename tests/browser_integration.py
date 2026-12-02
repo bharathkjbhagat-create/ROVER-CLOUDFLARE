@@ -191,15 +191,9 @@ def main():
         page.wait_for_function("document.getElementById('faceStatusList').innerText.includes('FACE RECOGNIZED')", timeout=30000)
         row = page.inner_text("#faceStatusList")
         check("registered user recognised by name with NO MASK", "Asha Rao" in row and "NO MASK" in row, row)
-        page.wait_for_function("JSON.parse(localStorage.getItem('defenx_detection_events_v1')||'[]').some(e=>e.category==='registered_no_mask')", timeout=15000)
-        ev = page.evaluate("JSON.parse(localStorage.getItem('defenx_detection_events_v1')).find(e=>e.category==='registered_no_mask')")
-        check("alert has category/time/status/confidence/camera", ev["label"] and ev["at"] and ev["status"] == "NO MASK" and 0 < ev["confidence"] <= 1 and ev["camera"]["label"] == "PHONE CAMERA", ev)
-        check("alert carries real GPS with accuracy", ev["gps"] and abs(ev["gps"]["lat"] - 12.9716) < 1e-6 and ev["gps"]["accuracy_m"] == 12, ev.get("gps"))
-        page.wait_for_timeout(2500)
-        check("registered-no-mask alert is POSTed to backend and accepted", any(a["category"] == "registered_no_mask" and a["live_verified"] and a["source"] == "live_camera" for a in alerts_posted) and 200 in alert_responses, (alerts_posted[:1], alert_responses))
-        n = sum(1 for a in alerts_posted if a["category"] == "registered_no_mask")
         page.wait_for_timeout(9000)
-        check("no repeated alerts for one continuous detection", sum(1 for a in alerts_posted if a["category"] == "registered_no_mask") == n == 1, n)
+        registered_alerts = page.evaluate("JSON.parse(localStorage.getItem('defenx_detection_events_v1')||'[]').filter(e=>e.type==='ALERT'&&Date.parse(e.at)>window.__t0)")
+        check("recognized enrolled face is suppressed from alerts", not registered_alerts and not any(a["category"].startswith(("unknown", "registered")) for a in alerts_posted), (registered_alerts, alerts_posted[:2]))
 
         # ---- live: unknown person; still photo-like (no blink) stays UNVERIFIED ----
         alerts_posted.clear()

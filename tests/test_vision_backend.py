@@ -377,11 +377,12 @@ class VisionBackendTests(unittest.TestCase):
         self.assertTrue(a["live_verified"])
 
     def test_person_alerts_require_verified_live_presence_and_live_source(self):
-        for category in ("unknown_person", "registered_no_mask", "unknown_no_mask"):
+        for category in ("unknown_person", "unknown_no_mask"):
             self.assertEqual(self.alert(category=category, live_verified=False).status_code, 400, category)
             self.assertEqual(self.alert(category=category, live_verified="yes").status_code, 400, category)
         self.assertEqual(self.alert(source="reference_upload").status_code, 400)
         self.assertEqual(self.alert(source=None).status_code, 400)
+        self.assertEqual(self.alert(category="registered_no_mask").status_code, 400)
         self.assertEqual(self.db.audit, [])
 
     def test_alert_validation(self):
