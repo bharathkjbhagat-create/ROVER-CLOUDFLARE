@@ -156,10 +156,6 @@
     ];
   }
 
-  function eventKey(row) {
-    return [row[0], row[1], row[6], row[7], row[10], row[11]].join("\u001f");
-  }
-
   async function collectExportRows() {
     const auditResponse = await fetch("/api/audit?limit=5000", {
       credentials: "same-origin", cache: "no-store"
@@ -234,12 +230,10 @@
     return { rows, warnings };
   }
 
-  function pdfEscape(value) {
-    return text(value).normalize("NFKD").replace(/[^\x20-\x7E]/g, "?")
-      .replace(/\\/g, "\\\\").replace(/\(/g, "\\(").replace(/\)/g, "\\)");
-  }
-
   function exportPdf(rows) {
+    const pdfEscape = value => String(value == null ? "" : value).replace(/\s+/g, " ").trim()
+      .normalize("NFKD").replace(/[^\x20-\x7E]/g, "?")
+      .replace(/\\/g, "\\\\").replace(/\(/g, "\\(").replace(/\)/g, "\\)");
     const lines = [
       "DEFENX - ADMINISTRATOR ACTIVITY REPORT",
       "Generated: " + new Date().toLocaleString(),
@@ -291,6 +285,10 @@
     link.click();
     link.remove();
     setTimeout(() => URL.revokeObjectURL(url), 2500);
+  }
+
+  function eventKey(row) {
+    return [row[0], row[1], row[6], row[7], row[10], row[11]].join("\u001f");
   }
 
   button.addEventListener("click", async () => {
