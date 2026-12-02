@@ -2786,7 +2786,7 @@ def detection_alert_create():
 @require_admin
 def detection_alert_list():
     try:
-        limit = min(max(int(request.args.get("limit", "100")), 1), 500)
+        limit = min(max(int(request.args.get("limit", "100")), 1), 5000)
     except ValueError:
         limit = 100
     rows = []
