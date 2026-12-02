@@ -44,10 +44,15 @@ class PersonEventExportTests(unittest.TestCase):
 
     def test_pdf_and_excel_use_server_event_sources(self):
         self.assertIn("/api/audit?limit=5000", self.exporter)
-        self.assertIn("/api/detection-alerts?limit=5000", self.exporter)
+        self.assertIn("LOGIN", self.exporter)
+        self.assertIn("LOGOUT", self.exporter)
+        self.assertIn("Login date/time", self.exporter)
+        self.assertIn("Logout date/time", self.exporter)
+        self.assertIn("ip_address", self.exporter)
+        self.assertIn("user_agent", self.exporter)
         self.assertIn("collectExportRows", self.exporter)
         self.assertIn("exportPdf(rows)", self.exporter)
-        self.assertIn("window.DEFENX_XLSX_EXPORT(rows, columns)", self.exporter)
+        self.assertIn("window.DEFENX_XLSX_EXPORT(result.rows, columns", self.exporter)
 
     def test_excel_is_openxml_xlsx_not_legacy_xls(self):
         self.assertIn("defenx-person-events.xlsx", self.xlsx)
@@ -90,12 +95,14 @@ const fs = require("fs"), vm = require("vm");
 let captured = null;
 const source = fs.readFileSync("public/person-event-export.js", "utf8");
 const start = source.indexOf("function exportPdf(rows) {");
-const end = source.indexOf("function eventKey(row)", start);
+const end = source.indexOf("function exportPdf(rows)", start + 1);
 if (start < 0 || end < 0) throw new Error("PDF writer function was not found");
-const columns = ["Timestamp", "User", "Role", "Event", "Category", "Status",
-                 "Confidence", "Camera", "GPS", "Details"];
-const rows = [["2026-12-02T13:30:00Z", "Admin", "admin", "PERSON_DETECTED",
-               "LIVE PERSON", "LIVE HUMAN", "98%", "PHONE CAMERA",
+const columns = ["Event time", "Username", "Display name", "Role", "Login date/time",
+                 "Logout date/time", "Event / activity", "IP address", "Device / browser",
+                 "Category", "Status", "Confidence", "Camera", "GPS", "Details"];
+const rows = [["2026-12-02T13:30:00Z", "Admin", "Admin", "admin",
+               "2026-12-02T13:00:00Z", "", "PERSON_DETECTED", "127.0.0.1",
+               "Browser", "LIVE PERSON", "LIVE HUMAN", "98%", "PHONE CAMERA",
                "12.97160, 77.59460", "EXPORT-TEST-PERSON"]];
 const context = {
   columns,
@@ -105,7 +112,9 @@ const context = {
   setTimeout() {},
   Date
 };
-const pdfCode = source.slice(start, end) + ";exportPdf(" + JSON.stringify(rows) + ");";
+const pdfStart = source.indexOf("function exportPdf(rows)");
+const pdfEnd = source.indexOf("button.textContent", pdfStart);
+const pdfCode = source.slice(pdfStart, pdfEnd).replace(/\n\s*}\s*$/, "") + ";exportPdf(" + JSON.stringify(rows) + ");";
 vm.runInNewContext(pdfCode, context);
 captured.arrayBuffer().then(buffer => process.stdout.write(Buffer.from(buffer).toString("base64")))
   .catch(error => { console.error(error); process.exit(1); });
