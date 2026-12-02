@@ -14,25 +14,9 @@
   const MAX_SIDE = 640, JPEG_QUALITY = 0.7, INTERVAL_MS = 1200, MAX_BACKOFF_MS = 15000;
   let running = false, timer = 0, busy = false, failures = 0, configured = null, lastOk = 0;
 
-  const style = document.createElement("style");
-  style.textContent = ".hostedYoloBar{display:flex;align-items:center;gap:9px;padding:7px 10px;border-top:1px solid #193a4d;background:#07131d;font-size:9px;letter-spacing:.4px;color:#bafbe4}" +
-    ".hostedYoloBar b{font-weight:900}.hostedYoloBar [data-role=state]{flex:1 1 auto;min-width:0;overflow-wrap:anywhere;color:#9fc7d6}" +
-    ".hostedYoloBar[data-state=error] [data-role=state]{color:#ff8a96}.hostedYoloBar[data-state=active] [data-role=state]{color:#7ff0c6}" +
-    ".hostedYoloBar button{min-height:28px;padding:0 9px;border:1px solid #2a8872;border-radius:6px;background:#0d2923;color:#bafbe4;font-size:8px;font-weight:900;letter-spacing:.4px;cursor:pointer}" +
-    ".hostedYoloBar button:disabled{opacity:.5;cursor:not-allowed}.hostedYoloPrivacy{flex:1 0 100%;font-size:8px;color:#93aebb}.hostedYoloCanvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:9}";
-  document.head.appendChild(style);
-
-  const bar = document.createElement("div");
-  bar.className = "hostedYoloBar";
-  bar.id = "hostedYoloBar";
-  bar.dataset.state = "off";
-  bar.innerHTML = "<b>HOSTED YOLO</b><span data-role=\"state\" role=\"status\" aria-live=\"polite\">OFF</span><button type=\"button\" data-role=\"toggle\" title=\"Start or stop hosted detection\">START</button><small class=\"hostedYoloPrivacy\">Downscaled live frames are sent to the configured provider while detection is on.</small>";
-  // The dashboard refinement can wrap the legacy AI/face controls in a hidden
-  // .visionToolsFold. Keep hosted YOLO outside that presentation-only wrapper
-  // so its independent control remains visible and usable.
-  const aiContainer = aiBar.closest(".visionToolsFold") || aiBar;
-  aiContainer.insertAdjacentElement("afterend", bar);
-  const stateEl = bar.querySelector("[data-role=state]"), toggle = bar.querySelector("[data-role=toggle]");
+  // Keep hosted inference available to existing integrations without injecting
+  // a second control panel beneath the live camera. Starting remains explicit
+  // through window.DEFENX_HOSTED_YOLO.start(); no frames are sent before that call.
 
   const canvas = document.createElement("canvas");
   canvas.className = "hostedYoloCanvas";
@@ -40,10 +24,11 @@
   viewport.appendChild(canvas);
   const work = document.createElement("canvas");
 
-  function setState(state, text) {
-    bar.dataset.state = state;
-    stateEl.textContent = text;
-    toggle.textContent = running ? "STOP" : "START";
+  function setState(state, message) {
+    canvas.dataset.state = state;
+    window.dispatchEvent(new CustomEvent("defenx-hosted-yolo-status", {
+      detail: { state, message: String(message || ""), running }
+    }));
   }
 
   function frameSource() {
@@ -137,18 +122,28 @@
   }
 
   async function start() {
-    toggle.disabled = true;
+    if (running) return true;
     setState("loading", "CHECKING HOSTED YOLO");
     const ok = await checkConfigured();
-    toggle.disabled = false;
-    if (ok === false) { running = false; setState("error", "NOT CONFIGURED • ADMIN MUST SET YOLO_API_KEY AND YOLO_API_URL"); return; }
+    if (ok === false) {
+      running = false;
+      setState("error", "NOT CONFIGURED • ADMIN MUST SET YOLO_API_KEY AND YOLO_API_URL");
+      return false;
+    }
     running = true; failures = 0;
     notifyOnDeviceAI(true);
     setState("loading", "STARTING");
     tick();
+    return true;
   }
 
-  function stop() { running = false; notifyOnDeviceAI(false); clearTimeout(timer); clearOverlay(); setState("off", "OFF"); }
+  function stop() {
+    running = false;
+    notifyOnDeviceAI(false);
+    clearTimeout(timer);
+    clearOverlay();
+    setState("off", "OFF");
+  }
   toggle.addEventListener("click", () => (running ? stop() : start()));
   document.addEventListener("visibilitychange", () => { if (document.hidden && running) stop(); });
   window.DEFENX_HOSTED_YOLO = { start, stop, isRunning: () => running, lastOk: () => lastOk };
