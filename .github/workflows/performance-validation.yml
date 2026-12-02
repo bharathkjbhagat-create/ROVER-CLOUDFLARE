@@ -1,6 +1,9 @@
 name: Validate DEFENX performance changes
 
 on:
+  push:
+    branches:
+      - main
   pull_request:
     branches:
       - main
