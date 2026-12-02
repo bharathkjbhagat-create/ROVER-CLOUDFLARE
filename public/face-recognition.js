@@ -85,7 +85,7 @@
   }
 
   /* ---------------- live pipeline (called by ai-vision.js) ---------------- */
-  function active() { return !demoMode && storageMode === "server" && wanted && modelReady; }
+  function active() { return !demoMode && wanted && modelReady; }
   function reset() { tracker = new core.Tracker(); lastFaces = []; setCount(0); renderList([]); }
   function cropFace(source, box, pad) {
     const sw = source.videoWidth || source.naturalWidth, sh = source.videoHeight || source.naturalHeight;
@@ -145,7 +145,7 @@
         const clarity = d.clarity || core.faceClarity(face);
         const mask = d.mask || { state: "UNCLEAR", confidence: 0 };
         // identity descriptor: refresh quickly until a stable vote exists, then slowly
-        const needs = clarity.clear && descriptorBudget > 0 && (!d.descAt || now - d.descAt > (d.idHistory.length < 3 ? 900 : 6000));
+        const needs = storageMode === "server" && clarity.clear && descriptorBudget > 0 && (!d.descAt || now - d.descAt > (d.idHistory.length < 3 ? 900 : 6000));
         if (needs) {
           descriptorBudget--;
           try {
@@ -154,7 +154,7 @@
             if (descriptor) { d.idHistory.push(core.matchIdentity(descriptor, enrolled)); if (d.idHistory.length > 8) d.idHistory.shift(); }
           } catch (_) { d.descAt = now; }
         }
-        const identity = core.smoothIdentity(d.idHistory);
+        const identity = storageMode === "server" ? core.smoothIdentity(d.idHistory) : { state: "UNVERIFIED", confidence: 0, reason: "encrypted enrollment registry unavailable" };
         const spoof = ctx.isSpoofed ? ctx.isSpoofed(face.bbox) : null;
         const live = d.live.verified(now) && !spoof;
         const resolved = core.resolveFace({ clarity, mask, identity, live });
@@ -184,7 +184,7 @@
   function setState(next, message) {
     state = next; bar.dataset.state = next; status.textContent = message;
     toggle.textContent = wanted ? "STOP FACE ID" : "START FACE ID";
-    toggle.disabled = demoMode || storageMode !== "server" || next === "loading" || !sourceOk();
+    toggle.disabled = demoMode || next === "loading" || !sourceOk();
   }
   const faceStatusRows = new Map();
   function renderList(results) {
@@ -203,7 +203,7 @@
       const conf = f.identity === STATUS.RECOGNIZED || f.identity === STATUS.UNKNOWN ? " • " + Math.round(f.identityConfidence * 100) + "%" : "";
       const promptLabel = { blink: "BLINK", mouth: "OPEN AND CLOSE MOUTH", turn_left: "TURN HEAD LEFT", turn_right: "TURN HEAD RIGHT" };
       const prompt = f.liveChallenge ? " • ACTION " + ((f.challengeStep || 0) + 1) + "/3: " + (promptLabel[f.liveChallenge] || "FOLLOW PROMPT") : "";
-      const extra = (f.spoof ? " • " + STATUS.PHOTO : (f.reasons && f.reasons.length ? " • " + f.reasons.join(", ") : (f.identity === STATUS.UNVERIFIED && !f.live ? (f.possible ? " • MATCH: " + f.possible + " • confirm live action" : (f.identityVotes < 3 ? " • MATCHING FACE (" + (f.identityVotes || 0) + "/3)" : " • NO ENROLLED FACE MATCH")) : ""))) + prompt;
+      const extra = (f.spoof ? " • " + STATUS.PHOTO : (f.reasons && f.reasons.length ? " • " + f.reasons.join(", ") : (f.identity === STATUS.UNVERIFIED && !f.live ? (storageMode !== "server" ? " • ENROLLED PROFILES UNAVAILABLE" : (f.possible ? " • MATCH: " + f.possible + " • confirm live action" : (f.identityVotes < 3 ? " • MATCHING FACE (" + (f.identityVotes || 0) + "/3)" : " • NO ENROLLED FACE MATCH"))) : ""))) + prompt;
       const maskText = f.mask + (f.mask === STATUS.NOT_CLEAR ? "" : " • " + Math.round(f.maskConfidence * 100) + "%");
       row.children[0].textContent = idLine + conf;
       row.children[1].textContent = maskText + extra;
@@ -217,15 +217,18 @@
   }
   function refreshBar() {
     if (demoMode) { setState("demo", "FACE ID DISABLED IN DEMO MODE"); return; }
-    if (storageMode !== "server") { setState("error", "ENCRYPTED ENROLLMENT STORAGE UNAVAILABLE • FACE ID DISABLED"); return; }
     if (!sourceOk()) { setState("waiting", "WAITING FOR LIVE CAMERA"); return; }
     if (!wanted) { setState("paused", "FACE ID STOPPED BY OPERATOR"); return; }
     if (!modelReady) return;
-    const where = storageMode === "server" ? "encrypted server storage" : "unavailable";
-    setState("active", "FACE ID LIVE • " + enrolled.length + " ENROLLED (" + where + ")");
+    if (storageMode !== "server") {
+      const reason = storageMode === "restricted" ? "ENROLLMENT REGISTRY REQUIRES ADMIN SESSION" : "ENCRYPTED ENROLLMENT STORAGE UNAVAILABLE";
+      setState("active", "FACE DETECTION LIVE • " + reason + " • NAME MATCHING UNAVAILABLE");
+      return;
+    }
+    setState("active", "FACE ID LIVE • " + enrolled.length + " ENROLLED (ENCRYPTED SERVER STORAGE)");
   }
   async function bootModels() {
-    if (demoMode || storageMode !== "server" || !wanted || modelReady || state === "loading" || !sourceOk()) return;
+    if (demoMode || !wanted || modelReady || state === "loading" || !sourceOk()) return;
     setState("loading", "LOADING FACE MODELS • FIRST USE");
     try { await ensureModels(); refreshBar(); }
     catch (_) { setState("error", "FACE MODELS COULD NOT LOAD • CHECK INTERNET"); }
