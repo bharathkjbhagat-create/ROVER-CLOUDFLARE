@@ -68,11 +68,23 @@ class FrontendControlTests(unittest.TestCase):
         self.assertIn('navItem[data-action=\'simlab\']', (ROOT / "public" / "dashboard-layout.js").read_text(encoding="utf-8"))
         self.assertIn('simLabBackBtn', (ROOT / "public" / "dashboard-layout.js").read_text(encoding="utf-8"))
 
-    def test_fleet_defaults_to_essential_status_and_hides_management_details(self):
+    def test_fleet_defaults_to_rover_state_and_autonomy_without_duplicate_connection(self):
         fleet = (ROOT / "public" / "fleet-panel.js").read_text(encoding="utf-8")
-        self.assertIn('["CONNECTION", "STATE"]', fleet)
+        self.assertIn('["STATE", "AUTONOMY"]', fleet)
+        self.assertNotIn('set("CONNECTION"', fleet)
+        self.assertNotIn('["BATTERY", "AUTONOMY",', fleet)
         self.assertIn('DEVICE DETAILS & MANAGEMENT', fleet)
         self.assertIn('" · ID " + d.id', fleet)
+
+    def test_device_telemetry_is_preserved_inside_collapsed_advanced_disclosure(self):
+        layout = (ROOT / "public" / "dashboard-layout.js").read_text(encoding="utf-8")
+        fleet_css = (ROOT / "public" / "fleet-panel.css").read_text(encoding="utf-8")
+        self.assertIn('telemetry.className = "deviceTelemetryFold"', layout)
+        self.assertIn('telemetry.appendChild(status)', layout)
+        self.assertIn('ADVANCED TELEMETRY', layout)
+        self.assertIn('.deviceTelemetryFold[open]', fleet_css)
+        for element_id in ("gps", "battery", "signal", "cameraStatus", "storageText", "lat", "lon", "updated"):
+            self.assertIn(f'id="{element_id}"', self.html)
 
     def test_devices_tab_opens_registered_devices_panel(self):
         self.assertIn(
