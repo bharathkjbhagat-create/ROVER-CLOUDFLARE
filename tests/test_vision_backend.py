@@ -171,8 +171,29 @@ class VisionBackendTests(unittest.TestCase):
         rid = str(uuid.uuid4())
         for method, url in [("get", "/api/face-enrollments"), ("post", "/api/face-enrollments"),
                             ("get", f"/api/face-enrollments/{rid}/photo"), ("delete", f"/api/face-enrollments/{rid}"),
+                            ("get", "/api/face-recognition/status"), ("post", "/api/face-recognition/match"),
                             ("get", "/api/detection-alerts"), ("post", "/api/detection-alerts")]:
             self.assertEqual(getattr(anon, method)(url).status_code, 401, url)
+
+    def test_authenticated_non_admin_can_use_server_side_face_matching_without_biometric_export(self):
+        self.assertEqual(self.enroll().status_code, 200)
+        operator = {"id": "u1", "username": "DHANUSH", "display_name": "Dhanush", "role": "user",
+                    "enabled": True, "can_control": True, "can_manage_users": False}
+        with patch.object(rover_app, "current_user", return_value=operator):
+            status = self.client.get("/api/face-recognition/status")
+            self.assertEqual(status.status_code, 200, status.get_data(as_text=True))
+            self.assertEqual(status.get_json()["enrolled_count"], 1)
+            matched = self.client.post("/api/face-recognition/match", json={"descriptor": DESCRIPTOR})
+        self.assertEqual(matched.status_code, 200, matched.get_data(as_text=True))
+        identity = matched.get_json()["identity"]
+        self.assertEqual(identity["state"], "RECOGNIZED")
+        self.assertEqual(identity["name"], "Asha Rao")
+        self.assertNotIn("descriptor", matched.get_json())
+        self.assertNotIn("descriptors", matched.get_json())
+
+    def test_face_match_rejects_invalid_descriptor(self):
+        response = self.client.post("/api/face-recognition/match", json={"descriptor": [0.1] * 127})
+        self.assertEqual(response.status_code, 400)
 
     def test_non_admin_cannot_read_biometrics(self):
         with self.client.session_transaction() as s:

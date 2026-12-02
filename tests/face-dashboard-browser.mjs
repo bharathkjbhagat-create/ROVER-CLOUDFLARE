@@ -55,7 +55,7 @@ try {
   await page.locator("#desktop-password").fill(password);
   await page.locator("#desktop-submit").click();
   await page.waitForURL(url => url.pathname === "/index.html", { timeout: 20000 });
-  await page.waitForFunction(() => window.DEFENX_FACE && document.getElementById("faceScanToggle"));
+  await page.waitForFunction(() => window.DEFENX_FACE && document.getElementById("faceScanBar"));
 
   const cameraButton = page.locator("#phoneCameraBtn");
   await cameraButton.click();
@@ -70,26 +70,14 @@ try {
   });
   console.log("PASS: USE PHONE CAMERA click starts the real camera lifecycle with a synthetic stream.");
 
-  const toggle = page.locator("#faceScanToggle");
   await page.waitForFunction(() => {
-    const button = document.getElementById("faceScanToggle");
     const bar = document.getElementById("faceScanBar");
-    return button && !button.disabled && bar?.dataset.state === "active";
+    return !document.getElementById("faceScanToggle") && bar?.dataset.state === "active" && window.DEFENX_FACE?.active();
   }, undefined, { timeout: 20000 });
-  if (!(await toggle.isEnabled())) throw new Error("Face ID control did not enable on synthetic live video.");
+  if (await page.locator("#faceScanToggle").count()) throw new Error("Obsolete manual face-scan button must not be present.");
+  if (!(await page.evaluate(() => window.DEFENX_FACE.active()))) throw new Error("Automatic face detection did not activate with the live camera.");
   console.log("PASS: encrypted Durable Object registry loaded for the admin dashboard.");
-  console.log("PASS: synthetic live camera stream enabled the Face ID control.");
-
-  await toggle.click();
-  await page.waitForFunction(() => document.getElementById("faceScanState")?.textContent.includes("FACE ID STOPPED BY OPERATOR"));
-  console.log("PASS: STOP FACE ID control changes the scanner state.");
-
-  await toggle.click();
-  await page.waitForFunction(() => document.getElementById("faceScanBar")?.dataset.state === "active");
-  if (!(await page.evaluate(() => window.DEFENX_FACE.active()))) {
-    throw new Error("Face ID did not resume after the START FACE ID click.");
-  }
-  console.log("PASS: START FACE ID control resumes the scanner.");
+  console.log("PASS: face detection starts automatically with the live camera; no manual scan button is present.");
 
   await cameraButton.click();
   await page.waitForFunction(() => document.getElementById("phoneCameraBtn")?.textContent.includes("USE PHONE CAMERA"));
