@@ -55,8 +55,8 @@
         type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
       });
     }
-    function exportExcel(rows, columns) {
-      const reportRows = rows.length ? rows : [["", "", "", "", "", "", "", "", "", "No person events were recorded."]];
+    function exportExcel(rows, columns, options = {}) {
+      const reportRows = rows.length ? rows : [columns.map((_, index) => index === columns.length - 1 ? (options.emptyMessage || "No records were found.") : "")];
       const all = [columns, ...reportRows];
       const cellRef = (column, row) => {
         let n = column + 1, name = "";
@@ -72,9 +72,9 @@
       const lastRow = all.length;
       const sheet = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
         '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">' +
-        '<dimension ref="A1:J' + lastRow + '"/><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>' +
+        '<dimension ref="A1:' + (columns.length > 26 ? 'AZ' : String.fromCharCode(64 + columns.length)) + lastRow + '"/><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>' +
         '<sheetFormatPr defaultRowHeight="15"/><sheetData>' + sheetRows + '</sheetData>' +
-        '<autoFilter ref="A1:J' + lastRow + '"/></worksheet>';
+        '<autoFilter ref="A1:' + (columns.length > 26 ? 'AZ' : String.fromCharCode(64 + columns.length)) + lastRow + '"/></worksheet>';
       const files = [
         {name:"[Content_Types].xml",content:'<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
           '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">' +
@@ -89,7 +89,7 @@
           '</Relationships>'},
         {name:"xl/workbook.xml",content:'<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
           '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">' +
-          '<sheets><sheet name="Person Events" sheetId="1" r:id="rId1"/></sheets></workbook>'},
+          '<sheets><sheet name="' + xmlText(options.sheetName || "Person Events") + '" sheetId="1" r:id="rId1"/></sheets></workbook>'},
         {name:"xl/_rels/workbook.xml.rels",content:'<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
           '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
           '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>' +
@@ -98,7 +98,7 @@
       ];
       const blob = makeStoredZip(files);
       const url = URL.createObjectURL(blob), link = document.createElement("a");
-      link.href = url; link.download = "defenx-person-events.xlsx";
+      link.href = url; link.download = options.filename || "defenx-person-events.xlsx";
       document.body.appendChild(link); link.click(); link.remove();
       setTimeout(() => URL.revokeObjectURL(url), 3000);
     }
