@@ -1305,22 +1305,17 @@ def add_track():
 @app.get("/")
 @app.get("/index.html")
 def index():
-    # Public access is limited to an explicitly requested, read-only simulation.
-    # It uses browser-generated demo telemetry and never creates an auth session.
-    if request.args.get("demo") == "1":
-        response = _asset_response("index.html", "text/html; charset=utf-8")
-        response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
-        response.headers["Pragma"] = "no-cache"
-        response.headers["Expires"] = "0"
-        response.headers["X-DEFENX-Demo"] = "read-only"
-        return response
-
-    # Normal dashboard entry remains session-protected.
+    # Never serve the dashboard shell without a verified authenticated session.
+    # In particular, query-string flags (including the retired demo=1 flag) must
+    # never create a public entry path around the login screen.
     entry_granted = bool(session.pop("dashboard_entry", False))
     if not entry_granted or not current_user():
         session.clear()
         response = redirect("/secure-login?ui=20261005", code=302)
         response.delete_cookie("rover_auth", path="/")
+        response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
+        response.headers["Pragma"] = "no-cache"
+        response.headers["Expires"] = "0"
         return response
     response = _asset_response("index.html", "text/html; charset=utf-8")
     response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
@@ -1330,9 +1325,8 @@ def index():
 
 @app.get("/demo")
 def demo_entry():
-    # Static asset routing only knows actual files; send demo visitors to the
-    # existing HTML entry point, where the query flag activates local simulation.
-    return redirect("/index.html?demo=1", code=302)
+    # Retired public demo route: always require the normal login flow.
+    return redirect("/secure-login?ui=20261005", code=302)
 
 @app.get("/login.html")
 def login_page():
