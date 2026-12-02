@@ -47,29 +47,99 @@
     ]);
   });
 
-  // Admin export reads the protected audit API (no IP / user-agent columns).
+  // Admin export: one button asks for PDF or Excel, then exports the same protected event data.
   const auditTools = document.getElementById("detectionAuditTools");
   const auditExport = document.getElementById("exportDetectionAuditBtn");
   if (auditTools && auditExport) {
+    auditExport.textContent = "EXPORT PERSON EVENTS";
+    auditExport.setAttribute("aria-haspopup", "dialog");
+    function chooseExportFormat() {
+      return new Promise(resolve => {
+        const overlay = document.createElement("div");
+        overlay.setAttribute("role", "presentation");
+        overlay.style.cssText = "position:fixed;inset:0;z-index:10050;background:rgba(0,0,0,.72);display:grid;place-items:center;padding:18px";
+        const box = document.createElement("div");
+        box.setAttribute("role", "dialog"); box.setAttribute("aria-modal", "true"); box.setAttribute("aria-label", "Choose export format");
+        box.style.cssText = "width:min(360px,100%);padding:22px;background:#101b27;color:#eef5fb;border:1px solid #35516a;border-radius:12px;box-shadow:0 18px 60px #0009;font:14px system-ui";
+        const heading = document.createElement("h3"); heading.textContent = "EXPORT PERSON EVENTS"; heading.style.cssText = "margin:0 0 8px;font-size:16px";
+        const note = document.createElement("p"); note.textContent = "Choose a file format. The stored event data will be included."; note.style.cssText = "margin:0 0 18px;color:#b9c8d6;line-height:1.5";
+        const actions = document.createElement("div"); actions.style.cssText = "display:flex;gap:10px;flex-wrap:wrap";
+        const makeButton = (label, value) => { const button = document.createElement("button"); button.type = "button"; button.textContent = label; button.style.cssText = "flex:1;min-width:110px;padding:11px;border:1px solid #52718c;border-radius:8px;background:#18334a;color:#fff;font-weight:700;cursor:pointer"; button.addEventListener("click", () => { overlay.remove(); resolve(value); }); return button; };
+        actions.append(makeButton("PDF", "pdf"), makeButton("EXCEL", "excel"));
+        const cancel = document.createElement("button"); cancel.type = "button"; cancel.textContent = "CANCEL"; cancel.style.cssText = "margin-top:12px;width:100%;padding:9px;border:0;background:transparent;color:#aebdca;cursor:pointer";
+        cancel.addEventListener("click", () => { overlay.remove(); resolve(null); });
+        overlay.addEventListener("click", event => { if (event.target === overlay) { overlay.remove(); resolve(null); } });
+        box.append(heading, note, actions, cancel); overlay.append(box); document.body.append(overlay);
+        actions.querySelector("button").focus();
+      });
+    }
+    const columns = ["Timestamp", "User", "Role", "Event", "Category", "Status", "Confidence", "Camera", "GPS", "Details"];
+    function buildRows(logs) {
+      return logs.filter(i => ["PERSON_DETECTED", "PERSON_CLEARED", "DETECTION_ALERT"].includes(i.action)).map(i => {
+        let a = null;
+        if (i.action === "DETECTION_ALERT") { try { a = JSON.parse(i.details); } catch (_) {} }
+        return [i.created_at || "", i.display_name || i.username || "", i.role || "", i.action || "",
+          a ? a.label || "" : "", a ? a.status || "" : "",
+          a && Number.isFinite(Number(a.confidence)) ? Math.round(Number(a.confidence) * 100) + "%" : "",
+          a && a.camera ? a.camera.label || "" : "", a ? gpsText(a.gps) : "", a ? "" : i.details || ""];
+      });
+    }
+    function xmlEscape(value) {
+      return String(value == null ? "" : value).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&apos;");
+    }
+    function exportExcel(rows) {
+      const all = [columns, ...rows];
+      const xmlRows = all.map(row => "<Row>" + row.map(value => '<Cell><Data ss:Type="String">' + xmlEscape(value) + "</Data></Cell>").join("") + "</Row>").join("");
+      const xml = '<?xml version="1.0" encoding="UTF-8"?><?mso-application progid="Excel.Sheet"?>' +
+        '<Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet" xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet">' +
+        '<Worksheet ss:Name="Person Events"><Table>' + xmlRows + "</Table></Worksheet></Workbook>";
+      const blob = new Blob(["\uFEFF", xml], { type: "application/vnd.ms-excel;charset=utf-8" });
+      const url = URL.createObjectURL(blob), link = document.createElement("a");
+      link.href = url; link.download = "defenx-person-events.xls"; document.body.appendChild(link); link.click(); link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1500);
+    }
+    function exportPdf(rows) {
+      const clean = value => String(value == null ? "" : value).normalize("NFKD").replace(/[^\x20-\x7E]/g, "?").replace(/\\/g, "\\\\").replace(/\(/g, "\\(").replace(/\)/g, "\\)");
+      const lines = ["DEFENX - PERSON EVENTS", "Generated: " + new Date().toLocaleString(), "", columns.join(" | "), "-".repeat(110)];
+      rows.forEach(row => {
+        const line = row.map(v => String(v == null ? "" : v).replace(/\s+/g, " ").slice(0, 38)).join(" | ");
+        for (let i = 0; i < line.length; i += 105) lines.push(line.slice(i, i + 105));
+      });
+      if (!rows.length) lines.push("No person events found for the selected export.");
+      const pages = [];
+      for (let i = 0; i < lines.length; i += 48) pages.push(lines.slice(i, i + 48));
+      const objects = [null, "<< /Type /Catalog /Pages 2 0 R >>", "", "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"];
+      const pageRefs = [];
+      pages.forEach((page, index) => {
+        const pageId = 5 + index * 2, streamId = pageId + 1; pageRefs.push(pageId + " 0 R");
+        const commands = ["BT", "/F1 8 Tf", "40 800 Td", "11 TL", ...page.map((line, n) => (n ? "T*" : "") + "(" + clean(line) + ") Tj"), "ET"].join("\n");
+        objects[pageId] = "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R >> >> /Contents " + streamId + " 0 R >>";
+        objects[streamId] = "<< /Length " + commands.length + " >>\nstream\n" + commands + "\nendstream";
+      });
+      objects[2] = "<< /Type /Pages /Kids [" + pageRefs.join(" ") + "] /Count " + pages.length + " >>";
+      let pdf = "%PDF-1.4\n", offsets = [0];
+      for (let id = 1; id < objects.length; id++) { offsets[id] = pdf.length; pdf += id + " 0 obj\n" + objects[id] + "\nendobj\n"; }
+      const xref = pdf.length; pdf += "xref\n0 " + objects.length + "\n0000000000 65535 f \n";
+      for (let id = 1; id < objects.length; id++) pdf += String(offsets[id]).padStart(10, "0") + " 00000 n \n";
+      pdf += "trailer\n<< /Size " + objects.length + " /Root 1 0 R >>\nstartxref\n" + xref + "\n%%EOF";
+      const blob = new Blob([pdf], { type: "application/pdf" });
+      const url = URL.createObjectURL(blob), link = document.createElement("a");
+      link.href = url; link.download = "defenx-person-events.pdf"; document.body.appendChild(link); link.click(); link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 2000);
+    }
     auditExport.addEventListener("click", async () => {
+      const format = await chooseExportFormat();
+      if (!format) return;
       auditExport.disabled = true; auditExport.textContent = "PREPARING…";
       try {
-        const response = await fetch("/api/audit?limit=5000", { credentials: "same-origin" });
+        const response = await fetch("/api/audit?limit=5000", { credentials: "same-origin", cache: "no-store" });
         const data = await response.json();
         if (!response.ok) throw new Error(data.error || "Admin access required");
-        const rows = (data.logs || []).filter(i => ["PERSON_DETECTED", "PERSON_CLEARED", "DETECTION_ALERT"].includes(i.action));
-        downloadCSV("defenx-detection-events-admin.csv", [
-          ["Timestamp", "User", "Role", "Event", "Category", "Status", "Confidence", "Camera", "GPS", "Details"],
-          ...rows.map(i => {
-            let a = null;
-            if (i.action === "DETECTION_ALERT") { try { a = JSON.parse(i.details); } catch (_) {} }
-            return [i.created_at, i.display_name || i.username, i.role, i.action, a ? a.label : "", a ? a.status : "",
-              a ? Math.round(a.confidence * 100) + "%" : "", a && a.camera ? a.camera.label : "", a ? gpsText(a.gps) : "", a ? "" : i.details];
-          })
-        ]);
-        status.textContent = rows.length ? "Admin detection export ready" : "No admin detection events to export";
+        const rows = buildRows(data.logs || []);
+        if (format === "pdf") exportPdf(rows); else exportExcel(rows);
+        status.textContent = rows.length ? "Person events exported (" + format.toUpperCase() + ")" : "Export created • no person events found";
       } catch (error) { status.textContent = error.message || "Could not export admin events"; }
-      finally { auditExport.disabled = false; auditExport.textContent = "EXPORT PERSON EVENTS CSV"; }
+      finally { auditExport.disabled = false; auditExport.textContent = "EXPORT PERSON EVENTS"; }
     });
   }
 
