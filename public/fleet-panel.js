@@ -66,17 +66,13 @@
     const r = rover(), s = r && r.status;
     updateMyDeviceMetrics(s);
     if (!data.enabled) { banner.className = "fleetBanner show"; banner.dataset.t = "warn"; banner.textContent = "Fleet service not configured: set FLEET_MASTER_SECRET on the server."; }
-    else if (!r) { banner.className = "fleetBanner show"; banner.dataset.t = "warn"; banner.textContent = "No rover registered as " + primary + ". Register it below, then flash its firmware."; }
+    else if (!r) { banner.className = "fleetBanner show"; banner.dataset.t = "warn"; banner.textContent = "No rover registered as " + primary + ". Use the DEVICES control to register it."; }
     else banner.className = "fleetBanner";
     if (!r || !s) { set("STATE", r ? "NO DATA YET" : "—", "warn"); set("AUTONOMY", "NOT AVAILABLE", "warn"); actionsState(false); return; }
     const online = r.online, fsm = s.fsm || "UNKNOWN";
     set("STATE", s.estop ? "EMERGENCY STOP" : fsm.replace(/_/g, " "), s.estop || /FAILED|PAUSED/.test(fsm) ? "bad" : (/RTB/.test(fsm) ? "warn" : "ok"));
     set("AUTONOMY", s.offline_autonomy ? "OFFLINE AUTONOMY" : (s.caps && s.caps.autonomous_navigation === true ? "AVAILABLE" : "NOT CONFIRMED"), s.offline_autonomy ? "warn" : (s.caps && s.caps.autonomous_navigation === true ? "ok" : "warn"));
     actionsState(online);
-    const el = document.getElementById("returnBaseStatus");
-    if (el && (/^RTB/.test(fsm) || /FAILED|PAUSED/.test(fsm))) el.textContent = rtbText;
-    const saved = data.base ? "BASE SAVED ON SERVER · " + data.base.lat.toFixed(5) + ", " + data.base.lon.toFixed(5) : "BASE NOT SET";
-    if (el && !/^RTB/.test(fsm) && !/FAILED|PAUSED/.test(fsm)) el.textContent = fsm === "RTB_ARRIVED" ? "ARRIVED · DEVICE CONFIRMED" : saved;
   }
   let baseBtn, cancelBtn, resetBtn, estopBtn; // RETURN TO BASE lives only on the Return card (#returnToBaseBtn); a second button here duplicated it
   function buildActions() {
@@ -87,7 +83,6 @@
     actions.append(estopBtn, resetBtn, cancelBtn, baseBtn);
   }
   function actionsState(online) { estopBtn.disabled = false; /* E-STOP is never disabled; server queues it even offline */ const admin = me && me.role === "admin"; [resetBtn, baseBtn].forEach(b => { b.disabled = !admin || !online; }); cancelBtn.disabled = false; }
-  let evTick = 0;
   async function poll(now) {
     if (busy && !now) return; busy = true; clearTimeout(pollTimer);
     try {
