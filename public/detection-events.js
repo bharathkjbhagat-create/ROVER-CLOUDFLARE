@@ -101,14 +101,24 @@
     function exportPdf(rows) {
       const clean = value => String(value == null ? "" : value).normalize("NFKD").replace(/[^\x20-\x7E]/g, "?").replace(/\\/g, "\\\\").replace(/\(/g, "\\(").replace(/\)/g, "\\)");
       const lines = ["DEFENX - PERSON EVENTS", "Generated: " + new Date().toLocaleString(), "", columns.join(" | "), "-".repeat(110)];
-      rows.forEach(row => {
-        const line = row.map(v => String(v == null ? "" : v).replace(/\s+/g, " ").slice(0, 38)).join(" | ");
-        for (let i = 0; i < line.length; i += 105) lines.push(line.slice(i, i + 105));
+      rows.forEach((row, rowIndex) => {
+        lines.push("EVENT " + (rowIndex + 1));
+        row.forEach((value, columnIndex) => {
+          const field = columns[columnIndex] || ("Field " + (columnIndex + 1));
+          const fullValue = String(value == null ? "" : value).replace(/\s+/g, " ");
+          const prefix = field + ": ";
+          const width = 105 - prefix.length;
+          if (!fullValue) { lines.push(prefix); return; }
+          for (let offset = 0; offset < fullValue.length; offset += width) {
+            lines.push((offset === 0 ? prefix : "  ") + fullValue.slice(offset, offset + width));
+          }
+        });
+        lines.push("");
       });
       if (!rows.length) lines.push("No person events found for the selected export.");
       const pages = [];
       for (let i = 0; i < lines.length; i += 48) pages.push(lines.slice(i, i + 48));
-      const objects = [null, "<< /Type /Catalog /Pages 2 0 R >>", "", "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"];
+      const objects = [null, "<< /Type /Catalog /Pages 2 0 R >>", "", "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>", "<< /ProcSet [/PDF /Text] >>"];
       const pageRefs = [];
       pages.forEach((page, index) => {
         const pageId = 5 + index * 2, streamId = pageId + 1; pageRefs.push(pageId + " 0 R");
