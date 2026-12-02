@@ -1308,8 +1308,10 @@ def index():
     # Never serve the dashboard shell without a verified authenticated session.
     # In particular, query-string flags (including the retired demo=1 flag) must
     # never create a public entry path around the login screen.
-    entry_granted = bool(session.pop("dashboard_entry", False))
-    if not entry_granted or not current_user():
+    # The signed, server-validated session is the authorization boundary.
+    # Do not consume a one-time dashboard_entry flag: a valid user must be able
+    # to refresh or reopen the dashboard until logout or session expiry.
+    if not current_user():
         session.clear()
         response = redirect("/secure-login?ui=20261005", code=302)
         response.delete_cookie("rover_auth", path="/")
