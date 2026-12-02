@@ -2570,6 +2570,98 @@ def face_enrollment_crypto_check():
     return _biometric_json({"ok": True, "algorithm": "AES-256-GCM", "storage": "server-encrypted"})
 
 
+
+def _face_match_records(key):
+    """Return validated descriptors from encrypted storage for server-side matching only."""
+    if not _migrate_legacy_face_enrollments(key):
+        raise BiometricCryptoError("legacy_biometric_migration_failed")
+    rows = _face_store({"op": "list"})["enrollments"]
+    records = []
+    for row in rows:
+        enrollment_id = str(row.get("id") or "")
+        payload_raw = decrypt_biometric_bytes(key, row.get("blob"), _face_aad(enrollment_id))
+        payload = json.loads(payload_raw.decode("utf-8"))
+        raw = payload.get("descriptors")
+        if not isinstance(raw, list):
+            raw = [payload.get("descriptor")]
+        descriptors = [_valid_descriptor(item) for item in raw]
+        name = " ".join(str(payload.get("name") or "").split())[:80]
+        if not name or not 1 <= len(descriptors) <= 3 or any(item is None for item in descriptors):
+            raise BiometricCryptoError("biometric_record_invalid")
+        records.append({"name": name, "descriptors": descriptors})
+    return records
+
+
+@app.get("/api/face-recognition/status")
+@require_login
+def face_recognition_status():
+    """Authenticated status only; never sends stored biometric templates to the browser."""
+    key = _face_data_key()
+    if not biometric_key_is_valid(key):
+        return _face_storage_unavailable()
+    try:
+        records = _face_match_records(key)
+        return _biometric_json({
+            "ok": True, "storage": "durable-object-encrypted",
+            "enrolled_count": len(records), "matching": "server-side",
+        })
+    except BiometricCryptoError:
+        return _face_storage_unavailable("Encrypted face registry could not be verified.")
+    except Exception as exc:
+        print(f"DEFENX face recognition status failed: {type(exc).__name__}: {exc}")
+        return _face_storage_unavailable("Encrypted face registry is unavailable.")
+
+
+@app.post("/api/face-recognition/match")
+@require_login
+def face_recognition_match():
+    """Match one live-browser descriptor without returning stored descriptors or photos."""
+    key = _face_data_key()
+    if not biometric_key_is_valid(key):
+        return _face_storage_unavailable()
+    data = request.get_json(silent=True) or {}
+    descriptor = _valid_descriptor(data.get("descriptor"))
+    if descriptor is None:
+        return _biometric_json({"ok": False, "error": "A valid 128-value face descriptor is required."}, 400)
+    try:
+        records = _face_match_records(key)
+        candidates = []
+        for record in records:
+            best = min(
+                (math.sqrt(sum((descriptor[i] - sample[i]) ** 2 for i in range(128)))
+                 for sample in record["descriptors"]),
+                default=float("inf"),
+            )
+            if math.isfinite(best):
+                candidates.append({"name": record["name"], "distance": best})
+        candidates.sort(key=lambda item: item["distance"])
+        if not candidates:
+            identity = {"state": "UNKNOWN", "name": None, "distance": None, "confidence": 0.6}
+        else:
+            best = candidates[0]
+            runner_up = next((item for item in candidates if item["name"] != best["name"]), None)
+            margin = runner_up["distance"] - best["distance"] if runner_up else 1.0
+            if best["distance"] <= 0.6 and margin >= 0.04:
+                identity = {
+                    "state": "RECOGNIZED", "name": best["name"],
+                    "distance": best["distance"],
+                    "confidence": max(0.0, min(1.0, (0.62 - best["distance"]) / 0.62)),
+                }
+            elif best["distance"] >= 0.62:
+                identity = {
+                    "state": "UNKNOWN", "name": None, "distance": best["distance"],
+                    "confidence": max(0.5, min(0.99, 0.5 + (best["distance"] - 0.62) * 2)),
+                }
+            else:
+                identity = {"state": "UNVERIFIED", "name": None, "distance": best["distance"], "confidence": 0.4}
+        return _biometric_json({"ok": True, "identity": identity})
+    except BiometricCryptoError:
+        return _face_storage_unavailable("Encrypted face registry could not be verified.")
+    except Exception as exc:
+        print(f"DEFENX face recognition match failed: {type(exc).__name__}: {exc}")
+        return _face_storage_unavailable("Encrypted face registry is unavailable.")
+
+
 @app.get("/api/face-enrollments")
 @require_admin
 def face_enrollments_list():
