@@ -210,10 +210,10 @@ try:
             check(f"[{label}] GO ONLINE after the test syncs all {q} queued events", q > 0 and sim("s.pending().length") == 0 and "synchronised" in msg(), (q, msg()))
             check(f"[{label}] no uncaught script errors during the whole session", not [e for e in errors if "sim" in e.lower()], errors[:3])
             ctx.close()
-        # demo view must hide the lab
+        # Legacy demo URL must no longer expose the dashboard without login.
         ctx = browser.new_context(viewport={"width": 1280, "height": 900}); ctx.route("**/*", lambda r: r.fulfill(status=200, content_type="application/javascript", body="/* stub */") if any(b in r.request.url for b in BLOCK) else (r.fulfill(status=200, content_type=mimetypes.guess_type(r.request.url.split('?')[0])[0] or "text/html", body=(PUBLIC / (r.request.url[len(BASE):].split('?')[0].lstrip('/') or 'index.html')).read_bytes()) if r.request.url.startswith(BASE) and (PUBLIC / (r.request.url[len(BASE):].split('?')[0].lstrip('/') or 'index.html')).is_file() else r.continue_() if r.request.url.startswith(BASE) else r.abort()))
-        pg = ctx.new_page(); pg.goto(BASE + "/index.html?demo=1", wait_until="load"); pg.wait_for_timeout(800)
-        check("demo view (?demo=1) hides the simulation lab", pg.locator("#simLabMount").is_hidden())
+        pg = ctx.new_page(); pg.goto(BASE + "/index.html?demo=1", wait_until="load"); pg.wait_for_timeout(300)
+        check("demo URL redirects to login", "/login.html" in pg.url)
         ctx.close(); browser.close()
 finally:
     if server.poll() is None: server.kill()
