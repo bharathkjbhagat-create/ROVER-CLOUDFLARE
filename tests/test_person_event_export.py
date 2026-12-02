@@ -114,7 +114,7 @@ const context = {
 };
 const pdfStart = source.indexOf("function exportPdf(rows)");
 const pdfEnd = source.indexOf("button.textContent", pdfStart);
-const pdfCode = "function clean(value) { return String(value == null ? \"\" : value); }\\n" + source.slice(source.indexOf("function pdfEscape(value)"), pdfEnd) + ";exportPdf(" + JSON.stringify(rows) + ");";
+const pdfCode = "function clean(value) { return String(value == null ? \"\" : value); }\n" + source.slice(source.indexOf("function pdfEscape(value)"), pdfEnd) + ";exportPdf(" + JSON.stringify(rows) + ");";
 vm.runInNewContext(pdfCode, context);
 captured.arrayBuffer().then(buffer => process.stdout.write(Buffer.from(buffer).toString("base64")))
   .catch(error => { console.error(error); process.exit(1); });
