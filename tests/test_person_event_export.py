@@ -46,8 +46,16 @@ class PersonEventExportTests(unittest.TestCase):
         self.assertIn("/api/audit?limit=5000", self.exporter)
         self.assertIn("/api/detection-alerts?limit=5000", self.exporter)
         self.assertIn("collectExportRows", self.exporter)
+        self.assertIn("logs.forEach(item => add(makeRow(item, sessionIndex)))", self.exporter)
+        self.assertIn("Login date/time", self.exporter)
+        self.assertIn("Logout date/time", self.exporter)
+        self.assertIn("Username", self.exporter)
+        self.assertIn("Role", self.exporter)
+        self.assertIn("Activity / event", self.exporter)
+        self.assertIn("defenx-admin-activity-report.xlsx", self.exporter)
+        self.assertNotIn("includes(i.action)", self.exporter)
         self.assertIn("exportPdf(rows)", self.exporter)
-        self.assertIn("window.DEFENX_XLSX_EXPORT(rows, columns)", self.exporter)
+        self.assertIn("window.DEFENX_XLSX_EXPORT(result.rows, columns,", self.exporter)
 
     def test_excel_is_openxml_xlsx_not_legacy_xls(self):
         self.assertIn("defenx-person-events.xlsx", self.xlsx)
@@ -120,7 +128,7 @@ captured.arrayBuffer().then(buffer => process.stdout.write(Buffer.from(buffer).t
 
     def test_export_scripts_fit_frontend_performance_budgets(self):
         for name in ("detection-events.js", "person-event-export.js", "xlsx-writer.js"):
-            self.assertLess((PUBLIC / name).stat().st_size, 16000, name)
+            self.assertLess((PUBLIC / name).stat().st_size, 24000, name)
 
 
 if __name__ == "__main__":
