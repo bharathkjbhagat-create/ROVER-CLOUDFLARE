@@ -2728,7 +2728,7 @@ def _clean_alert_text(value, limit=80):
     return " ".join(str(value or "").split())[:limit]
 
 @app.post("/api/detection-alerts")
-@require_admin
+@require_login
 def detection_alert_create():
     """Record an alert produced by a live camera detection.
 
