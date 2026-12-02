@@ -72,8 +72,11 @@ jobs:
       - name: Validate local AI dashboard JavaScript
         run: |
           node --check public/local-vision.js
-      - name: Validate detection event history JavaScript
-        run: node --check public/detection-events.js
+      - name: Validate detection and export JavaScript
+        run: |
+          node --check public/detection-events.js
+          node --check public/xlsx-writer.js
+          node --check public/person-event-export.js
       - name: Validate full-screen monitor JavaScript
         run: node --check public/monitor.js
       - name: Run backend smoke tests
@@ -100,6 +103,8 @@ jobs:
           test -f tools/local_ai_server/ai_server.py
           test -f requirements-local-ai.txt
           test -f public/detection-events.js
+          test -f public/xlsx-writer.js
+          test -f public/person-event-export.js
           test -f public/login.html
           test -f public/app.js
           test -f public/camera-webrtc.js
