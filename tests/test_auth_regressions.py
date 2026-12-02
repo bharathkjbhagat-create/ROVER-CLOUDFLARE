@@ -207,6 +207,18 @@ class AuthenticationRegressionTests(unittest.TestCase):
         self.assertIn('approved_users = {"MAHANTESH", "DHANUSH", "ANIRUDH", "MAMALESHWAR"}', handler)
         self.assertNotIn("if self._normalize_login(username) not in admin_aliases:", handler)
 
+    def test_worker_normalizes_database_login_5xx_to_retryable_503(self):
+        source = (ROOT / "src" / "worker.py").read_text(encoding="utf-8")
+        start = source.index("async def _handle_login")
+        end = source.index("async def fetch(self, request)", start)
+        handler = source[start:end]
+        normalize = handler.index("if fallback_status >= 500:")
+        passthrough = handler.index("if fallback_status != 401:")
+        self.assertLess(normalize, passthrough)
+        self.assertIn('status=503', handler[normalize:passthrough])
+        self.assertIn('"Retry-After": "3"', handler[normalize:passthrough])
+        self.assertIn('"Cache-Control": "no-store"', handler[normalize:passthrough])
+
     def test_worker_injects_live_bindings_into_flask_before_wsgi(self):
         source = (ROOT / "src" / "worker.py").read_text(encoding="utf-8")
         fetch_start = source.rindex("async def fetch(self, request)")
