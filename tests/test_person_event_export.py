@@ -106,6 +106,7 @@ const rows = [["2026-12-02T13:30:00Z", "Admin", "Admin", "admin",
                "12.97160, 77.59460", "EXPORT-TEST-PERSON"]];
 const context = {
   columns,
+  clean: value => String(value == null ? "" : value).replace(/\\s+/g, " ").trim(),
   Blob,
   URL: { createObjectURL(blob) { captured = blob; return "blob:test"; }, revokeObjectURL() {} },
   document: { createElement: () => ({ click() {}, remove() {} }), body: { appendChild() {} } },
