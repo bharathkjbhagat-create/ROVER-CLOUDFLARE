@@ -11,7 +11,7 @@ This is the clean Cloudflare deployment repository for the ROVER / DEFENX contro
 
 ## Hosted YOLO detection (no local Python required)
 
-The dashboard has a **HOSTED YOLO** bar under the camera view. When started, the browser sends a downscaled JPEG of the visible
+Hosted YOLO remains available as a programmatic detection service, but it does not inject an extra button or control bar beneath the live camera. An existing authenticated integration can explicitly start or stop it with `window.DEFENX_HOSTED_YOLO.start()` and `window.DEFENX_HOSTED_YOLO.stop()`. No frames are sent until it is explicitly started. While active, the browser sends a downscaled JPEG of the visible
 camera frame to the authenticated same-origin endpoint `POST /api/yolo/detect`. The Cloudflare Worker (`src/worker.py`, logic in
 `src/yolo_proxy.py`) forwards it to your hosted inference endpoint using server-side secrets and returns normalized boxes.
 
