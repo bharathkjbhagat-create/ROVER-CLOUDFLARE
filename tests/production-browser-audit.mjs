@@ -68,14 +68,13 @@ try {
   const demoErrors = [];
   demo.on("pageerror", e => demoErrors.push(e.message));
 
-  await check("Read-only demo dashboard loads", async () => {
+  await check("Unauthenticated demo URL redirects to login", async () => {
     const response = await demo.goto(base + "/index.html?demo=1", { waitUntil: "domcontentloaded", timeout: 30000 });
-    if (!response || !response.ok()) throw new Error("HTTP " + (response?.status() ?? "no response"));
-    await demo.locator("body").waitFor({ state: "visible" });
+    if (!response || response.status() !== 200) throw new Error("Login page HTTP " + (response?.status() ?? "no response"));
+    if (!demo.url().includes("/login.html")) throw new Error("Demo URL did not end at the login page: " + demo.url());
     const text = (await demo.locator("body").innerText()).trim();
-    if (!text) throw new Error("Dashboard body is empty");
-    if (!/DEFENX|ROVER|MAP|DASHBOARD/i.test(text)) throw new Error("Expected dashboard content not found");
-    return "HTTP " + response.status() + "; visible dashboard text " + text.slice(0, 220).replace(/\s+/g, " ");
+    if (!/LOGIN|SIGN IN/i.test(text)) throw new Error("Login page content not found");
+    return "Unauthenticated demo URL reached login page; dashboard was not served";
   });
 
   await check("Removed explanatory sentences are absent from production dashboard", async () => {
