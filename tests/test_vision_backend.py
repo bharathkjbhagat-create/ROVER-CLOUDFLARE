@@ -174,6 +174,31 @@ class VisionBackendTests(unittest.TestCase):
                             ("get", "/api/detection-alerts"), ("post", "/api/detection-alerts")]:
             self.assertEqual(getattr(anon, method)(url).status_code, 401, url)
 
+    def test_authenticated_non_admin_can_use_server_side_face_matching_without_biometric_export(self):
+        self.assertEqual(self.enroll().status_code, 200)
+        with self.client.session_transaction() as s:
+            s.clear()
+            user = {"id": "u1", "username": "OPERATOR", "display_name": "Operator", "role": "user",
+                    "enabled": True, "can_control": True, "can_manage_users": False}
+            s["fallback_user"] = dict(user)
+            s["user_cache"] = dict(user)
+            s["dashboard_entry"] = True
+            s["audit_session_id"] = "vision-operator-test"
+        status = self.client.get("/api/face-recognition/status")
+        self.assertEqual(status.status_code, 200, status.get_data(as_text=True))
+        self.assertEqual(status.get_json()["enrolled_count"], 1)
+        matched = self.client.post("/api/face-recognition/match", json={"descriptor": DESCRIPTOR})
+        self.assertEqual(matched.status_code, 200, matched.get_data(as_text=True))
+        identity = matched.get_json()["identity"]
+        self.assertEqual(identity["state"], "RECOGNIZED")
+        self.assertEqual(identity["name"], "Asha Rao")
+        self.assertNotIn("descriptor", matched.get_json())
+        self.assertNotIn("descriptors", matched.get_json())
+
+    def test_face_match_rejects_invalid_descriptor(self):
+        response = self.client.post("/api/face-recognition/match", json={"descriptor": [0.1] * 127})
+        self.assertEqual(response.status_code, 400)
+
     def test_non_admin_cannot_read_biometrics(self):
         with self.client.session_transaction() as s:
             s.clear()
