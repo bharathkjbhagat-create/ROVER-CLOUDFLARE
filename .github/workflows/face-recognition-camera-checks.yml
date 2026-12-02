@@ -1,0 +1,46 @@
+name: Face recognition camera lifecycle checks
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "public/face-recognition.js"
+      - "public/ai-vision.js"
+      - "public/phone-camera.js"
+      - "public/camera-webrtc.js"
+      - "public/vision-core.js"
+      - "tests/face-dashboard-browser.mjs"
+      - ".github/workflows/face-recognition-camera-checks.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: face-recognition-camera-checks-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  browser-code-validation:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Validate camera and recognition JavaScript
+        run: |
+          set -euo pipefail
+          node --check public/face-recognition.js
+          node --check public/ai-vision.js
+          node --check public/phone-camera.js
+          node --check public/camera-webrtc.js
+          node --check public/vision-core.js
+          node --check tests/face-dashboard-browser.mjs
+
+      - name: Run face tracking and decision logic tests
+        run: node --test tests/vision_core.test.js

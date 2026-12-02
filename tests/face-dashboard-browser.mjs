@@ -70,26 +70,17 @@ try {
   });
   console.log("PASS: USE PHONE CAMERA click starts the real camera lifecycle with a synthetic stream.");
 
-  const toggle = page.locator("#faceScanToggle");
   await page.waitForFunction(() => {
-    const button = document.getElementById("faceScanToggle");
     const bar = document.getElementById("faceScanBar");
-    return button && !button.disabled && bar?.dataset.state === "active";
+    return bar?.dataset.state === "active" && window.DEFENX_FACE?.active();
   }, undefined, { timeout: 20000 });
-  if (!(await toggle.isEnabled())) throw new Error("Face ID control did not enable on synthetic live video.");
+  const autoMode = await page.evaluate(() => ({
+    active: window.DEFENX_FACE.active(),
+    manualControlHidden: document.getElementById("faceScanToggle").hidden
+  }));
+  if (!autoMode.active || !autoMode.manualControlHidden) throw new Error("Face ID did not start automatically with the live camera.");
   console.log("PASS: encrypted Durable Object registry loaded for the admin dashboard.");
-  console.log("PASS: synthetic live camera stream enabled the Face ID control.");
-
-  await toggle.click();
-  await page.waitForFunction(() => document.getElementById("faceScanState")?.textContent.includes("FACE ID STOPPED BY OPERATOR"));
-  console.log("PASS: STOP FACE ID control changes the scanner state.");
-
-  await toggle.click();
-  await page.waitForFunction(() => document.getElementById("faceScanBar")?.dataset.state === "active");
-  if (!(await page.evaluate(() => window.DEFENX_FACE.active()))) {
-    throw new Error("Face ID did not resume after the START FACE ID click.");
-  }
-  console.log("PASS: START FACE ID control resumes the scanner.");
+  console.log("PASS: Face ID starts automatically when the camera is live; no separate Face ID button is required.");
 
   await cameraButton.click();
   await page.waitForFunction(() => document.getElementById("phoneCameraBtn")?.textContent.includes("USE PHONE CAMERA"));
@@ -97,7 +88,8 @@ try {
     (window.__defenxTestCameraStream?.getTracks?.() || []).every(track => track.readyState === "ended")
   );
   if (!tracksStopped) throw new Error("STOP PHONE CAMERA did not release the synthetic media tracks.");
-  console.log("PASS: STOP PHONE CAMERA releases the media stream.");
+  await page.waitForFunction(() => !window.DEFENX_FACE.active());
+  console.log("PASS: STOP PHONE CAMERA releases the media stream and stops face recognition.");
 
   if (pageErrors.length) throw new Error("Uncaught browser errors: " + pageErrors.join(" | "));
   console.log("PASS: no uncaught dashboard JavaScript errors.");
