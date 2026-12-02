@@ -87,7 +87,7 @@ with sync_playwright() as pw:
         check(f"[{label}] not configured -> clear message, no frame uploaded", wait_state(page, "NOT CONFIGURED") and not POSTS, page.evaluate(STATE))
         # 2. success path
         MODE.update(configured=True, detect="ok"); page.evaluate(INJECT_VIDEO)
-        page.click("#hostedYoloBar [data-role=toggle]")
+        toggle()
         check(f"[{label}] success -> counts shown, faces labelled DETECTED only", wait_state(page, "2 OBJECT(S)") and "1 PERSON" in page.evaluate(STATE) and "1 FACE(S) DETECTED" in page.evaluate(STATE), page.evaluate(STATE))
         ct, magic, size = POSTS[0]
         check(f"[{label}] request is image/jpeg JPEG bytes, downscaled and < 1.5MB", ct == "image/jpeg" and magic == b"\xff\xd8\xff" and 0 < size < 1_500_000, (ct, magic, size))
@@ -108,8 +108,8 @@ with sync_playwright() as pw:
         MODE["detect"] = "401"
         check(f"[{label}] 401 -> SESSION EXPIRED and stops polling", wait_state(page, "SESSION EXPIRED", 10000) and not page.evaluate("window.DEFENX_HOSTED_YOLO.isRunning()"))
         # 6. stop button
-        MODE["detect"] = "ok"; page.click("#hostedYoloBar [data-role=toggle]"); wait_state(page, "OBJECT(S)")
-        page.click("#hostedYoloBar [data-role=toggle]")
+        MODE["detect"] = "ok"; toggle(); wait_state(page, "OBJECT(S)")
+        toggle()
         check(f"[{label}] STOP returns to OFF", page.evaluate(STATE) == "OFF")
         check(f"[{label}] no uncaught page errors", not errors, errors)
         ctx.close()
