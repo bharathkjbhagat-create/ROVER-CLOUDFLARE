@@ -1,4 +1,5 @@
 # clean Cloudflare-only repository
+# Production redeploy requested 2026-12-02: include merged admin activity export fix
 name: Deploy DEFENX to Cloudflare
 
 on:
