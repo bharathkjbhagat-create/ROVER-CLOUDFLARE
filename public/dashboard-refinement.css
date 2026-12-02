@@ -322,3 +322,14 @@ body.defenx-drawer-open .defenx-drawer-backdrop {
   .lowerGrid > .targetCard { grid-area: target !important; }
   .lowerGrid > .adminLogCard { grid-area: event !important; }
 }
+
+/*
+ * DEFENX compact dashboard mode:
+ * Hide only the AI/face/event control presentation. Keep the original DOM,
+ * element IDs, scripts, listeners and data pipelines mounted so processing,
+ * face checks and event logging continue to run unchanged.
+ */
+.visionToolsFold,
+#detectionEventsPanel {
+  display: none !important;
+}
