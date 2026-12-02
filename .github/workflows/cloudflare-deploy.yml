@@ -34,6 +34,8 @@ jobs:
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
       UV_PYTHON: "3.13"
       WORKER_URL: https://defenx.bharathkj2906.workers.dev
+      ADMIN_USERNAME: ${{ vars.ADMIN_ID || secrets.ADMIN_USERNAME }}
+      ADMIN_PASSWORD: ${{ secrets.ADMIN_PASSWORD }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -241,7 +243,7 @@ jobs:
           check_path /secure-login 302
           check_path /login.html 200
           check_path /demo 302
-          check_path "/index.html?demo=1" 200
+          check_path "/index.html?demo=1" 302
           check_path /api/ping 200
           check_path /api/health 200
           check_path /rover-device.webp 200
@@ -259,10 +261,15 @@ jobs:
             path="$2"
             marker="$3"
             output="$4"
+            cookie_file="${5:-}"
             attempts=0
             while [ "$attempts" -lt 10 ]; do
               attempts=$((attempts + 1))
-              code="$(curl --connect-timeout 10 --max-time 25 -A 'Mozilla/5.0 (DEFENX deployment verification)' -sS -o "$output" -w '%{http_code}' "$base$path" || true)"
+              if [ -n "$cookie_file" ]; then
+                code="$(curl --connect-timeout 10 --max-time 25 -b "$cookie_file" -A 'Mozilla/5.0 (DEFENX deployment verification)' -sS -o "$output" -w '%{http_code}' "$base$path" || true)"
+              else
+                code="$(curl --connect-timeout 10 --max-time 25 -A 'Mozilla/5.0 (DEFENX deployment verification)' -sS -o "$output" -w '%{http_code}' "$base$path" || true)"
+              fi
               if [ "$code" = "200" ] && grep -Fq "$marker" "$output"; then
                 echo "$label -> HTTP 200 and expected content found (attempt $attempts/10)"
                 return 0
@@ -276,8 +283,19 @@ jobs:
             return 1
           }
           fetch_until_marker "Camera WebRTC JavaScript" "/camera-webrtc.js?ci=$GITHUB_RUN_ID" "RTCPeerConnection" "/tmp/defenx-camera-sync.js"
-          fetch_until_marker "Dashboard HTML camera loader" "/index.html?demo=1&ci=$GITHUB_RUN_ID" "camera-webrtc.js?v=20261114-online-01" "/tmp/defenx-camera-sync-index.html"
-          fetch_until_marker "Dashboard person-event export loader" "/index.html?demo=1&ci=$GITHUB_RUN_ID" "person-event-export.js?v=20261202-export-01" "/tmp/defenx-export-index.html"
+          dashboard_cookie="/tmp/defenx-auth-cookies.txt"
+          if [ -n "${ADMIN_PASSWORD:-}" ]; then
+            login_user="${ADMIN_USERNAME:-ROVERADMIN}"
+            login_payload="$(python -c 'import json,os; print(json.dumps({"username":os.environ["LOGIN_USER"],"password":os.environ["ADMIN_PASSWORD"]}))' LOGIN_USER="$login_user")"
+            login_code="$(curl --connect-timeout 10 --max-time 25 -sS -o /tmp/defenx-dashboard-login.json -c "$dashboard_cookie" -w '%{http_code}' -H 'Content-Type: application/json' -H 'Accept: application/json' --data "$login_payload" "$base/api/login")"
+            echo "Dashboard verification admin login -> HTTP $login_code"
+            test "$login_code" = "200"
+            python -c 'import json; d=json.load(open("/tmp/defenx-dashboard-login.json", encoding="utf-8")); assert d.get("ok") is True, d'
+            fetch_until_marker "Authenticated dashboard HTML camera loader" "/index.html?ci=$GITHUB_RUN_ID" "camera-webrtc.js?v=20261114-online-01" "/tmp/defenx-camera-sync-index.html" "$dashboard_cookie"
+            fetch_until_marker "Authenticated dashboard person-event export loader" "/index.html?ci=$GITHUB_RUN_ID" "person-event-export.js?v=20261202-export-01" "/tmp/defenx-export-index.html" "$dashboard_cookie"
+          else
+            echo "SKIP authenticated dashboard HTML checks: ADMIN_PASSWORD secret is not configured; unauthenticated route checks remain mandatory."
+          fi
           fetch_until_marker "Person-event export data collector" "/person-event-export.js?ci=$GITHUB_RUN_ID" "collectExportRows" "/tmp/defenx-person-event-export.js"
           fetch_until_marker "OpenXML XLSX writer" "/xlsx-writer.js?ci=$GITHUB_RUN_ID" "defenx-person-events.xlsx" "/tmp/defenx-xlsx-writer.js"
           db_health_ok=false
@@ -296,7 +314,11 @@ jobs:
           echo "Deployed WebRTC camera signaling client and dashboard loader: PASS"
           # Explicitly verify the live Worker response never republishes the removed dashboard copy.
           copy_audit_file="/tmp/defenx-removed-copy-audit.html"
-          curl --retry 8 --retry-all-errors --retry-delay 2 --retry-max-time 30 -fsS -A 'Mozilla/5.0 (DEFENX removed-copy audit)' "$base/index.html?demo=1&copy_audit=$GITHUB_RUN_ID" -o "$copy_audit_file"
+          if [ -z "${ADMIN_PASSWORD:-}" ]; then
+            echo "SKIP dashboard copy audit: no admin credential is configured for an authenticated dashboard fetch."
+            exit 0
+          fi
+          curl --retry 8 --retry-all-errors --retry-delay 2 --retry-max-time 30 -fsS -b /tmp/defenx-auth-cookies.txt -A 'Mozilla/5.0 (DEFENX removed-copy audit)' "$base/index.html?copy_audit=$GITHUB_RUN_ID" -o "$copy_audit_file"
           if grep -Fq 'Browser analysis needs no PC AI service • camera frames and face data stay in the active browser' "$copy_audit_file"; then
             echo "ERROR: removed browser-analysis sentence is still present in the deployed dashboard."
             exit 1
@@ -315,7 +337,8 @@ jobs:
         run: |
           set -euo pipefail
           base="$WORKER_URL"
-          curl --retry 8 --retry-all-errors --retry-delay 2 --retry-max-time 30 -fsS -A 'Mozilla/5.0 (DEFENX online vision integration check)' "$base/index.html?demo=1&ci=$GITHUB_RUN_ID" -o /tmp/defenx-online-vision-index.html
+          if [ -z "${ADMIN_PASSWORD:-}" ]; then echo "SKIP authenticated online vision HTML check: ADMIN_PASSWORD is not configured."; exit 0; fi
+          curl --retry 8 --retry-all-errors --retry-delay 2 --retry-max-time 30 -fsS -b /tmp/defenx-auth-cookies.txt -A 'Mozilla/5.0 (DEFENX online vision integration check)' "$base/index.html?ci=$GITHUB_RUN_ID" -o /tmp/defenx-online-vision-index.html
           curl -fsS -A 'Mozilla/5.0 (DEFENX online vision integration check)' "$base/ai-vision.js" -o /tmp/defenx-ai-vision.js
           curl -fsS -A 'Mozilla/5.0 (DEFENX online vision integration check)' "$base/face-recognition.js" -o /tmp/defenx-face-recognition.js
           curl -fsS -A 'Mozilla/5.0 (DEFENX online vision integration check)' "$base/browser-vision-sync.js" -o /tmp/defenx-browser-vision-sync.js
@@ -337,7 +360,8 @@ jobs:
         run: |
           set -euo pipefail
           base="$WORKER_URL"
-          curl --retry 8 --retry-all-errors --retry-delay 2 --retry-max-time 30 -fsS -A 'Mozilla/5.0 (DEFENX warning-controls live test)' "$base/index.html?demo=1&ci=$GITHUB_RUN_ID" -o /tmp/defenx-live-index.html
+          if [ -z "${ADMIN_PASSWORD:-}" ]; then echo "SKIP authenticated warning-controls HTML check: ADMIN_PASSWORD is not configured."; exit 0; fi
+          curl --retry 8 --retry-all-errors --retry-delay 2 --retry-max-time 30 -fsS -b /tmp/defenx-auth-cookies.txt -A 'Mozilla/5.0 (DEFENX warning-controls live test)' "$base/index.html?ci=$GITHUB_RUN_ID" -o /tmp/defenx-live-index.html
           curl -fsS -A 'Mozilla/5.0 (DEFENX warning-controls live test)' "$base/app.js" -o /tmp/defenx-live-app.js
           for id in warningOnBtn warningOffBtn warningToggleBtn; do
             grep -Fq "id=\"$id\"" /tmp/defenx-live-index.html || { echo "Missing deployed warning button: $id"; exit 1; }
@@ -352,7 +376,8 @@ jobs:
         run: |
           set -euo pipefail
           base="$WORKER_URL"
-          curl --retry 8 --retry-all-errors --retry-delay 2 --retry-max-time 30 -fsS -A 'Mozilla/5.0 (DEFENX map verification)' "$base/index.html?demo=1&ci=$GITHUB_RUN_ID" -o /tmp/defenx-map-index.html
+          if [ -z "${ADMIN_PASSWORD:-}" ]; then echo "SKIP authenticated map HTML check: ADMIN_PASSWORD is not configured."; exit 0; fi
+          curl --retry 8 --retry-all-errors --retry-delay 2 --retry-max-time 30 -fsS -b /tmp/defenx-auth-cookies.txt -A 'Mozilla/5.0 (DEFENX map verification)' "$base/index.html?ci=$GITHUB_RUN_ID" -o /tmp/defenx-map-index.html
           curl -fsS -A 'Mozilla/5.0 (DEFENX map verification)' "$base/app.js" -o /tmp/defenx-map-app.js
           curl -fsS -A 'Mozilla/5.0 (DEFENX map verification)' "$base/map-enhancements.css" -o /tmp/defenx-map.css
           for id in map mapFollowBtn mapFullscreenBtn mapTileStatus recenterCrossBtn; do
