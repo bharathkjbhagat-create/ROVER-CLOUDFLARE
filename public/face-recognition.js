@@ -5,19 +5,16 @@
   const bar = document.getElementById("faceScanBar");
   const status = document.getElementById("faceScanState");
   const count = document.getElementById("faceScanCount");
-  const toggle = document.getElementById("faceScanToggle");
   const list = document.getElementById("faceStatusList");
-  if (!core || !bar || !status || !count || !toggle) return;
+  if (!core || !bar || !status || !count) return;
   const demoMode = location.pathname === "/demo" || new URLSearchParams(location.search).get("demo") === "1";
   const libraryUrl = "https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.15/dist/face-api.js";
   const modelUrl = "https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.15/model/";
-  const PREF = "defenx_face_id_v1";
   const STATUS = core.STATUS;
   const small = (navigator.hardwareConcurrency || 4) <= 4 || window.matchMedia("(max-width: 700px)").matches;
   const detectorSize = small ? 288 : 320;
   let faceapi = null, modelPromise = null, modelReady = false;
-  let wanted = true; // operator preference: scanning is on unless it was switched off
-  try { wanted = localStorage.getItem(PREF) !== "off"; } catch (_) {}
+  const wanted = true; // automatic scanning starts whenever a live camera is ready; no operator toggle.
   let enrolled = [], storageMode = "none", remoteEnrolledCount = 0;
   let tracker = new core.Tracker(), lastFaces = [], working = false;
   const cropCanvas = document.createElement("canvas");
@@ -186,8 +183,6 @@
   function sourceOk() { const n = $("roverRealCamera"); return !!(n && n.dataset.defenxLiveStream === "1" && (n.tagName === "VIDEO" || n.tagName === "IMG")); }
   function setState(next, message) {
     state = next; bar.dataset.state = next; status.textContent = message;
-    toggle.textContent = wanted ? "STOP FACE ID" : "START FACE ID";
-    toggle.disabled = demoMode || next === "loading" || !sourceOk();
   }
   const faceStatusRows = new Map();
   function renderList(results) {
@@ -236,11 +231,6 @@
     try { await ensureModels(); refreshBar(); }
     catch (_) { setState("error", "FACE MODELS COULD NOT LOAD • CHECK INTERNET"); }
   }
-  toggle.addEventListener("click", () => {
-    wanted = !wanted;
-    try { localStorage.setItem(PREF, wanted ? "on" : "off"); } catch (_) {}
-    if (!wanted) { reset(); refreshBar(); } else { bootModels(); refreshBar(); }
-  });
   window.DEFENX_FACE = {
     active, process, reset, liveFaceInside, ensureModels, boot: bootModels,
     refresh: refreshBar, stats, enrolledCount: () => enrolled.length,
