@@ -87,6 +87,8 @@ captured.arrayBuffer().then(buffer => process.stdout.write(Buffer.from(buffer).t
             self.assertIn("[Content_Types].xml", archive.namelist())
             self.assertIn("xl/workbook.xml", archive.namelist())
             self.assertIn("xl/worksheets/sheet1.xml", archive.namelist())
+            self.assertIn(b"<cols>", archive.read("xl/worksheets/sheet1.xml"))
+            self.assertIn(b"customWidth", archive.read("xl/worksheets/sheet1.xml"))
             sheet = ET.fromstring(archive.read("xl/worksheets/sheet1.xml"))
         xml = ET.tostring(sheet, encoding="unicode")
         self.assertIn("EXPORT-TEST-PERSON", xml)
