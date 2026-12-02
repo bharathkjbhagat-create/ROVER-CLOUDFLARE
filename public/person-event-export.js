@@ -10,13 +10,15 @@
   const button = document.getElementById("exportDetectionAuditBtn");
   const tools = document.getElementById("detectionAuditTools");
   if (!button || !tools) return;
+  const redundantLoginExport = document.getElementById("exportLoginHistoryBtn");
+  if (redundantLoginExport) redundantLoginExport.remove();
 
   const status = document.createElement("small");
   status.id = "detectionAuditExportStatus";
   status.setAttribute("role", "status");
   status.style.cssText = "display:block;margin-top:8px;color:#aebdca;min-height:1em";
   tools.appendChild(status);
-  button.textContent = "EXPORT PERSON EVENTS";
+  button.textContent = "EXPORT AUDIT REPORT";
 
   const text = value => String(value == null ? "" : value).replace(/\s+/g, " ").trim();
   const isoTime = value => {
