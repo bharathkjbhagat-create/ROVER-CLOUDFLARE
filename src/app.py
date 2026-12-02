@@ -1305,16 +1305,7 @@ def add_track():
 @app.get("/")
 @app.get("/index.html")
 def index():
-    # Public access is limited to an explicitly requested, read-only simulation.
-    # It uses browser-generated demo telemetry and never creates an auth session.
-    if request.args.get("demo") == "1":
-        response = _asset_response("index.html", "text/html; charset=utf-8")
-        response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
-        response.headers["Pragma"] = "no-cache"
-        response.headers["Expires"] = "0"
-        response.headers["X-DEFENX-Demo"] = "read-only"
-        return response
-
+    # No query parameter or demo flag may bypass the authenticated dashboard entry.
     # Normal dashboard entry remains session-protected.
     entry_granted = bool(session.pop("dashboard_entry", False))
     if not entry_granted or not current_user():
@@ -1330,9 +1321,8 @@ def index():
 
 @app.get("/demo")
 def demo_entry():
-    # Static asset routing only knows actual files; send demo visitors to the
-    # existing HTML entry point, where the query flag activates local simulation.
-    return redirect("/index.html?demo=1", code=302)
+    # Legacy demo URLs must never expose the dashboard without authentication.
+    return redirect("/secure-login?ui=20261005", code=302)
 
 @app.get("/login.html")
 def login_page():
