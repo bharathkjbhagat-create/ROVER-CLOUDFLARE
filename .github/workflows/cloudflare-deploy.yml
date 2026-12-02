@@ -244,6 +244,8 @@ jobs:
           check_path /login.html 200
           check_path /demo 302
           check_path "/index.html?demo=1" 302
+          demo_redirect="$(curl -A 'Mozilla/5.0 (DEFENX demo bypass regression)' -sS -o /dev/null -w '%{redirect_url}' "$base/index.html?demo=1")"
+          case "$demo_redirect" in "$base/secure-login?ui=20261005"|"$base/login.html") echo "Retired demo query login gate: PASS ($demo_redirect)" ;; *) echo "Demo query unexpectedly escaped login gate: $demo_redirect"; exit 1 ;; esac
           check_path /api/ping 200
           check_path /api/health 200
           check_path /rover-device.webp 200
@@ -286,7 +288,7 @@ jobs:
           dashboard_cookie="/tmp/defenx-auth-cookies.txt"
           if [ -n "${ADMIN_PASSWORD:-}" ]; then
             login_user="${ADMIN_USERNAME:-ROVERADMIN}"
-            login_payload="$(python -c 'import json,os; print(json.dumps({"username":os.environ["LOGIN_USER"],"password":os.environ["ADMIN_PASSWORD"]}))' LOGIN_USER="$login_user")"
+            login_payload="$(LOGIN_USER="$login_user" python -c 'import json,os; print(json.dumps({"username":os.environ["LOGIN_USER"],"password":os.environ["ADMIN_PASSWORD"]}))')"
             login_code="$(curl --connect-timeout 10 --max-time 25 -sS -o /tmp/defenx-dashboard-login.json -c "$dashboard_cookie" -w '%{http_code}' -H 'Content-Type: application/json' -H 'Accept: application/json' --data "$login_payload" "$base/api/login")"
             echo "Dashboard verification admin login -> HTTP $login_code"
             test "$login_code" = "200"
