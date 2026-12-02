@@ -1096,9 +1096,16 @@ def current_user():
     cached = session.get("user_cache") or fallback_user()
     cached_name = str((cached or {}).get("username") or "").strip().upper()
     cached_role = str((cached or {}).get("role") or "").strip().lower()
-    approved_user = cached_name in KNOWN_FRIEND_USERNAMES and cached_role == "user"
+    # Regular accounts are database-managed. Do not restrict them to the
+    # legacy bootstrap allowlist: an administrator-created Neon user must be
+    # able to keep using the same signed-session flow after registration.
     approved_admin = cached_role == "admin" and cached_name == ADMIN_USERNAME.upper()
-    if cached and (not (approved_admin or approved_user) or not bool(cached.get("enabled", True))):
+    database_user_session = (
+        cached_role == "user"
+        and session.get("auth_source") == "database"
+        and bool(cached.get("id"))
+    )
+    if cached and (not (approved_admin or database_user_session) or not bool(cached.get("enabled", True))):
         session.clear()
         cached = None
 
@@ -1132,7 +1139,6 @@ def current_user():
                         if (not current or not current["enabled"]
                                 or str(current["role"] or "").strip().lower() not in {"admin", "user"}
                                 or (str(current["role"] or "").strip().lower() == "admin" and str(current["username"] or "").strip().upper() != ADMIN_USERNAME.upper())
-                                or (str(current["role"] or "").strip().lower() == "user" and str(current["username"] or "").strip().upper() not in KNOWN_FRIEND_USERNAMES)
                                 or int(current["auth_version"]) != int(session.get("auth_version", -1))):
                             session.clear()
                             user = None
@@ -1685,22 +1691,21 @@ def login():
         if x
     }
     fast_user = _signed_worker_legacy_user()
-    # Only the configured administrator and the four explicitly approved
-    # rover users may authenticate. No other regular-user ID is accepted.
+    # Keep the environment-backed administrator fast path, while allowing
+    # every other account to be authenticated exclusively against PostgreSQL.
+    # KNOWN_FRIEND_USERNAMES remains a bootstrap list for legacy accounts, not
+    # an authorization allowlist for users created through the admin portal.
     approved_friend = next((name for name in KNOWN_FRIEND_USERNAMES if normalize_login_id(name) == login_key), None)
     is_admin_login = login_key in admin_login_ids
-    if not is_admin_login and not approved_friend:
-        fast_user = None
-        record_login_failure(ip)
-        return jsonify({"ok": False, "error": "Invalid login ID or password.", "field": "username"}), 401
 
-    # Admin aliases map to the configured admin; friend IDs remain canonical.
+    # Admin aliases map to the configured admin. All regular login IDs are
+    # canonicalized for a case-insensitive database lookup.
     if is_admin_login:
         username = ADMIN_USERNAME
         canonical_username = ADMIN_USERNAME
     else:
-        username = approved_friend
-        canonical_username = approved_friend
+        username = approved_friend or raw_username.strip().upper()
+        canonical_username = username
     if fast_user and (
         str(fast_user.get("role") or "").lower() != "admin"
         or normalize_login_id(fast_user.get("username")) not in admin_login_ids
