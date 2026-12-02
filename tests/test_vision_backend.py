@@ -177,18 +177,13 @@ class VisionBackendTests(unittest.TestCase):
 
     def test_authenticated_non_admin_can_use_server_side_face_matching_without_biometric_export(self):
         self.assertEqual(self.enroll().status_code, 200)
-        with self.client.session_transaction() as s:
-            s.clear()
-            user = {"id": "u1", "username": "OPERATOR", "display_name": "Operator", "role": "user",
+        operator = {"id": "u1", "username": "DHANUSH", "display_name": "Dhanush", "role": "user",
                     "enabled": True, "can_control": True, "can_manage_users": False}
-            s["fallback_user"] = dict(user)
-            s["user_cache"] = dict(user)
-            s["dashboard_entry"] = True
-            s["audit_session_id"] = "vision-operator-test"
-        status = self.client.get("/api/face-recognition/status")
-        self.assertEqual(status.status_code, 200, status.get_data(as_text=True))
-        self.assertEqual(status.get_json()["enrolled_count"], 1)
-        matched = self.client.post("/api/face-recognition/match", json={"descriptor": DESCRIPTOR})
+        with patch.object(rover_app, "current_user", return_value=operator):
+            status = self.client.get("/api/face-recognition/status")
+            self.assertEqual(status.status_code, 200, status.get_data(as_text=True))
+            self.assertEqual(status.get_json()["enrolled_count"], 1)
+            matched = self.client.post("/api/face-recognition/match", json={"descriptor": DESCRIPTOR})
         self.assertEqual(matched.status_code, 200, matched.get_data(as_text=True))
         identity = matched.get_json()["identity"]
         self.assertEqual(identity["state"], "RECOGNIZED")
