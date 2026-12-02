@@ -9,7 +9,7 @@
   status.style.cssText = "display:block;margin-top:8px;color:#aebdca;min-height:1em";
   button.parentElement.appendChild(status);
 
-  function safeText(value) { return String(value == null ? "" : value).replace(/\\s+/g, " ").trim(); }
+  function safeText(value) { return String(value == null ? "" : value).replace(/\s+/g, " ").trim(); }
   function dateText(item) {
     if (!item || !item.created_at) return "";
     const date = new Date(item.created_at);
@@ -43,8 +43,8 @@
     });
   }
   function pdfEscape(value) {
-    return safeText(value).normalize("NFKD").replace(/[^\\x20-\\x7E]/g, "?")
-      .replace(/\\\\/g, "\\\\\\\\").replace(/\\(/g, "\\\\(").replace(/\\)/g, "\\\\)");
+    return safeText(value).normalize("NFKD").replace(/[^\x20-\x7E]/g, "?")
+      .replace(/\\/g, "\\\\").replace(/\(/g, "\\(").replace(/\)/g, "\\)");
   }
   function exportPdf(rows) {
     const pageLines = [
