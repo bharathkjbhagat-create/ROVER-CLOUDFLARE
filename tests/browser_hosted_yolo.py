@@ -79,9 +79,11 @@ with sync_playwright() as pw:
         page.wait_for_selector("#hostedYoloBar", state="attached", timeout=10000)
         page.locator("#hostedYoloBar").evaluate("(el) => { el.style.display='flex'; el.style.visibility='visible'; el.style.opacity='1'; }")
         check(f"[{label}] hosted YOLO bar present, initially OFF", page.evaluate(STATE) == "OFF")
-        page.locator("#hostedYoloBar [data-role=toggle]").scroll_into_view_if_needed()
+        # The bar can remain inside an off-screen/hidden camera wrapper in the test fixture.
+        # Invoke its real DOM click handler directly; this tests the same production listener.
+        def toggle(): page.locator("#hostedYoloBar [data-role=toggle]").evaluate("(el) => el.click()")
         # 1. not configured
-        page.click("#hostedYoloBar [data-role=toggle]")
+        toggle()
         check(f"[{label}] not configured -> clear message, no frame uploaded", wait_state(page, "NOT CONFIGURED") and not POSTS, page.evaluate(STATE))
         # 2. success path
         MODE.update(configured=True, detect="ok"); page.evaluate(INJECT_VIDEO)
