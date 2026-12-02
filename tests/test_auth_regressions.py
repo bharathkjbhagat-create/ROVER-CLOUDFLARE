@@ -166,6 +166,13 @@ class AuthenticationRegressionTests(unittest.TestCase):
         self.assertIn("ON CONFLICT (username) DO NOTHING", source)
         self.assertIn("def sync_worker_bindings(env):", source)
 
+    def test_database_managed_users_are_not_restricted_to_legacy_bootstrap_names(self):
+        source = (ROOT / "src" / "app.py").read_text(encoding="utf-8")
+        self.assertIn('session.get("auth_source") == "database"', source)
+        self.assertIn('username = approved_friend or raw_username.strip().upper()', source)
+        self.assertNotIn('cached_name in KNOWN_FRIEND_USERNAMES and cached_role == "user"', source)
+        self.assertNotIn('current["username"] or "").strip().upper() not in KNOWN_FRIEND_USERNAMES', source)
+
     def test_old_regular_user_fallback_session_is_rejected_without_user_cache(self):
         with self.client.session_transaction() as session:
             session["fallback_user"] = {
@@ -198,14 +205,15 @@ class AuthenticationRegressionTests(unittest.TestCase):
         self.assertEqual(response.status_code, 401, response.get_data(as_text=True))
         self.assertEqual(response.get_json().get("field"), "password")
 
-    def test_worker_checks_database_auth_before_legacy_auth_and_allows_only_approved_ids(self):
+    def test_worker_delegates_regular_accounts_to_database_and_keeps_legacy_admin_only(self):
         source = (ROOT / "src" / "worker.py").read_text(encoding="utf-8")
         start = source.index("async def _handle_login")
         end = source.index("async def fetch(self, request)", start)
         handler = source[start:end]
         self.assertLess(handler.index("fallback_response = await wsgi.fetch"), handler.index("legacy_user = await self._legacy_authenticate"))
-        self.assertIn('approved_users = {"MAHANTESH", "DHANUSH", "ANIRUDH", "MAMALESHWAR"}', handler)
-        self.assertNotIn("if self._normalize_login(username) not in admin_aliases:", handler)
+        self.assertIn("Every regular account is delegated to Flask's PostgreSQL auth path", handler)
+        self.assertIn("if not is_admin_login:", handler)
+        self.assertNotIn("approved_user_ids", handler)
 
     def test_worker_injects_live_bindings_into_flask_before_wsgi(self):
         source = (ROOT / "src" / "worker.py").read_text(encoding="utf-8")
