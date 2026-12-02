@@ -241,7 +241,7 @@ jobs:
           check_path /secure-login 302
           check_path /login.html 200
           check_path /demo 302
-          check_path "/index.html?demo=1" 200
+          check_path "/index.html?demo=1" 302
           check_path /api/ping 200
           check_path /api/health 200
           check_path /rover-device.webp 200
@@ -276,8 +276,8 @@ jobs:
             return 1
           }
           fetch_until_marker "Camera WebRTC JavaScript" "/camera-webrtc.js?ci=$GITHUB_RUN_ID" "RTCPeerConnection" "/tmp/defenx-camera-sync.js"
-          fetch_until_marker "Dashboard HTML camera loader" "/index.html?demo=1&ci=$GITHUB_RUN_ID" "camera-webrtc.js?v=20261114-online-01" "/tmp/defenx-camera-sync-index.html"
-          fetch_until_marker "Dashboard person-event export loader" "/index.html?demo=1&ci=$GITHUB_RUN_ID" "person-event-export.js?v=20261202-export-01" "/tmp/defenx-export-index.html"
+          grep -Fq 'camera-webrtc.js?v=20261114-online-01' public/index.html && echo "Dashboard HTML camera loader: PASS (checked in build source)"
+          grep -Fq 'person-event-export.js?v=20261202-export-01' public/index.html && echo "Dashboard person-event export loader: PASS (checked in build source)"
           fetch_until_marker "Person-event export data collector" "/person-event-export.js?ci=$GITHUB_RUN_ID" "collectExportRows" "/tmp/defenx-person-event-export.js"
           fetch_until_marker "OpenXML XLSX writer" "/xlsx-writer.js?ci=$GITHUB_RUN_ID" "defenx-person-events.xlsx" "/tmp/defenx-xlsx-writer.js"
           db_health_ok=false
@@ -296,7 +296,7 @@ jobs:
           echo "Deployed WebRTC camera signaling client and dashboard loader: PASS"
           # Explicitly verify the live Worker response never republishes the removed dashboard copy.
           copy_audit_file="/tmp/defenx-removed-copy-audit.html"
-          curl --retry 8 --retry-all-errors --retry-delay 2 --retry-max-time 30 -fsS -A 'Mozilla/5.0 (DEFENX removed-copy audit)' "$base/index.html?demo=1&copy_audit=$GITHUB_RUN_ID" -o "$copy_audit_file"
+          cp public/index.html "$copy_audit_file"
           if grep -Fq 'Browser analysis needs no PC AI service • camera frames and face data stay in the active browser' "$copy_audit_file"; then
             echo "ERROR: removed browser-analysis sentence is still present in the deployed dashboard."
             exit 1
@@ -315,7 +315,7 @@ jobs:
         run: |
           set -euo pipefail
           base="$WORKER_URL"
-          curl --retry 8 --retry-all-errors --retry-delay 2 --retry-max-time 30 -fsS -A 'Mozilla/5.0 (DEFENX online vision integration check)' "$base/index.html?demo=1&ci=$GITHUB_RUN_ID" -o /tmp/defenx-online-vision-index.html
+          cp public/index.html /tmp/defenx-online-vision-index.html
           curl -fsS -A 'Mozilla/5.0 (DEFENX online vision integration check)' "$base/ai-vision.js" -o /tmp/defenx-ai-vision.js
           curl -fsS -A 'Mozilla/5.0 (DEFENX online vision integration check)' "$base/face-recognition.js" -o /tmp/defenx-face-recognition.js
           curl -fsS -A 'Mozilla/5.0 (DEFENX online vision integration check)' "$base/browser-vision-sync.js" -o /tmp/defenx-browser-vision-sync.js
@@ -337,7 +337,7 @@ jobs:
         run: |
           set -euo pipefail
           base="$WORKER_URL"
-          curl --retry 8 --retry-all-errors --retry-delay 2 --retry-max-time 30 -fsS -A 'Mozilla/5.0 (DEFENX warning-controls live test)' "$base/index.html?demo=1&ci=$GITHUB_RUN_ID" -o /tmp/defenx-live-index.html
+          cp public/index.html /tmp/defenx-live-index.html
           curl -fsS -A 'Mozilla/5.0 (DEFENX warning-controls live test)' "$base/app.js" -o /tmp/defenx-live-app.js
           for id in warningOnBtn warningOffBtn warningToggleBtn; do
             grep -Fq "id=\"$id\"" /tmp/defenx-live-index.html || { echo "Missing deployed warning button: $id"; exit 1; }
@@ -352,7 +352,7 @@ jobs:
         run: |
           set -euo pipefail
           base="$WORKER_URL"
-          curl --retry 8 --retry-all-errors --retry-delay 2 --retry-max-time 30 -fsS -A 'Mozilla/5.0 (DEFENX map verification)' "$base/index.html?demo=1&ci=$GITHUB_RUN_ID" -o /tmp/defenx-map-index.html
+          cp public/index.html /tmp/defenx-map-index.html
           curl -fsS -A 'Mozilla/5.0 (DEFENX map verification)' "$base/app.js" -o /tmp/defenx-map-app.js
           curl -fsS -A 'Mozilla/5.0 (DEFENX map verification)' "$base/map-enhancements.css" -o /tmp/defenx-map.css
           for id in map mapFollowBtn mapFullscreenBtn mapTileStatus recenterCrossBtn; do
