@@ -48,13 +48,16 @@ class SecurityRegressionTests(unittest.TestCase):
                 response = self.client.get(path, follow_redirects=False)
                 self.assertEqual(response.status_code, 302, response.get_data(as_text=True))
                 self.assertTrue(response.headers.get("Location", "").startswith("/secure-login"))
+                response.close()
 
         secure_login = self.client.get("/secure-login", follow_redirects=False)
         self.assertEqual(secure_login.status_code, 302)
         self.assertEqual(secure_login.headers.get("Location"), "/login.html")
+        secure_login.close()
         login_page = self.client.get("/login.html")
         self.assertEqual(login_page.status_code, 200)
         self.assertIn("text/html", login_page.headers.get("Content-Type", ""))
+        login_page.close()
 
     def test_authenticated_dashboard_can_be_opened_and_refreshed_repeatedly(self):
         self._set_admin_session()
@@ -62,6 +65,7 @@ class SecurityRegressionTests(unittest.TestCase):
             response = self.client.get("/index.html", follow_redirects=False)
             self.assertEqual(response.status_code, 200, response.get_data(as_text=True))
             self.assertIn("text/html", response.headers.get("Content-Type", ""))
+            response.close()
 
     def test_security_headers_are_present(self):
         response = self.client.get("/api/ping")
