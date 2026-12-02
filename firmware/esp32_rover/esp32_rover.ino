@@ -11,7 +11,6 @@
 #include <TinyGPSPlus.h>
 #include <esp_task_wdt.h>
 #include "mbedtls/md.h"
-#include "mbedtls/sha256.h"
 #include "config.h"
 #include "nav_core.h"
 
@@ -85,14 +84,49 @@ static void journal(const char *type, const char *msg, const char *sev, bool off
 // ------------------------------------------------------------------ crypto -
 static String hexOf(const uint8_t *b, size_t n) { String s; for (size_t i = 0; i < n; i++) { char t[3]; snprintf(t, 3, "%02x", b[i]); s += t; } return s; }
 static String sha256Hex(const String &data) {
-  uint8_t out[32]; mbedtls_sha256((const unsigned char *)data.c_str(), data.length(), out, 0); return hexOf(out, 32);
+  uint8_t out[32];
+  const mbedtls_md_info_t *info = mbedtls_md_info_from_type(MBEDTLS_MD_SHA256);
+  if (!info || mbedtls_md(info, (const unsigned char *)data.c_str(), data.length(), out) != 0) return "";
+  return hexOf(out, 32);
 }
 static String hmacHex(const String &key, const String &msg) {
-  uint8_t out[32]; mbedtls_md_context_t c; mbedtls_md_init(&c);
-  mbedtls_md_setup(&c, mbedtls_md_info_from_type(MBEDTLS_MD_SHA256), 1);
-  mbedtls_md_hmac_starts(&c, (const unsigned char *)key.c_str(), key.length());
-  mbedtls_md_hmac_update(&c, (const unsigned char *)msg.c_str(), msg.length());
-  mbedtls_md_hmac_finish(&c, out); mbedtls_md_free(&c); return hexOf(out, 32);
+  // Implement HMAC-SHA256 using the stable digest API. ESP-IDF's bundled
+  // mbedTLS build may disable the dedicated HMAC wrapper functions.
+  uint8_t keyBlock[64] = {0};
+  uint8_t innerPad[64], outerPad[64], innerHash[32], out[32];
+  const mbedtls_md_info_t *info = mbedtls_md_info_from_type(MBEDTLS_MD_SHA256);
+  if (!info) return "";
+
+  if (key.length() > sizeof keyBlock) {
+    if (mbedtls_md(info, (const unsigned char *)key.c_str(), key.length(), keyBlock) != 0) return "";
+  } else if (key.length()) {
+    memcpy(keyBlock, key.c_str(), key.length());
+  }
+
+  for (size_t i = 0; i < sizeof keyBlock; ++i) {
+    innerPad[i] = keyBlock[i] ^ 0x36;
+    outerPad[i] = keyBlock[i] ^ 0x5c;
+  }
+
+  mbedtls_md_context_t ctx;
+  mbedtls_md_init(&ctx);
+  int rc = mbedtls_md_setup(&ctx, info, 0);
+  if (rc == 0) rc = mbedtls_md_starts(&ctx);
+  if (rc == 0) rc = mbedtls_md_update(&ctx, innerPad, sizeof innerPad);
+  if (rc == 0) rc = mbedtls_md_update(&ctx, (const unsigned char *)msg.c_str(), msg.length());
+  if (rc == 0) rc = mbedtls_md_finish(&ctx, innerHash);
+  if (rc == 0) rc = mbedtls_md_starts(&ctx);
+  if (rc == 0) rc = mbedtls_md_update(&ctx, outerPad, sizeof outerPad);
+  if (rc == 0) rc = mbedtls_md_update(&ctx, innerHash, sizeof innerHash);
+  if (rc == 0) rc = mbedtls_md_finish(&ctx, out);
+  mbedtls_md_free(&ctx);
+
+  memset(keyBlock, 0, sizeof keyBlock);
+  memset(innerPad, 0, sizeof innerPad);
+  memset(outerPad, 0, sizeof outerPad);
+  memset(innerHash, 0, sizeof innerHash);
+  if (rc != 0) return "";
+  return hexOf(out, sizeof out);
 }
 static bool constTimeEq(const String &a, const String &b) { if (a.length() != b.length()) return false; uint8_t d = 0; for (size_t i = 0; i < a.length(); i++) d |= a[i] ^ b[i]; return d == 0; }
 static String randomNonce() { uint8_t b[12]; esp_fill_random(b, sizeof b); return hexOf(b, sizeof b); }
