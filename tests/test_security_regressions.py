@@ -41,6 +41,28 @@ class SecurityRegressionTests(unittest.TestCase):
             session["dashboard_entry"] = True
             session["audit_session_id"] = "security-test-session"
 
+
+    def test_dashboard_entry_routes_require_a_valid_session_even_with_demo_flags(self):
+        for path in ("/", "/index.html", "/index.html?demo=1", "/index.html?demo=true", "/demo"):
+            with self.subTest(path=path):
+                response = self.client.get(path, follow_redirects=False)
+                self.assertEqual(response.status_code, 302, response.get_data(as_text=True))
+                self.assertTrue(response.headers.get("Location", "").startswith("/secure-login"))
+
+        secure_login = self.client.get("/secure-login", follow_redirects=False)
+        self.assertEqual(secure_login.status_code, 302)
+        self.assertEqual(secure_login.headers.get("Location"), "/login.html")
+        login_page = self.client.get("/login.html")
+        self.assertEqual(login_page.status_code, 200)
+        self.assertIn("text/html", login_page.headers.get("Content-Type", ""))
+
+    def test_authenticated_dashboard_can_be_opened_and_refreshed_repeatedly(self):
+        self._set_admin_session()
+        for _ in range(3):
+            response = self.client.get("/index.html", follow_redirects=False)
+            self.assertEqual(response.status_code, 200, response.get_data(as_text=True))
+            self.assertIn("text/html", response.headers.get("Content-Type", ""))
+
     def test_security_headers_are_present(self):
         response = self.client.get("/api/ping")
         self.assertEqual(response.status_code, 200)
