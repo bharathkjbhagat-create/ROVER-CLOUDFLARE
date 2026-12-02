@@ -62,9 +62,33 @@
     if (queue) queue.textContent = s && Number.isInteger(s.pending_events)
       ? String(s.pending_events) + " pending event(s)" : "Not available";
   }
+  function updateReturnBaseStatus(s) {
+    const el = document.getElementById("returnBaseStatus");
+    if (!el) return;
+    const fsm = s && typeof s.fsm === "string" ? s.fsm : "";
+    if (fsm === "RTB_ARRIVED") {
+      el.textContent = "ARRIVED · DEVICE CONFIRMED";
+      return;
+    }
+    if (/^RTB/.test(fsm)) {
+      const distance = s && s.rtb && Number.isFinite(Number(s.rtb.distance_m))
+        ? " · " + Math.round(Number(s.rtb.distance_m)) + " m" : "";
+      el.textContent = "RETURN-TO-BASE ACTIVE" + distance;
+      return;
+    }
+    if (/FAILED|PAUSED/.test(fsm)) {
+      el.textContent = "STOPPED · " + (s.fsm_reason || fsm).replace(/_/g, " ");
+      return;
+    }
+    const base = data && data.base;
+    el.textContent = base && Number.isFinite(Number(base.lat)) && Number.isFinite(Number(base.lon))
+      ? "BASE SAVED ON SERVER · " + Number(base.lat).toFixed(5) + ", " + Number(base.lon).toFixed(5)
+      : "BASE NOT SET";
+  }
   function render() {
     const r = rover(), s = r && r.status;
     updateMyDeviceMetrics(s);
+    updateReturnBaseStatus(s);
     if (!data.enabled) { banner.className = "fleetBanner show"; banner.dataset.t = "warn"; banner.textContent = "Fleet service not configured: set FLEET_MASTER_SECRET on the server."; }
     else if (!r) { banner.className = "fleetBanner show"; banner.dataset.t = "warn"; banner.textContent = "No rover registered as " + primary + ". Use the DEVICES control to register it."; }
     else banner.className = "fleetBanner";
