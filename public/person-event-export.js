@@ -105,9 +105,10 @@
       if (!sessions.has(key)) sessions.set(key, { username, login: null, logout: null });
       const session = sessions.get(key);
       const slot = item.action === "LOGIN" ? "login" : "logout";
-      if (!session[slot] || text(item.created_at) < text(session[slot].created_at) && slot === "login" ||
-          !session[slot] || text(item.created_at) > text(session[slot].created_at) && slot === "logout") {
-        session[slot] = item;
+      if (slot === "login") {
+        if (!session.login || text(item.created_at) < text(session.login.created_at)) session.login = item;
+      } else if (!session.logout || text(item.created_at) > text(session.logout.created_at)) {
+        session.logout = item;
       }
       if (!byUser.has(username)) byUser.set(username, []);
       if (!byUser.get(username).includes(session)) byUser.get(username).push(session);
