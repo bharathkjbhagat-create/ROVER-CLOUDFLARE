@@ -18,20 +18,16 @@ client = rover_app.app.test_client()
 resp = client.get("/api/ping")
 assert resp.status_code == 200 and resp.get_json().get("ok") is True
 
-# Public demo entry serves the dashboard shell without creating a user session.
-# Its APIs for live telemetry and control must remain private.
-demo_client = rover_app.app.test_client()
-demo_redirect = demo_client.get("/demo")
-assert demo_redirect.status_code == 302
-assert demo_redirect.headers.get("Location") == "/index.html?demo=1"
-demo_resp = demo_client.get("/index.html?demo=1")
-assert demo_resp.status_code == 200, demo_resp.status_code
-assert demo_resp.headers.get("X-DEFENX-Demo") == "read-only"
-assert b"/app.js?v=" in demo_resp.data  # Cache-busting version may change with each frontend release.
-assert demo_client.get("/api/bootstrap").status_code == 401
-assert demo_client.get("/api/telemetry").status_code == 401
-assert demo_client.post("/api/command", json={"command":"FORWARD"}).status_code == 401
-assert demo_client.get("/").status_code == 302
+# Every dashboard entry path, including retired demo/query-string routes,
+# must redirect unauthenticated visitors to the existing login flow.
+anonymous_client = rover_app.app.test_client()
+for path in ("/", "/index.html", "/index.html?demo=1", "/demo"):
+    protected = anonymous_client.get(path)
+    assert protected.status_code == 302, (path, protected.status_code)
+    assert protected.headers.get("Location", "").startswith("/secure-login"), (path, protected.headers.get("Location"))
+assert anonymous_client.get("/api/bootstrap").status_code == 401
+assert anonymous_client.get("/api/telemetry").status_code == 401
+assert anonymous_client.post("/api/command", json={"command":"FORWARD"}).status_code == 401
 
 resp = client.post("/api/login", json={"username":"ROVERADMIN","password":"priority6-test-password"})
 assert resp.status_code == 200, resp.get_data(as_text=True)
