@@ -1427,21 +1427,10 @@ def rover_left_photo():
 
 @app.get("/api/health")
 def health():
-    # Public diagnostic endpoint: expose configuration status only, never secrets.
+    # Public liveness endpoint: do not expose authentication or binding state.
     return jsonify({
         "ok": True,
         "service": "ROVER-01",
-        "runtime": "cloudflare-worker",
-        "session_configured": bool(SESSION_SECRET),
-        "session_secret_dedicated": SESSION_SECRET_DEDICATED,
-        "admin_configured": bool(ADMIN_USERNAME and (ADMIN_PASSWORD or ADMIN_PASSWORD_HASH)),
-        "legacy_bridge_configured": bool(LEGACY_AUTH_ENABLED and LEGACY_AUTH_URL and CF_ENV is not None),
-        "legacy_auth_enabled": bool(LEGACY_AUTH_ENABLED and LEGACY_AUTH_URL),
-        "auth_path_configured": bool(
-            (ADMIN_USERNAME and (ADMIN_PASSWORD or ADMIN_PASSWORD_HASH))
-            or (LEGACY_AUTH_ENABLED and LEGACY_AUTH_URL)
-        ),
-        "realtime_bound": bool(_realtime_stub()),
     })
 
 @app.get("/api/health/database")

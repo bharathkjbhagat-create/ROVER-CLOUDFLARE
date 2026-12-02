@@ -284,10 +284,11 @@ class LoginErrorUniformityTests(unittest.TestCase):
         self.assertNotIn('"error": "Invalid password."', source)
         self.assertNotIn('"error": "Invalid login ID."', source)
 
-    def test_health_reports_whether_session_secret_is_dedicated(self):
-        body = self.client.get("/api/health").get_json()
-        self.assertIn("session_secret_dedicated", body)
-        self.assertIsInstance(body["session_secret_dedicated"], bool)
+    def test_public_health_contains_only_minimal_liveness_fields(self):
+        response = self.client.get("/api/health")
+        self.assertEqual(response.status_code, 200)
+        body = response.get_json()
+        self.assertEqual(body, {"ok": True, "service": "ROVER-01"})
         self.assertNotIn(os.environ["SESSION_SECRET"], str(body))
 
     def test_derived_session_secret_is_reported_as_not_dedicated(self):
@@ -298,8 +299,7 @@ class LoginErrorUniformityTests(unittest.TestCase):
         out = subprocess.run([sys.executable, "-c", code], env=env, capture_output=True, text=True, cwd=ROOT, timeout=60)
         self.assertIn("SECURITY WARNING", out.stdout)
         body = json.loads(out.stdout.strip().splitlines()[-1])
-        self.assertTrue(body["session_configured"])
-        self.assertFalse(body["session_secret_dedicated"])
+        self.assertEqual(body, {"ok": True, "service": "ROVER-01"})
         self.assertNotIn("derived-secret-test-pw", out.stdout + out.stderr)
 
 
