@@ -88,7 +88,8 @@ try {
     (window.__defenxTestCameraStream?.getTracks?.() || []).every(track => track.readyState === "ended")
   );
   if (!tracksStopped) throw new Error("STOP PHONE CAMERA did not release the synthetic media tracks.");
-  console.log("PASS: STOP PHONE CAMERA releases the media stream.");
+  await page.waitForFunction(() => !window.DEFENX_FACE.active());
+  console.log("PASS: STOP PHONE CAMERA releases the media stream and stops face recognition.");
 
   if (pageErrors.length) throw new Error("Uncaught browser errors: " + pageErrors.join(" | "));
   console.log("PASS: no uncaught dashboard JavaScript errors.");
