@@ -10,18 +10,19 @@
   const toggle = document.getElementById("faceScanToggle");
   const list = document.getElementById("faceStatusList");
   if (!core || !bar || !status || !count || !toggle) return;
+  toggle.hidden = true;
+  toggle.style.display = "none";
 
   const demoMode = location.pathname === "/demo" || new URLSearchParams(location.search).get("demo") === "1";
   const libraryUrl = "https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.15/dist/face-api.js";
   const modelUrl = "https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.15/model/";
-  const PREF = "defenx_face_id_v1";
   const STATUS = core.STATUS;
   const small = (navigator.hardwareConcurrency || 4) <= 4 || window.matchMedia("(max-width: 700px)").matches;
   const detectorSize = small ? 288 : 320;
 
   let faceapi = null, modelPromise = null, modelReady = false;
-  let wanted = true; // operator preference: scanning is on unless it was switched off
-  try { wanted = localStorage.getItem(PREF) !== "off"; } catch (_) {}
+  // Camera state owns recognition: every live camera starts Face ID automatically.
+  const wanted = true;
   let enrolled = [], storageMode = "none";
   let tracker = new core.Tracker(), lastFaces = [], working = false;
   const cropCanvas = document.createElement("canvas");
@@ -85,7 +86,7 @@
   }
 
   /* ---------------- live pipeline (called by ai-vision.js) ---------------- */
-  function active() { return !demoMode && storageMode === "server" && wanted && modelReady; }
+  function active() { return !demoMode && storageMode === "server" && wanted && modelReady && sourceOk(); }
   function reset() { tracker = new core.Tracker(); lastFaces = []; setCount(0); renderList([]); }
   function cropFace(source, box, pad) {
     const sw = source.videoWidth || source.naturalWidth, sh = source.videoHeight || source.naturalHeight;
@@ -230,11 +231,6 @@
     try { await ensureModels(); refreshBar(); }
     catch (_) { setState("error", "FACE MODELS COULD NOT LOAD • CHECK INTERNET"); }
   }
-  toggle.addEventListener("click", () => {
-    wanted = !wanted;
-    try { localStorage.setItem(PREF, wanted ? "on" : "off"); } catch (_) {}
-    if (!wanted) { reset(); refreshBar(); } else { bootModels(); refreshBar(); }
-  });
   window.DEFENX_FACE = {
     active, process, reset, liveFaceInside, ensureModels, boot: bootModels,
     refresh: refreshBar, stats, enrolledCount: () => enrolled.length,
