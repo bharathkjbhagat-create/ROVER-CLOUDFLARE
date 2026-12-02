@@ -92,23 +92,29 @@ const source = fs.readFileSync("public/person-event-export.js", "utf8");
 const start = source.indexOf("function exportPdf(rows) {");
 const end = source.indexOf("function eventKey(row)", start);
 if (start < 0 || end < 0) throw new Error("PDF writer function was not found");
+const columns = ["Timestamp", "User", "Role", "Event", "Category", "Status",
+                 "Confidence", "Camera", "GPS", "Details"];
+const rows = [["2026-12-02T13:30:00Z", "Admin", "admin", "PERSON_DETECTED",
+               "LIVE PERSON", "LIVE HUMAN", "98%", "PHONE CAMERA",
+               "12.97160, 77.59460", "EXPORT-TEST-PERSON"]];
 const context = {
-  columns: %COLUMNS%,
+  columns,
   Blob,
   URL: { createObjectURL(blob) { captured = blob; return "blob:test"; }, revokeObjectURL() {} },
   document: { createElement: () => ({ click() {}, remove() {} }), body: { appendChild() {} } },
   setTimeout() {},
   Date
 };
-vm.runInNewContext(source.slice(start, end) + "\nexportPdf(%ROW%);", context);
+const pdfCode = source.slice(start, end) + "\\nexportPdf(" + JSON.stringify(rows) + ");";
+vm.runInNewContext(pdfCode, context);
 captured.arrayBuffer().then(buffer => process.stdout.write(Buffer.from(buffer).toString("base64")))
   .catch(error => { console.error(error); process.exit(1); });
-""".replace("%COLUMNS%", repr(COLUMNS).replace("'", '"')).replace("%ROW%", repr([ROW]).replace("'", '"'))
+"""
         payload = run_node(script)
         self.assertTrue(payload.startswith(b"%PDF-1.4"))
         self.assertIn(b"EXPORT-TEST-PERSON", payload)
         self.assertIn(b"%%EOF", payload)
-        match = re.search(rb"startxref\s+(\d+)\s+%%EOF", payload)
+        match = re.search(rb"startxref\\s+(\\d+)\\s+%%EOF", payload)
         self.assertIsNotNone(match)
         self.assertEqual(payload[int(match.group(1)):int(match.group(1)) + 4], b"xref")
 
