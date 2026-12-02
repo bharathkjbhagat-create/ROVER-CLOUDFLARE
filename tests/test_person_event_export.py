@@ -35,6 +35,7 @@ class PersonEventExportTests(unittest.TestCase):
 
     def test_only_one_admin_export_button_is_present(self):
         self.assertEqual(self.html.count('id="exportDetectionAuditBtn"'), 1)
+        self.assertNotIn('id="exportLoginHistoryBtn"', self.html)
         self.assertNotIn('id="detectionExportBtn"', self.html + self.core)
         self.assertNotIn("EXPORT CSV", self.html + self.core)
         self.assertIn('getElementById("exportDetectionAuditBtn")', self.exporter)
