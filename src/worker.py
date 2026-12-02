@@ -1089,7 +1089,26 @@ class Default(WorkerEntrypoint):
                     headers={"Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store"},
                 )
             fallback_response = await wsgi.fetch(app, fallback_request, self.env)
-            if int(fallback_response.status) != 401:
+            fallback_status = int(fallback_response.status)
+            # A transient Neon/Hyperdrive failure can be returned by Flask as
+            # an HTML 500 response instead of raising across the Pyodide bridge.
+            # Never leak that response from the login API: normalize backend
+            # failures to a retryable, no-store JSON 503 for the client/CI.
+            if fallback_status >= 500:
+                print(f"DEFENX database-backed login returned HTTP {fallback_status}")
+                return Response(
+                    json.dumps({
+                        "ok": False,
+                        "error": "Authentication service temporarily unavailable. Please try again.",
+                    }, separators=(",", ":")),
+                    status=503,
+                    headers={
+                        "Content-Type": "application/json; charset=utf-8",
+                        "Cache-Control": "no-store",
+                        "Retry-After": "3",
+                    },
+                )
+            if fallback_status != 401:
                 return fallback_response
             try:
                 local_error = json.loads(str(await fallback_response.clone().text() or "{}"))
