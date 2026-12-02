@@ -95,8 +95,7 @@ const fs = require("fs"), vm = require("vm");
 let captured = null;
 const source = fs.readFileSync("public/person-event-export.js", "utf8");
 const start = source.indexOf("function exportPdf(rows) {");
-const end = source.indexOf("function exportPdf(rows)", start + 1);
-if (start < 0 || end < 0) throw new Error("PDF writer function was not found");
+if (start < 0) throw new Error("PDF writer function was not found");
 const columns = ["Event time", "Username", "Display name", "Role", "Login date/time",
                  "Logout date/time", "Event / activity", "IP address", "Device / browser",
                  "Category", "Status", "Confidence", "Camera", "GPS", "Details"];
@@ -106,7 +105,7 @@ const rows = [["2026-12-02T13:30:00Z", "Admin", "Admin", "admin",
                "12.97160, 77.59460", "EXPORT-TEST-PERSON"]];
 const context = {
   columns,
-  clean: value => String(value == null ? "" : value).replace(/\\s+/g, " ").trim(),
+  clean: value => String(value == null ? "" : value),
   Blob,
   URL: { createObjectURL(blob) { captured = blob; return "blob:test"; }, revokeObjectURL() {} },
   document: { createElement: () => ({ click() {}, remove() {} }), body: { appendChild() {} } },
