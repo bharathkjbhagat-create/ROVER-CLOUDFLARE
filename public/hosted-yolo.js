@@ -15,7 +15,7 @@
   let running = false, timer = 0, busy = false, failures = 0, configured = null, lastOk = 0;
 
   const style = document.createElement("style");
-  style.textContent = ".hostedYoloBar{display:flex;align-items:center;gap:9px;padding:7px 10px;border-top:1px solid #193a4d;background:#07131d;font-size:9px;letter-spacing:.4px;color:#bafbe4}" +
+  style.textContent = ".hostedYoloBar{display:flex;flex-wrap:wrap;align-items:center;gap:7px 9px;box-sizing:border-box;width:100%;padding:7px 10px;border-top:1px solid #193a4d;background:#07131d;font-size:9px;letter-spacing:.4px;color:#bafbe4}" +
     ".hostedYoloBar b{font-weight:900}.hostedYoloBar [data-role=state]{flex:1 1 auto;min-width:0;overflow-wrap:anywhere;color:#9fc7d6}" +
     ".hostedYoloBar[data-state=error] [data-role=state]{color:#ff8a96}.hostedYoloBar[data-state=active] [data-role=state]{color:#7ff0c6}" +
     ".hostedYoloBar button{min-height:28px;padding:0 9px;border:1px solid #2a8872;border-radius:6px;background:#0d2923;color:#bafbe4;font-size:8px;font-weight:900;letter-spacing:.4px;cursor:pointer}" +
