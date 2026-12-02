@@ -7,8 +7,14 @@
     if (device && status && !device.contains(status)) {
       status.classList.add("combinedDeviceStatus");
       var heading = status.querySelector(".cardHeader > b");
-      if (heading) heading.textContent = "DEVICE STATUS";
-      device.appendChild(status);
+      if (heading) heading.textContent = "ADVANCED DEVICE TELEMETRY";
+      var telemetry = document.createElement("details");
+      telemetry.className = "deviceTelemetryFold";
+      var summary = document.createElement("summary");
+      summary.textContent = "ADVANCED TELEMETRY";
+      telemetry.appendChild(summary);
+      telemetry.appendChild(status);
+      device.appendChild(telemetry);
     }
     var presence = document.getElementById("onlineUsers");
     if (presence) {
