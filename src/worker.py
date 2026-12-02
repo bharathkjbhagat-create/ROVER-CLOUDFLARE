@@ -1052,14 +1052,12 @@ class Default(WorkerEntrypoint):
                 "DEFENXADMIN", "DEFENXADMINISTRATOR", "ROVERADMIN", "ROVERADMINISTRATOR",
                 "ADMINUSER", "ADMINUSERID",
             }
-            approved_users = {"MAHANTESH", "DHANUSH", "ANIRUDH", "MAMALESHWAR"}
             normalized_username = self._normalize_login(username)
-            approved_user_ids = {self._normalize_login(name) for name in approved_users}
-            if normalized_username not in admin_aliases and normalized_username not in approved_user_ids:
-                return self._login_response(None)
+            is_admin_login = normalized_username in admin_aliases
 
-            # Admin credentials may be checked locally. Approved rover users
-            # continue through Flask's durable PostgreSQL authentication path.
+            # Only the environment-backed administrator is checked locally.
+            # Every regular account is delegated to Flask's PostgreSQL auth path;
+            # the database, not a hard-coded username list, decides whether it exists.
             user = self._local_authenticate(self.env, username, password)
             if user:
                 response = self._login_response(user)
@@ -1098,11 +1096,10 @@ class Default(WorkerEntrypoint):
             if local_error.get("field") != "username":
                 return fallback_response
 
-            # Approved rover accounts are authenticated only by the durable
-            # PostgreSQL account store. Never send them to the legacy provider:
-            # it is admin-only, and an unavailable legacy endpoint must not
-            # turn an ordinary invalid rover password into HTTP 503.
-            if normalized_username in approved_user_ids:
+            # Database-managed regular accounts never fall through to a
+            # legacy identity provider. The legacy provider is retained only as
+            # the configured administrator's migration/recovery path.
+            if not is_admin_login:
                 return fallback_response
 
             legacy_user = await self._legacy_authenticate(username, password)
