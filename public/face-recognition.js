@@ -121,6 +121,13 @@
         points: r.landmarks.positions.map(p => [p.x, p.y])
       }));
       tracker.update(faces, now, () => "face");
+      // Spend the one-per-frame descriptor budget on the stalest eligible track.
+      // Otherwise earlier detector results can repeatedly monopolize recognition.
+      faces.sort((a, b) => {
+        const aAt = Number(a.track.data.descAt) || 0;
+        const bAt = Number(b.track.data.descAt) || 0;
+        return aAt - bAt || a.track.id - b.track.id;
+      });
       let descriptorBudget = 1;
       const results = [];
       for (const face of faces) {
