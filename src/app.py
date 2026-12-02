@@ -2163,14 +2163,37 @@ def audit_logs():
             warning = "PostgreSQL is temporarily unavailable. Showing recent local events."
     if not db_available() and warning is None:
         warning = "Permanent audit history requires DATABASE_URL. Showing recent local events."
-    if not db_available():
-        shared_rows, _ = read_shared_login_events(limit=limit, since=None)
-        rows.extend(shared_rows)
+
+    # Cloudflare's Durable Object is also an authoritative login-event source.
+    # Merge it even when PostgreSQL is healthy so Worker-managed sessions are not
+    # omitted from the administrator's complete audit export.
+    shared_rows, _ = read_shared_login_events(limit=limit, since=None)
+    rows.extend(shared_rows)
     with lock:
         rows.extend(x for x in recent_actions[:limit] if _audit_event_is_recent(x))
+
+    # PostgreSQL and Durable Object can contain the same login/logout event.
+    # Deduplicate by session event identity, not database ID (DO events may have no ID).
     dedup = {}
     for item in rows:
-        dedup[str(item.get("id"))] = item
+        action = str(item.get("action") or "").upper()
+        if action in AUDIT_RETENTION_ACTIONS:
+            key = "|".join((
+                str(item.get("username") or ""),
+                str(item.get("session_id") or ""),
+                str(item.get("created_at") or ""),
+                action,
+            ))
+        elif item.get("id") is not None:
+            key = "id:" + str(item.get("id"))
+        else:
+            key = "|".join((
+                str(item.get("username") or ""),
+                str(item.get("created_at") or ""),
+                action,
+                str(item.get("details") or ""),
+            ))
+        dedup[key] = item
     rows = list(dedup.values())
     rows.sort(key=lambda x: str(x.get("created_at", "")), reverse=True)
     result = {"ok": True, "logs": rows[:limit]}
