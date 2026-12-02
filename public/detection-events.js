@@ -148,6 +148,25 @@
         // Person-presence transitions are stored in /api/audit, while rich
         // classified alerts are also exposed by /api/detection-alerts.
         const rows = buildRows(Array.isArray(data.logs) ? data.logs : []);
+        // Include events held in this browser as well. The dashboard keeps a
+        // local event history for offline/rejected sync cases, so server-only
+        // exports can otherwise be empty even while the panel shows events.
+        const localRows = events.map(e => {
+          const isAlert = e.type === "ALERT";
+          return [
+            e.at || "", "", "", isAlert ? "DETECTION_ALERT" :
+              (e.type === "PERSON_PRESENT" ? "PERSON_DETECTED" : "PERSON_CLEARED"),
+            e.label || e.category || "", e.status || "",
+            Number.isFinite(Number(e.confidence)) && e.confidence != null ? Math.round(Number(e.confidence) * 100) + "%" : "",
+            e.camera && e.camera.label ? e.camera.label : "", gpsText(e.gps),
+            [e.subject, e.mask, e.synced === false ? "Not synced to server" : ""].filter(Boolean).join(" • ")
+          ];
+        });
+        const existingKeys = new Set(rows.map(r => [r[0], r[3], r[4], r[5]].join("|")));
+        for (const row of localRows) {
+          const key = [row[0], row[3], row[4], row[5]].join("|");
+          if (!existingKeys.has(key)) { rows.push(row); existingKeys.add(key); }
+        }
         const alertResponse = await fetch("/api/detection-alerts?limit=500", {
           credentials: "same-origin", cache: "no-store"
         });
