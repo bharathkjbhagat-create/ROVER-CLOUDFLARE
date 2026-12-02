@@ -25,27 +25,14 @@
     unknown_no_mask: "UNKNOWN PERSON WITHOUT MASK", vehicle_detected: "VEHICLE DETECTED", object_detected: "OBJECT DETECTED"
   };
 
-  const localExport = document.createElement("button");
-  localExport.type = "button"; localExport.id = "detectionExportBtn"; localExport.textContent = "EXPORT CSV";
-  clear.insertAdjacentElement("beforebegin", localExport);
-
-  function downloadCSV(filename, rows) {
-    const csv = rows.map(row => row.map(value => '"' + String(value ?? "").replace(/"/g, '""') + '"').join(",")).join("\r\n");
-    const blob = new Blob(["﻿" + csv], { type: "text/csv;charset=utf-8" });
-    const url = URL.createObjectURL(blob), link = document.createElement("a");
-    link.href = url; link.download = filename;
-    document.body.appendChild(link); link.click(); link.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 1500);
-  }
-  const gpsText = g => g ? g.lat.toFixed(5) + ", " + g.lon.toFixed(5) + (g.accuracy_m != null ? " (±" + Math.round(g.accuracy_m) + " m)" : " (accuracy n/a)") : "GPS unavailable";
-  localExport.addEventListener("click", () => {
-    downloadCSV("defenx-detection-events-local.csv", [
-      ["Time", "Category", "Status", "Subject", "Mask", "Confidence", "Camera", "GPS", "Accuracy (m)"],
-      ...events.map(e => [e.at, e.label || e.type, e.status || "", e.subject || "", e.mask || "",
-        e.confidence != null ? Math.round(e.confidence * 100) + "%" : "", e.camera ? e.camera.label : "",
-        e.gps ? e.gps.lat + "," + e.gps.lon : "unavailable", e.gps && e.gps.accuracy_m != null ? e.gps.accuracy_m : ""])
-    ]);
-  });
+  const gpsText = g => {
+    if (!g) return "GPS unavailable";
+    const lat = Number(g.lat), lon = Number(g.lon);
+    if (!Number.isFinite(lat) || !Number.isFinite(lon)) return "GPS unavailable";
+    const accuracy = Number(g.accuracy_m);
+    return lat.toFixed(5) + ", " + lon.toFixed(5) +
+      (Number.isFinite(accuracy) ? " (±" + Math.round(accuracy) + " m)" : " (accuracy n/a)");
+  };
 
   // Admin export: one button asks for PDF or Excel, then exports the same protected event data.
   const auditTools = document.getElementById("detectionAuditTools");
@@ -87,16 +74,107 @@
     function xmlEscape(value) {
       return String(value == null ? "" : value).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&apos;");
     }
+    function xmlText(value) {
+      return String(value == null ? "" : value)
+        .replace(/[\x00-\x08\x0B\x0C\x0E-\x1F]/g, "")
+        .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;").replace(/'/g, "&apos;");
+    }
+    const zipCrcTable = (() => {
+      const table = new Uint32Array(256);
+      for (let n = 0; n < 256; n++) {
+        let c = n;
+        for (let k = 0; k < 8; k++) c = (c & 1) ? (0xEDB88320 ^ (c >>> 1)) : (c >>> 1);
+        table[n] = c >>> 0;
+      }
+      return table;
+    })();
+    function zipCrc32(bytes) {
+      let crc = 0xFFFFFFFF;
+      for (const byte of bytes) crc = zipCrcTable[(crc ^ byte) & 0xFF] ^ (crc >>> 8);
+      return (crc ^ 0xFFFFFFFF) >>> 0;
+    }
+    function makeStoredZip(files) {
+      const encoder = new TextEncoder(), localParts = [], centralParts = [];
+      let localOffset = 0;
+      for (const file of files) {
+        const name = encoder.encode(file.name), data = encoder.encode(file.content);
+        const crc = zipCrc32(data);
+        const local = new Uint8Array(30 + name.length + data.length), lv = new DataView(local.buffer);
+        lv.setUint32(0, 0x04034b50, true); lv.setUint16(4, 20, true);
+        lv.setUint16(6, 0x0800, true); lv.setUint16(8, 0, true);
+        lv.setUint16(10, 0, true); lv.setUint16(12, 33, true);
+        lv.setUint32(14, crc, true); lv.setUint32(18, data.length, true);
+        lv.setUint32(22, data.length, true); lv.setUint16(26, name.length, true);
+        lv.setUint16(28, 0, true); local.set(name, 30); local.set(data, 30 + name.length);
+        localParts.push(local);
+        const central = new Uint8Array(46 + name.length), cv = new DataView(central.buffer);
+        cv.setUint32(0, 0x02014b50, true); cv.setUint16(4, 20, true);
+        cv.setUint16(6, 20, true); cv.setUint16(8, 0x0800, true);
+        cv.setUint16(10, 0, true); cv.setUint16(12, 0, true); cv.setUint16(14, 33, true);
+        cv.setUint32(16, crc, true); cv.setUint32(20, data.length, true);
+        cv.setUint32(24, data.length, true); cv.setUint16(28, name.length, true);
+        cv.setUint16(30, 0, true); cv.setUint16(32, 0, true); cv.setUint16(34, 0, true);
+        cv.setUint16(36, 0, true); cv.setUint32(38, 0, true);
+        cv.setUint32(42, localOffset, true); central.set(name, 46);
+        centralParts.push(central); localOffset += local.length;
+      }
+      const centralSize = centralParts.reduce((sum, part) => sum + part.length, 0);
+      const end = new Uint8Array(22), ev = new DataView(end.buffer);
+      ev.setUint32(0, 0x06054b50, true); ev.setUint16(4, 0, true);
+      ev.setUint16(6, 0, true); ev.setUint16(8, files.length, true);
+      ev.setUint16(10, files.length, true); ev.setUint32(12, centralSize, true);
+      ev.setUint32(16, localOffset, true); ev.setUint16(20, 0, true);
+      return new Blob([...localParts, ...centralParts, end], {
+        type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+      });
+    }
     function exportExcel(rows) {
-      const all = [columns, ...rows];
-      const xmlRows = all.map(row => "<Row>" + row.map(value => '<Cell><Data ss:Type="String">' + xmlEscape(value) + "</Data></Cell>").join("") + "</Row>").join("");
-      const xml = '<?xml version="1.0" encoding="UTF-8"?><?mso-application progid="Excel.Sheet"?>' +
-        '<Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet" xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet">' +
-        '<Worksheet ss:Name="Person Events"><Table>' + xmlRows + "</Table></Worksheet></Workbook>";
-      const blob = new Blob(["\uFEFF", xml], { type: "application/vnd.ms-excel;charset=utf-8" });
+      const reportRows = rows.length ? rows : [["", "", "", "", "", "", "", "", "", "No person events were recorded."]];
+      const all = [columns, ...reportRows];
+      const cellRef = (column, row) => {
+        let n = column + 1, name = "";
+        while (n) { const rem = (n - 1) % 26; name = String.fromCharCode(65 + rem) + name; n = Math.floor((n - 1) / 26); }
+        return name + row;
+      };
+      const sheetRows = all.map((row, ri) =>
+        '<row r="' + (ri + 1) + '">' + row.map((value, ci) =>
+          '<c r="' + cellRef(ci, ri + 1) + '" t="inlineStr"><is><t xml:space="preserve">' +
+          xmlText(value) + '</t></is></c>'
+        ).join("") + '</row>'
+      ).join("");
+      const lastRow = all.length;
+      const sheet = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+        '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">' +
+        '<dimension ref="A1:J' + lastRow + '"/><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>' +
+        '<sheetFormatPr defaultRowHeight="15"/><sheetData>' + sheetRows + '</sheetData>' +
+        '<autoFilter ref="A1:J' + lastRow + '"/></worksheet>';
+      const files = [
+        {name:"[Content_Types].xml",content:'<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+          '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">' +
+          '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>' +
+          '<Default Extension="xml" ContentType="application/xml"/>' +
+          '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>' +
+          '<Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>' +
+          '</Types>'},
+        {name:"_rels/.rels",content:'<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+          '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+          '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>' +
+          '</Relationships>'},
+        {name:"xl/workbook.xml",content:'<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+          '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">' +
+          '<sheets><sheet name="Person Events" sheetId="1" r:id="rId1"/></sheets></workbook>'},
+        {name:"xl/_rels/workbook.xml.rels",content:'<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+          '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+          '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>' +
+          '</Relationships>'},
+        {name:"xl/worksheets/sheet1.xml",content:sheet}
+      ];
+      const blob = makeStoredZip(files);
       const url = URL.createObjectURL(blob), link = document.createElement("a");
-      link.href = url; link.download = "defenx-person-events.xls"; document.body.appendChild(link); link.click(); link.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 1500);
+      link.href = url; link.download = "defenx-person-events.xlsx";
+      document.body.appendChild(link); link.click(); link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 3000);
     }
     function exportPdf(rows) {
       const clean = value => String(value == null ? "" : value).normalize("NFKD").replace(/[^\x20-\x7E]/g, "?").replace(/\\/g, "\\\\").replace(/\(/g, "\\(").replace(/\)/g, "\\)");
@@ -137,59 +215,97 @@
       link.href = url; link.download = "defenx-person-events.pdf"; document.body.appendChild(link); link.click(); link.remove();
       setTimeout(() => URL.revokeObjectURL(url), 2000);
     }
+    function eventKey(row) {
+      return [row[0], row[3], row[4], row[5], row[7], row[8], row[9]]
+        .map(value => String(value == null ? "" : value)).join("\u001f");
+    }
+    function auditToRow(item) {
+      const action = String(item.action || item.event_type || "").toUpperCase();
+      let payload = null;
+      if (typeof item.details === "string") {
+        try { const parsed = JSON.parse(item.details); if (parsed && typeof parsed === "object") payload = parsed; } catch (_) {}
+      } else if (item.details && typeof item.details === "object") payload = item.details;
+      return [
+        item.created_at || item.at || item.timestamp || "",
+        item.display_name || item.username || "",
+        item.role || "",
+        action,
+        payload ? (payload.label || payload.category || "") : (item.category || ""),
+        payload ? (payload.status || "") : (item.status || ""),
+        payload && payload.confidence != null && Number.isFinite(Number(payload.confidence)) ? Math.round(Number(payload.confidence) * 100) + "%" : "",
+        payload && payload.camera ? (payload.camera.label || "") : (item.camera || ""),
+        payload ? gpsText(payload.gps) : gpsText(item.gps),
+        payload ? [payload.subject, payload.mask, payload.live_verified === true ? "Live verified" : ""].filter(Boolean).join(" • ") : (item.details || "")
+      ];
+    }
+    async function collectExportRows() {
+      const [auditResponse, alertResponse] = await Promise.all([
+        fetch("/api/audit?limit=5000", { credentials: "same-origin", cache: "no-store" }),
+        fetch("/api/detection-alerts?limit=5000", { credentials: "same-origin", cache: "no-store" })
+      ]);
+      const [auditData, alertData] = await Promise.all([auditResponse.json(), alertResponse.json()]);
+      if (!auditResponse.ok || auditData.ok !== true || !Array.isArray(auditData.logs)) {
+        throw new Error(auditData.error || "Could not read stored audit events");
+      }
+      if (!alertResponse.ok || alertData.ok !== true || !Array.isArray(alertData.alerts)) {
+        throw new Error(alertData.error || "Could not read stored detection alerts");
+      }
+      const merged = [], seen = new Set();
+      const add = row => {
+        if (!row[0] || !row[3]) return;
+        const key = eventKey(row);
+        if (!seen.has(key)) { seen.add(key); merged.push(row); }
+      };
+      for (const item of auditData.logs) {
+        const action = String(item && item.action || "").toUpperCase();
+        if (["PERSON_DETECTED", "PERSON_CLEARED", "DETECTION_ALERT"].includes(action)) add(auditToRow(item));
+      }
+      for (const alert of alertData.alerts) {
+        if (!alert || typeof alert !== "object") continue;
+        add([
+          alert.at || alert.created_at || "", "", "", "DETECTION_ALERT",
+          alert.label || alert.category || "", alert.status || "",
+          alert.confidence != null && Number.isFinite(Number(alert.confidence)) ? Math.round(Number(alert.confidence) * 100) + "%" : "",
+          alert.camera && alert.camera.label ? alert.camera.label : "",
+          gpsText(alert.gps),
+          [alert.subject, alert.mask, alert.live_verified === true ? "Live verified" : ""].filter(Boolean).join(" • ")
+        ]);
+      }
+      for (const event of events) {
+        if (!event || !event.at) continue;
+        add([
+          event.at, "", "", event.type === "ALERT" ? "DETECTION_ALERT" :
+            (event.type === "PERSON_PRESENT" ? "PERSON_DETECTED" : "PERSON_CLEARED"),
+          event.label || event.category || "", event.status || "",
+          event.confidence != null && Number.isFinite(Number(event.confidence)) ? Math.round(Number(event.confidence) * 100) + "%" : "",
+          event.camera && event.camera.label ? event.camera.label : "",
+          gpsText(event.gps),
+          [event.subject, event.mask, event.synced === false ? "Not synced to server" : ""].filter(Boolean).join(" • ")
+        ]);
+      }
+      merged.sort((a, b) => String(b[0]).localeCompare(String(a[0])));
+      return merged;
+    }
     auditExport.addEventListener("click", async () => {
       const format = await chooseExportFormat();
       if (!format) return;
-      auditExport.disabled = true; auditExport.textContent = "PREPARING…";
+      auditExport.disabled = true;
+      auditExport.textContent = "PREPARING…";
       try {
-        const response = await fetch("/api/audit?limit=5000", { credentials: "same-origin", cache: "no-store" });
-        const data = await response.json();
-        if (!response.ok) throw new Error(data.error || "Admin access required");
-        // Person-presence transitions are stored in /api/audit, while rich
-        // classified alerts are also exposed by /api/detection-alerts.
-        const rows = buildRows(Array.isArray(data.logs) ? data.logs : []);
-        // Include events held in this browser as well. The dashboard keeps a
-        // local event history for offline/rejected sync cases, so server-only
-        // exports can otherwise be empty even while the panel shows events.
-        const localRows = events.map(e => {
-          const isAlert = e.type === "ALERT";
-          return [
-            e.at || "", "", "", isAlert ? "DETECTION_ALERT" :
-              (e.type === "PERSON_PRESENT" ? "PERSON_DETECTED" : "PERSON_CLEARED"),
-            e.label || e.category || "", e.status || "",
-            Number.isFinite(Number(e.confidence)) && e.confidence != null ? Math.round(Number(e.confidence) * 100) + "%" : "",
-            e.camera && e.camera.label ? e.camera.label : "", gpsText(e.gps),
-            [e.subject, e.mask, e.synced === false ? "Not synced to server" : ""].filter(Boolean).join(" • ")
-          ];
-        });
-        const existingKeys = new Set(rows.map(r => [r[0], r[3], r[4], r[5]].join("|")));
-        for (const row of localRows) {
-          const key = [row[0], row[3], row[4], row[5]].join("|");
-          if (!existingKeys.has(key)) { rows.push(row); existingKeys.add(key); }
-        }
-        const alertResponse = await fetch("/api/detection-alerts?limit=500", {
-          credentials: "same-origin", cache: "no-store"
-        });
-        if (alertResponse.ok) {
-          const alertData = await alertResponse.json();
-          const alertRows = (Array.isArray(alertData.alerts) ? alertData.alerts : []).map(a => [
-            a.at || "", "", "", "DETECTION_ALERT", a.label || a.category || "",
-            a.status || "", Number.isFinite(Number(a.confidence)) ? Math.round(Number(a.confidence) * 100) + "%" : "",
-            a.camera && a.camera.label ? a.camera.label : "", gpsText(a.gps),
-            [a.subject, a.mask, a.live_verified === true ? "Live verified" : ""].filter(Boolean).join(" • ")
-          ]);
-          const seen = new Set(rows.map(r => [r[0], r[3], r[4], r[5]].join("|")));
-          for (const row of alertRows) {
-            const key = [row[0], row[3], row[4], row[5]].join("|");
-            if (!seen.has(key)) { rows.push(row); seen.add(key); }
-          }
-        }
-        rows.sort((a, b) => String(b[0]).localeCompare(String(a[0])));
-        if (format === "pdf") exportPdf(rows); else exportExcel(rows);
-        status.textContent = rows.length ? "Person events exported (" + format.toUpperCase() + ")" : "Export created • no person events found";
-      } catch (error) { status.textContent = error.message || "Could not export admin events"; }
-      finally { auditExport.disabled = false; auditExport.textContent = "EXPORT PERSON EVENTS"; }
-    });
+        const rows = await collectExportRows();
+        if (format === "pdf") exportPdf(rows);
+        else exportExcel(rows);
+        status.textContent = rows.length
+          ? rows.length + " person events exported (" + format.toUpperCase() + ")"
+          : "No person events are stored yet. An empty report was created.";
+      } catch (error) {
+        status.dataset.sticky = "1";
+        status.textContent = error.message || "Could not export person events";
+      } finally {
+        auditExport.disabled = false;
+        auditExport.textContent = "EXPORT PERSON EVENTS";
+      }
+    });;
   }
 
   let enabled = false;
