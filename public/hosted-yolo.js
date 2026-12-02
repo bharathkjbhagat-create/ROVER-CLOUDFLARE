@@ -27,7 +27,11 @@
   bar.id = "hostedYoloBar";
   bar.dataset.state = "off";
   bar.innerHTML = "<b>HOSTED YOLO</b><span data-role=\"state\" role=\"status\" aria-live=\"polite\">OFF</span><button type=\"button\" data-role=\"toggle\" title=\"Start or stop hosted detection\">START</button><small class=\"hostedYoloPrivacy\">Downscaled live frames are sent to the configured provider while detection is on.</small>";
-  aiBar.insertAdjacentElement("afterend", bar);
+  // The dashboard refinement can wrap the legacy AI/face controls in a hidden
+  // .visionToolsFold. Keep hosted YOLO outside that presentation-only wrapper
+  // so its independent control remains visible and usable.
+  const aiContainer = aiBar.closest(".visionToolsFold") || aiBar;
+  aiContainer.insertAdjacentElement("afterend", bar);
   const stateEl = bar.querySelector("[data-role=state]"), toggle = bar.querySelector("[data-role=toggle]");
 
   const canvas = document.createElement("canvas");

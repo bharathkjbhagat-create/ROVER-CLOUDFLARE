@@ -73,8 +73,13 @@ class FrontendControlTests(unittest.TestCase):
         self.assertIn('["STATE", "AUTONOMY"]', fleet)
         self.assertNotIn('set("CONNECTION"', fleet)
         self.assertNotIn('["BATTERY", "AUTONOMY",', fleet)
-        self.assertIn('DEVICE DETAILS & MANAGEMENT', fleet)
-        self.assertIn('" · ID " + d.id', fleet)
+        self.assertNotIn('DEVICE DETAILS & MANAGEMENT', fleet)
+        self.assertNotIn('" · ID " + d.id', fleet)
+        self.assertNotIn('fleetAdvanced', fleet)
+        self.assertNotIn('registerDevice', fleet)
+        self.assertIn('updateMyDeviceMetrics(s)', fleet)
+        self.assertIn('obstacleDistanceValue', fleet)
+        self.assertIn('offlineQueueValue', fleet)
 
     def test_device_telemetry_is_preserved_inside_collapsed_advanced_disclosure(self):
         layout = (ROOT / "public" / "dashboard-layout.js").read_text(encoding="utf-8")
@@ -85,6 +90,12 @@ class FrontendControlTests(unittest.TestCase):
         self.assertIn('.deviceTelemetryFold[open]', fleet_css)
         for element_id in ("gps", "battery", "signal", "cameraStatus", "storageText", "lat", "lon", "updated"):
             self.assertIn(f'id="{element_id}"', self.html)
+
+    def test_my_device_shows_live_obstacle_distance_and_offline_queue(self):
+        self.assertIn('id="obstacleDistanceValue"', self.html)
+        self.assertIn('id="offlineQueueValue"', self.html)
+        self.assertIn('Obstacle Distance', self.html)
+        self.assertIn('Offline Queue', self.html)
 
     def test_devices_tab_opens_registered_devices_panel(self):
         self.assertIn(

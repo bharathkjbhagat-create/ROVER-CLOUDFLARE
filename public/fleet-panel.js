@@ -14,28 +14,14 @@
   const conn = $("span", { className: "fleetConn", textContent: "FLEET SYNC" }); conn.dataset.s = "connecting";
   const banner = $("div", { className: "fleetBanner" });
   const cells = {}; const grid = $("div", { className: "fleetGrid fleetPrimaryGrid" });
-  const detailGrid = $("div", { className: "fleetGrid fleetDetailGrid" });
   ["STATE", "AUTONOMY"].forEach(k => {
     const b = $("b", { textContent: "—" }); cells[k] = b; grid.appendChild($("div", {}, [$("span", { textContent: k }), b]));
-  });
-  ["BATTERY", "GPS", "OBSTACLE", "CAMERA", "RETURN TO BASE", "OFFLINE QUEUE"].forEach(k => {
-    const b = $("b", { textContent: "—" }); cells[k] = b; detailGrid.appendChild($("div", {}, [$("span", { textContent: k }), b]));
   });
   const msg = $("div", { className: "fleetBanner", id: "fleetMsg" });
   const actions = $("div", { className: "fleetActions" });
   const btn = (label, cls, fn) => { const b = $("button", { type: "button", textContent: label, className: cls || "" }); b.addEventListener("click", async () => { b.disabled = true; try { await fn(); } finally { b.disabled = false; } }); return b; };
-  const list = $("div", { className: "fleetList" }), events = $("div", { className: "fleetEvents" });
-  const secretBox = $("div", { className: "fleetSecret" });
-  const addId = $("input", { placeholder: "Device ID e.g. PHONE-01", maxLength: 32, autocomplete: "off" });
-  const addName = $("input", { placeholder: "Name", maxLength: 60 });
-  const addRole = $("select"); ["rover", "phone", "sensor", "camera"].forEach(r => addRole.appendChild($("option", { value: r, textContent: r.toUpperCase() })));
-  const addForm = $("div", { className: "fleetAdd" }, [addId, addName, addRole, btn("REGISTER DEVICE", "", registerDevice)]);
-  const advanced = $("details", { className: "fleetAdvanced" });
-  advanced.append($("summary", { textContent: "DEVICE DETAILS & MANAGEMENT" }), detailGrid, list, secretBox, addForm,
-    $("div", { className: "cardHeader" }, [$("b", { textContent: "RECENT DEVICE EVENTS" })]), events,
-    $("div", { className: "fleetList" }, [$("small", { textContent: "Device IDs, registration and security actions are kept here." })]));
   mount.className = "card fleetCard"; mount.id = "fleetSection";
-  mount.append($("div", { className: "cardHeader" }, [$("b", { textContent: "FLEET & AUTONOMY" }), conn]), banner, grid, msg, actions, advanced);
+  mount.append($("div", { className: "cardHeader" }, [$("b", { textContent: "FLEET & AUTONOMY" }), conn]), banner, grid, msg, actions);
 
   async function api(path, opts) {
     const r = await fetch(path, Object.assign({ credentials: "same-origin", cache: "no-store" }, opts || {}, opts && opts.body ? { headers: { "Content-Type": "application/json" } } : {}));
@@ -66,60 +52,51 @@
     const res = await command("RETURN_TO_BASE");
     return res;
   }
-  async function registerDevice() {
-    const body = { id: addId.value.trim(), name: addName.value.trim() || addId.value.trim(), role: addRole.value };
-    const { r, j } = await api("/api/fleet/devices", { method: "POST", body: JSON.stringify(body) });
-    if (!r.ok) { say("Register failed: " + (j.error || r.status), "bad"); return; }
-    secretBox.style.display = "block"; secretBox.textContent = "";
-    secretBox.append($("b", { textContent: "DEVICE SECRET FOR " + j.device.id + " (shown once):" }), $("br"), document.createTextNode(j.secret), $("br"),
-      $("small", { textContent: "Put it in firmware/esp32_rover/config.h or the device client. It cannot be retrieved again." }));
-    addId.value = ""; addName.value = ""; poll(true);
-  }
-  async function deviceAction(id, kind) {
-    if (kind === "revoke" && !confirm("Revoke " + id + "? It will be disconnected immediately.")) return;
-    const { r, j } = kind === "revoke" ? await api("/api/fleet/devices/" + encodeURIComponent(id), { method: "DELETE" }) : await api("/api/fleet/devices/" + encodeURIComponent(id) + "/rotate", { method: "POST", body: "{}" });
-    if (!r.ok) { say(kind + " failed: " + (j.error || r.status), "bad"); return; }
-    if (j.secret) { secretBox.style.display = "block"; secretBox.textContent = "NEW SECRET FOR " + id + " (shown once): " + j.secret; }
-    poll(true);
-  }
-
   const set = (k, text, tone) => { cells[k].textContent = text; cells[k].dataset.t = tone || ""; };
+  function updateMyDeviceMetrics(s) {
+    const obstacle = document.getElementById("obstacleDistanceValue");
+    const queue = document.getElementById("offlineQueueValue");
+    const front = s && s.obstacle && s.obstacle.front;
+    if (obstacle) obstacle.textContent = front && front.valid && Number.isFinite(Number(front.cm))
+      ? Math.round(Number(front.cm)) + " cm" : "Not available";
+    if (queue) queue.textContent = s && Number.isInteger(s.pending_events)
+      ? String(s.pending_events) + " pending event(s)" : "Not available";
+  }
+  function updateReturnBaseStatus(s) {
+    const el = document.getElementById("returnBaseStatus");
+    if (!el) return;
+    const fsm = s && typeof s.fsm === "string" ? s.fsm : "";
+    if (fsm === "RTB_ARRIVED") {
+      el.textContent = "ARRIVED · DEVICE CONFIRMED";
+      return;
+    }
+    if (/^RTB/.test(fsm)) {
+      const distance = s && s.rtb && Number.isFinite(Number(s.rtb.distance_m))
+        ? " · " + Math.round(Number(s.rtb.distance_m)) + " m" : "";
+      el.textContent = "RETURN-TO-BASE ACTIVE" + distance;
+      return;
+    }
+    if (/FAILED|PAUSED/.test(fsm)) {
+      el.textContent = "STOPPED · " + (s.fsm_reason || fsm).replace(/_/g, " ");
+      return;
+    }
+    const base = data && data.base;
+    el.textContent = base && Number.isFinite(Number(base.lat)) && Number.isFinite(Number(base.lon))
+      ? "BASE SAVED ON SERVER · " + Number(base.lat).toFixed(5) + ", " + Number(base.lon).toFixed(5)
+      : "BASE NOT SET";
+  }
   function render() {
     const r = rover(), s = r && r.status;
-    list.textContent = "";
-    (data.devices || []).forEach(d => {
-      const st = d.status, row = $("div", { className: "fleetDev" });
-      const left = $("span", {}, [$("b", { textContent: d.name || d.id }), $("small", { textContent: " · ID " + d.id + " · " + d.role.toUpperCase() + (st && st.sim ? " · SIMULATOR" : "") })]);
-      const mid = $("span", { className: d.online ? "on" : "off", textContent: d.online ? "● ONLINE" : "● OFFLINE" });
-      const info = $("small", { textContent: st ? (st.battery !== undefined ? Math.round(st.battery) + "% · " : "") + (st.gps_valid ? st.lat.toFixed(4) + "," + st.lon.toFixed(4) : "no GPS") + " · " + Math.round(st.age_s) + "s ago" : "never connected" });
-      const ctl = $("span");
-      if (me && me.role === "admin") { const rb = btn("ROTATE", "", () => deviceAction(d.id, "rotate")), vb = btn("REVOKE", "", () => deviceAction(d.id, "revoke")); ctl.append(rb, vb); }
-      row.append(left, mid, info, ctl); list.appendChild(row);
-    });
+    updateMyDeviceMetrics(s);
+    updateReturnBaseStatus(s);
     if (!data.enabled) { banner.className = "fleetBanner show"; banner.dataset.t = "warn"; banner.textContent = "Fleet service not configured: set FLEET_MASTER_SECRET on the server."; }
-    else if (!r) { banner.className = "fleetBanner show"; banner.dataset.t = "warn"; banner.textContent = "No rover registered as " + primary + ". Register it below, then flash its firmware."; }
+    else if (!r) { banner.className = "fleetBanner show"; banner.dataset.t = "warn"; banner.textContent = "No rover registered as " + primary + ". Use the DEVICES control to register it."; }
     else banner.className = "fleetBanner";
-    if (!r || !s) { Object.keys(cells).forEach(k => set(k, r ? "NO DATA YET" : "—", "warn")); actionsState(false); return; }
+    if (!r || !s) { set("STATE", r ? "NO DATA YET" : "—", "warn"); set("AUTONOMY", "NOT AVAILABLE", "warn"); actionsState(false); return; }
     const online = r.online, fsm = s.fsm || "UNKNOWN";
     set("STATE", s.estop ? "EMERGENCY STOP" : fsm.replace(/_/g, " "), s.estop || /FAILED|PAUSED/.test(fsm) ? "bad" : (/RTB/.test(fsm) ? "warn" : "ok"));
     set("AUTONOMY", s.offline_autonomy ? "OFFLINE AUTONOMY" : (s.caps && s.caps.autonomous_navigation === true ? "AVAILABLE" : "NOT CONFIRMED"), s.offline_autonomy ? "warn" : (s.caps && s.caps.autonomous_navigation === true ? "ok" : "warn"));
-    set("GPS", s.gps_valid ? ("FIX · ±" + (s.accuracy_m !== undefined ? s.accuracy_m.toFixed(1) : "?") + " m · " + (s.gps_sats !== undefined ? s.gps_sats : "?") + " sats") : "GPS UNAVAILABLE", s.gps_valid ? "ok" : "bad");
-    const o = s.obstacle || {}, f = o.front, fcap = s.caps && s.caps.obstacle_sensor_healthy;
-    set("OBSTACLE", !f || !f.valid || fcap === false ? "SENSOR FAULT / NO DATA" : "F " + Math.round(f.cm) + " cm" + (o.left && o.left.valid ? " · L " + Math.round(o.left.cm) : "") + (o.right && o.right.valid ? " · R " + Math.round(o.right.cm) : ""), (!f || !f.valid || fcap === false) ? "bad" : (f.cm < 40 ? "warn" : "ok"));
-    set("BATTERY", s.battery !== undefined ? Math.round(s.battery) + "%" : "UNKNOWN", s.battery === undefined || s.battery < 20 ? "bad" : (s.battery < 35 ? "warn" : "ok"));
-    set("CAMERA", s.camera === true ? "LIVE" : "CAMERA UNAVAILABLE", s.camera === true ? "ok" : "bad");
-    const rtb = s.rtb;
-    let rtbText = "IDLE", rtbTone = "";
-    if (fsm === "RTB_ARRIVED") { rtbText = "ARRIVED · CONFIRMED BY ROVER"; rtbTone = "ok"; }
-    else if (/^RTB/.test(fsm)) { rtbText = "RETURN-TO-BASE ACTIVE" + (rtb && rtb.distance_m ? " · " + Math.round(rtb.distance_m) + " m" : ""); rtbTone = "warn"; }
-    else if (/FAILED|PAUSED/.test(fsm)) { rtbText = "STOPPED · " + (s.fsm_reason || fsm).replace(/_/g, " "); rtbTone = "bad"; }
-    set("RETURN TO BASE", rtbText, rtbTone);
-    set("OFFLINE QUEUE", s.pending_events !== undefined ? s.pending_events + " event(s) waiting" : "—", s.pending_events > 0 ? "warn" : "");
     actionsState(online);
-    const el = document.getElementById("returnBaseStatus");
-    if (el && (/^RTB/.test(fsm) || /FAILED|PAUSED/.test(fsm))) el.textContent = rtbText;
-    const saved = data.base ? "BASE SAVED ON SERVER · " + data.base.lat.toFixed(5) + ", " + data.base.lon.toFixed(5) : "BASE NOT SET";
-    if (el && !/^RTB/.test(fsm) && !/FAILED|PAUSED/.test(fsm)) el.textContent = fsm === "RTB_ARRIVED" ? "ARRIVED · DEVICE CONFIRMED" : saved;
   }
   let baseBtn, cancelBtn, resetBtn, estopBtn; // RETURN TO BASE lives only on the Return card (#returnToBaseBtn); a second button here duplicated it
   function buildActions() {
@@ -130,18 +107,12 @@
     actions.append(estopBtn, resetBtn, cancelBtn, baseBtn);
   }
   function actionsState(online) { estopBtn.disabled = false; /* E-STOP is never disabled; server queues it even offline */ const admin = me && me.role === "admin"; [resetBtn, baseBtn].forEach(b => { b.disabled = !admin || !online; }); cancelBtn.disabled = false; }
-  async function loadEvents() {
-    try { const { r, j } = await api("/api/fleet/events?limit=12"); if (!r.ok) return; events.textContent = "";
-      j.events.forEach(e => events.appendChild($("div", { className: e.severity, textContent: new Date((e.received_at || e.t) * 1000).toLocaleTimeString() + " " + e.device_id + " · " + e.type + (e.offline ? " [offline-recorded]" : "") + (e.message ? " · " + e.message : "") }))); } catch (_) {}
-  }
-  let evTick = 0;
   async function poll(now) {
     if (busy && !now) return; busy = true; clearTimeout(pollTimer);
     try {
       const { r, j } = await api("/api/fleet/state");
       if (!r.ok) throw new Error("http " + r.status);
       data = j; primary = j.primary || primary; fails = 0; conn.dataset.s = "online"; conn.textContent = "SYNCED"; render();
-      if (evTick++ % 4 === 0) loadEvents();
     } catch (_) { fails++; conn.dataset.s = fails > 2 ? "offline" : "reconnecting"; conn.textContent = fails > 2 ? "API OFFLINE" : "RECONNECTING"; }
     busy = false; pollTimer = setTimeout(poll, document.hidden ? 6000 : 1500);
   }
