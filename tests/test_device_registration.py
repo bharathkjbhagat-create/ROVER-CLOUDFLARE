@@ -51,10 +51,10 @@ class DeviceRegistrationTests(unittest.TestCase):
 
     def test_create_device_requires_management_permission(self):
         user = dict(self.admin, username="OPERATOR", role="user", can_manage_users=False)
-        self.login_as(user)
-        response = self.client.post("/api/devices", json={
-            "device_code": "CAM-001", "name": "Front camera", "type": "CAMERA"
-        })
+        with patch.object(rover_app, "current_user", return_value=user):
+            response = self.client.post("/api/devices", json={
+                "device_code": "CAM-001", "name": "Front camera", "type": "CAMERA"
+            })
         self.assertEqual(response.status_code, 403)
 
     def test_validates_device_id_format_and_length(self):
