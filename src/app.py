@@ -2279,8 +2279,15 @@ def create_device():
     name=str(data.get("name","")).strip() or code
     dtype=str(data.get("type","ROVER")).strip().upper() or "ROVER"
     notes=str(data.get("notes","")).strip()
-    if len(code)<3 or len(name)<2:
-        return jsonify({"ok":False,"error":"Device ID needs 3+ characters and a device name is required"}),400
+    allowed_device_types = {"ROVER", "CAMERA", "RADAR", "SENSOR", "DRONE"}
+    if not re.fullmatch(r"[A-Z0-9][A-Z0-9._-]{2,63}", code):
+        return jsonify({"ok":False,"error":"Device ID must be 3-64 characters and use only letters, numbers, dot, underscore or hyphen."}),400
+    if len(name)<2 or len(name)>100:
+        return jsonify({"ok":False,"error":"Device name must be between 2 and 100 characters."}),400
+    if dtype not in allowed_device_types:
+        return jsonify({"ok":False,"error":"Unsupported device type. Choose ROVER, CAMERA, RADAR, SENSOR or DRONE."}),400
+    if len(notes)>2000:
+        return jsonify({"ok":False,"error":"Notes must be 2000 characters or fewer."}),400
     if not db_available():
         return jsonify({"ok":False,"error":"Device registration becomes permanent after PostgreSQL (DATABASE_URL) is connected."}),503
     try:
