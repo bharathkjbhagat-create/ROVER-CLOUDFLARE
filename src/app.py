@@ -2064,8 +2064,20 @@ def reset_password(user_id):
             "error": "PostgreSQL is unavailable. Password was not changed; retry when the database connection is restored."
         }), 503
 
+    # Keep hashing separate from database I/O. The Worker PBKDF2 implementation
+    # can fail independently; do not misreport a crypto-runtime error as a
+    # PostgreSQL write failure or put the DB into its cooldown state.
     try:
         password_hash = generate_password_hash(password)
+    except Exception as exc:
+        print(f"DEFENX password reset hashing failed: {type(exc).__name__}")
+        return jsonify({
+            "ok": False,
+            "db_connected": True,
+            "error": "Secure password hashing failed in the Worker runtime. No database write was attempted; contact the administrator."
+        }), 503
+
+    try:
         with get_db() as conn:
             with conn.cursor(row_factory=psycopg.rows.dict_row) as cur:
                 # Admin UI normally supplies the database UUID. The username
@@ -2090,11 +2102,13 @@ def reset_password(user_id):
         return jsonify({"ok": True, "db_connected": True})
     except Exception as exc:
         mark_db_unavailable()
-        print(f"DEFENX password reset persistence failed: {type(exc).__name__}")
+        # SQLSTATE is safe to log; never log the password or generated hash.
+        sqlstate = getattr(exc, "sqlstate", None) or getattr(exc, "code", None)
+        print(f"DEFENX password reset database write failed: {type(exc).__name__}; SQLSTATE={sqlstate or 'unknown'}")
         return jsonify({
             "ok": False,
             "db_connected": False,
-            "error": "PostgreSQL could not save the password. No password change was confirmed; retry after the database reconnects."
+            "error": "PostgreSQL could not save the password. No password change was confirmed; retry after the database connection is restored."
         }), 503
 
 @app.get("/api/audit")
