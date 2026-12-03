@@ -13,45 +13,49 @@ def _pbkdf2_sha256(password, salt, iterations):
     password_bytes = str(password).encode("utf-8")
     salt_bytes = str(salt).encode("utf-8")
 
-    # In Cloudflare's Pyodide runtime, use platform Web Crypto PBKDF2.
-    # This avoids 600,000 interpreted Python HMAC rounds and stays within
-    # the Workers CPU budget.
+    # Cloudflare Python Workers expose Web Crypto through the JavaScript
+    # global. Build native JS dictionaries/arrays explicitly: generic Pyodide
+    # dict/list proxies may be rejected by Web Crypto as Algorithm/KeyUsage.
     try:
-        from pyodide.ffi import run_sync, to_js
+        from pyodide.ffi import run_sync
         import js
 
-        def _u8(data):
-            array = js.Uint8Array.new(len(data))
-            for index, value in enumerate(data):
-                array[index] = value
-            return array
+        subtle = js.globalThis.crypto.subtle
+        usages = js.Array.new()
+        usages.push("deriveBits")
 
-        def _js_object(value):
-            return to_js(value, dict_converter=js.Object.fromEntries)
+        import_params = js.Object.new()
+        import_params.name = "PBKDF2"
+
+        algorithm = js.Object.new()
+        algorithm.name = "PBKDF2"
+        algorithm.salt = js.Uint8Array.new(len(salt_bytes))
+        for index, value in enumerate(salt_bytes):
+            algorithm.salt[index] = value
+        algorithm.iterations = int(iterations)
+        algorithm.hash = "SHA-256"
+
+        password_buffer = js.Uint8Array.new(len(password_bytes))
+        for index, value in enumerate(password_bytes):
+            password_buffer[index] = value
 
         async def _derive():
-            key = await js.crypto.subtle.importKey(
-                "raw", _u8(password_bytes), _js_object({"name": "PBKDF2"}),
-                False, to_js(["deriveBits"]),
+            key = await subtle.importKey(
+                "raw", password_buffer, import_params, False, usages
             )
-            algorithm = _js_object({
-                "name": "PBKDF2",
-                "salt": _u8(salt_bytes),
-                "iterations": int(iterations),
-                "hash": "SHA-256",
-            })
-            bits = await js.crypto.subtle.deriveBits(algorithm, key, 256)
+            bits = await subtle.deriveBits(algorithm, key, 256)
             return bytes(js.Uint8Array.new(bits).to_py())
 
         return run_sync(_derive()).hex()
     except ImportError:
-        # Local Python has an optimized OpenSSL-backed implementation.
+        # Local CPython normally has an optimized OpenSSL-backed implementation.
         try:
             return hashlib.pbkdf2_hmac(
                 "sha256", password_bytes, salt_bytes, int(iterations)
             ).hex()
         except AttributeError:
-            # Compatibility fallback for stripped-down non-Pyodide runtimes.
+            # Keep a portable fallback for stripped-down runtimes and tests
+            # where the OpenSSL PBKDF2 helper is unavailable.
             block = hmac.new(
                 password_bytes, salt_bytes + b"\x00\x00\x00\x01",
                 hashlib.sha256,
@@ -62,7 +66,6 @@ def _pbkdf2_sha256(password, salt, iterations):
                 for index, value in enumerate(block):
                     result[index] ^= value
             return bytes(result).hex()
-
 
 def generate_password_hash(password):
     salt = os.urandom(16).hex()
@@ -2075,8 +2078,20 @@ def reset_password(user_id):
             "error": "PostgreSQL is unavailable. Password was not changed; retry when the database connection is restored."
         }), 503
 
+    # Keep hashing separate from database I/O. The Worker PBKDF2 implementation
+    # can fail independently; do not misreport a crypto-runtime error as a
+    # PostgreSQL write failure or put the DB into its cooldown state.
     try:
         password_hash = generate_password_hash(password)
+    except Exception as exc:
+        print(f"DEFENX password reset hashing failed: {type(exc).__name__}")
+        return jsonify({
+            "ok": False,
+            "db_connected": True,
+            "error": "Secure password hashing failed in the Worker runtime. No database write was attempted; contact the administrator."
+        }), 503
+
+    try:
         with get_db() as conn:
             with conn.cursor(row_factory=psycopg.rows.dict_row) as cur:
                 # Admin UI normally supplies the database UUID. The username
@@ -2101,11 +2116,13 @@ def reset_password(user_id):
         return jsonify({"ok": True, "db_connected": True})
     except Exception as exc:
         mark_db_unavailable()
-        print(f"DEFENX password reset persistence failed: {type(exc).__name__}")
+        # SQLSTATE is safe to log; never log the password or generated hash.
+        sqlstate = getattr(exc, "sqlstate", None) or getattr(exc, "code", None)
+        print(f"DEFENX password reset database write failed: {type(exc).__name__}; SQLSTATE={sqlstate or 'unknown'}")
         return jsonify({
             "ok": False,
             "db_connected": False,
-            "error": "PostgreSQL could not save the password. No password change was confirmed; retry after the database reconnects."
+            "error": "PostgreSQL could not save the password. No password change was confirmed; retry after the database connection is restored."
         }), 503
 
 @app.get("/api/audit")
