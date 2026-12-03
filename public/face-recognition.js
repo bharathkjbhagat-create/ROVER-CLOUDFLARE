@@ -20,7 +20,7 @@
   const detectorSize = small ? 288 : 320;
 
   let faceapi = null, modelPromise = null, modelReady = false;
-  let wanted = true; // operator preference: scanning is on unless it was switched off
+  let wanted = true;
   try { wanted = localStorage.getItem(PREF) !== "off"; } catch (_) {}
   let enrolled = [], storageMode = "none";
   let tracker = new core.FaceTracker(), lastFaces = [], working = false;
