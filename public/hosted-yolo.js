@@ -146,5 +146,6 @@
   }
   document.addEventListener("visibilitychange", () => { if (document.hidden && running) stop(); });
   window.DEFENX_HOSTED_YOLO = { start, stop, isRunning: () => running, lastOk: () => lastOk };
+  setState("off", "OFF");
 })();
 
