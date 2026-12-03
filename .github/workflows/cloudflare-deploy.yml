@@ -156,7 +156,6 @@ jobs:
               "DATABASE_URL", "NEON_DIRECT_DATABASE_URL", "DEVICE_OFFLINE_AFTER_SECONDS", "FACE_DATA_KEY",
               "FRIEND_MAHANTESH_PASSWORD", "FRIEND_MAHANTESH_PASSWORD_HASH",
               "FRIEND_DHANUSH_PASSWORD", "FRIEND_DHANUSH_PASSWORD_HASH",
-              "FRIEND_ANIRUDH_PASSWORD", "FRIEND_ANIRUDH_PASSWORD_HASH",
               "FRIEND_MAMALESHWAR_PASSWORD", "FRIEND_MAMALESHWAR_PASSWORD_HASH",
               "FRIEND4_PASSWORD", "FRIEND4_PASSWORD_HASH",
               "LEGACY_AUTH_ENABLED", "LEGACY_AUTH_URL", "LIVE_SYNC_SECRET",
@@ -165,7 +164,7 @@ jobs:
               "YOLO_API_KEY", "YOLO_API_URL",
           ]
           payload = {name: os.environ[name] for name in names if os.environ.get(name, "")}
-          # Preserve credentials for all four approved user accounts.
+          # Preserve credentials for the three approved user accounts.
           with open("/tmp/defenx-secrets.json", "w", encoding="utf-8") as handle:
               json.dump(payload, handle)
           print(f"Prepared {len(names)} supported application secrets; existing account secrets are preserved.")
@@ -515,7 +514,7 @@ jobs:
           test "$users_code" = "200"
           python - <<'PY'
           import json
-          expected = {"MAHANTESH", "DHANUSH", "ANIRUDH", "MAMALESHWAR"}
+          expected = {"MAHANTESH", "DHANUSH", "MAMLESHWAR"}
           with open("/tmp/defenx-admin-users.json", encoding="utf-8") as handle:
               data = json.load(handle)
           assert data.get("ok") is True, data
@@ -525,7 +524,7 @@ jobs:
           assert not missing, f"Admin user list is missing approved accounts: {missing}; returned: {sorted(names)}"
           pending = sorted(str(row.get("username", "")) for row in data.get("users", []) if row.get("database_pending"))
           assert not pending, f"Approved accounts are placeholders, not persisted in Neon: {pending}"
-          print("Admin user list contains all four approved accounts persisted in Neon: PASS")
+          print("Admin user list contains all three approved accounts persisted in Neon: PASS")
           PY
           db_code="$(curl -A 'Mozilla/5.0 (DEFENX read-only PostgreSQL check)' -sS -o /tmp/defenx-database-check.json -w '%{http_code}' -b /tmp/defenx-cookies.txt "$base/api/admin/database-check")"
           echo "/api/admin/database-check -> HTTP $db_code"
@@ -588,7 +587,7 @@ jobs:
           import subprocess
           import tempfile
 
-          approved_accounts = ["MAHANTESH", "DHANUSH", "ANIRUDH", "MAMALESHWAR"]
+          approved_accounts = ["MAHANTESH", "DHANUSH", "MAMLESHWAR"]
           base = os.environ["WORKER_URL"]
           for username in approved_accounts:
               with tempfile.TemporaryDirectory() as tmp:
