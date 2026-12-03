@@ -290,11 +290,13 @@ class PasswordResetRegressionTests(unittest.TestCase):
         rover_app.clear_login_failures("127.0.0.1")
 
     def test_reset_password_reports_worker_hash_failure_separately(self):
-        with patch.object(rover_app, "ensure_db", return_value=None), \\
-             patch.object(rover_app, "db_available", return_value=True), \\
-             patch.object(rover_app, "generate_password_hash", side_effect=RuntimeError("crypto unavailable")), \\
-             patch.object(rover_app, "get_db") as get_db, \\
-             patch.object(rover_app, "audit") as audit:
+        with (
+            patch.object(rover_app, "ensure_db", return_value=None),
+            patch.object(rover_app, "db_available", return_value=True),
+            patch.object(rover_app, "generate_password_hash", side_effect=RuntimeError("crypto unavailable")),
+            patch.object(rover_app, "get_db") as get_db,
+            patch.object(rover_app, "audit") as audit,
+        ):
             response = self.client.post(
                 "/api/users/MAHANTESH/reset-password",
                 json={"password": "Valid-Password-123"},
