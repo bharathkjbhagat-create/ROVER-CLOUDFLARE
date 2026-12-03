@@ -226,7 +226,6 @@
   }
   async function bootModels() {
     if (demoMode || storageMode !== "server" || !wanted || modelReady || state === "loading") return;
-    // Preload independently of camera startup so the first live frame is not blocked by model downloads.
     setState("loading", "PRELOADING FACE MODELS • FIRST USE");
     try { await ensureModels(); refreshBar(); }
     catch (_) { setState("error", "FACE MODELS COULD NOT LOAD • CHECK INTERNET"); }
