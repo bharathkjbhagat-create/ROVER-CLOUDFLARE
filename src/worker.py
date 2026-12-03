@@ -764,7 +764,6 @@ class Default(WorkerEntrypoint):
                 or self._env_value(self.env, "ADMIN_PASSWORD_HASH")
                 or self._env_value(self.env, "FRIEND_MAHANTESH_PASSWORD_HASH")
                 or self._env_value(self.env, "FRIEND_DHANUSH_PASSWORD_HASH")
-                or self._env_value(self.env, "FRIEND_ANIRUDH_PASSWORD_HASH")
                 or self._env_value(self.env, "FRIEND4_PASSWORD_HASH")
             )
             if seed:
@@ -1052,7 +1051,7 @@ class Default(WorkerEntrypoint):
                 "DEFENXADMIN", "DEFENXADMINISTRATOR", "ROVERADMIN", "ROVERADMINISTRATOR",
                 "ADMINUSER", "ADMINUSERID",
             }
-            approved_users = {"MAHANTESH", "DHANUSH", "ANIRUDH", "MAMALESHWAR"}
+            approved_users = {"MAHANTESH", "DHANUSH", "MAMLESHWAR"}
             normalized_username = self._normalize_login(username)
             approved_user_ids = {self._normalize_login(name) for name in approved_users}
             if normalized_username not in admin_aliases and normalized_username not in approved_user_ids:

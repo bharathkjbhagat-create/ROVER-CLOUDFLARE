@@ -83,7 +83,7 @@ class AuthenticationRegressionTests(unittest.TestCase):
         data = response.get_json()
         self.assertFalse(data["db_connected"])
         names = {row["username"] for row in data["users"]}
-        self.assertTrue({"MAHANTESH", "DHANUSH", "ANIRUDH", "MAMALESHWAR"}.issubset(names))
+        self.assertTrue({"MAHANTESH", "DHANUSH", "MAMLESHWAR"}.issubset(names))
 
 
     def test_get_db_prefers_cloudflare_hyperdrive_over_stale_database_url(self):
@@ -158,10 +158,10 @@ class AuthenticationRegressionTests(unittest.TestCase):
             for name, value in previous.items():
                 setattr(rover_app, name, value)
 
-    def test_all_four_approved_regular_user_ids_are_whitelisted_and_preserved(self):
-        self.assertEqual(rover_app.KNOWN_FRIEND_USERNAMES, ("MAHANTESH", "DHANUSH", "ANIRUDH", "MAMALESHWAR"))
+    def test_three_approved_regular_user_ids_are_whitelisted_and_preserved(self):
+        self.assertEqual(rover_app.KNOWN_FRIEND_USERNAMES, ("MAHANTESH", "DHANUSH", "MAMLESHWAR"))
         source = (ROOT / "src" / "app.py").read_text(encoding="utf-8")
-        self.assertNotIn("DELETE FROM users WHERE UPPER(username)='ANIRUDH'", source)
+        self.assertIn("DELETE FROM users WHERE UPPER(username)='ANIRUDH'", source)
         self.assertIn("for username in KNOWN_FRIEND_USERNAMES:", source)
         self.assertIn("ON CONFLICT (username) DO NOTHING", source)
         self.assertIn("def sync_worker_bindings(env):", source)
@@ -187,7 +187,7 @@ class AuthenticationRegressionTests(unittest.TestCase):
         self.assertEqual(response.status_code, 401, response.get_data(as_text=True))
         self.assertEqual(response.get_json().get("field"), "password")
 
-    def test_anirudh_is_an_approved_id_and_reaches_password_validation(self):
+    def test_revoked_anirudh_id_is_rejected_before_password_validation(self):
         with patch.object(rover_app, "DATABASE_URL", "postgres://test-only"), \
              patch.object(rover_app, "_cf_hyperdrive", return_value=None), \
              patch.object(rover_app, "db_available", return_value=False), \
@@ -196,7 +196,7 @@ class AuthenticationRegressionTests(unittest.TestCase):
                 "username": "ANIRUDH", "password": "test-only-password",
             })
         self.assertEqual(response.status_code, 401, response.get_data(as_text=True))
-        self.assertEqual(response.get_json().get("field"), "password")
+        self.assertEqual(response.get_json().get("field"), "username")
 
     def test_worker_checks_database_auth_before_legacy_auth_and_allows_only_approved_ids(self):
         source = (ROOT / "src" / "worker.py").read_text(encoding="utf-8")
@@ -204,7 +204,7 @@ class AuthenticationRegressionTests(unittest.TestCase):
         end = source.index("async def fetch(self, request)", start)
         handler = source[start:end]
         self.assertLess(handler.index("fallback_response = await wsgi.fetch"), handler.index("legacy_user = await self._legacy_authenticate"))
-        self.assertIn('approved_users = {"MAHANTESH", "DHANUSH", "ANIRUDH", "MAMALESHWAR"}', handler)
+        self.assertIn('approved_users = {"MAHANTESH", "DHANUSH", "MAMLESHWAR"}', handler)
         self.assertNotIn("if self._normalize_login(username) not in admin_aliases:", handler)
 
     def test_worker_normalizes_database_login_5xx_to_retryable_503(self):
@@ -244,9 +244,9 @@ class AuthenticationRegressionTests(unittest.TestCase):
 
     def test_database_initialization_preserves_and_bootstraps_all_approved_users(self):
         source = (ROOT / "src" / "app.py").read_text(encoding="utf-8")
-        self.assertNotIn("DELETE FROM users WHERE UPPER(username)='ANIRUDH'", source)
+        self.assertIn("DELETE FROM users WHERE UPPER(username)='ANIRUDH'", source)
         self.assertIn("role='admin',enabled=TRUE", source)
-        self.assertIn('KNOWN_FRIEND_USERNAMES = ("MAHANTESH", "DHANUSH", "ANIRUDH", "MAMALESHWAR")', source)
+        self.assertIn('KNOWN_FRIEND_USERNAMES = ("MAHANTESH", "DHANUSH", "MAMLESHWAR")', source)
         self.assertIn("runtime_users = {}", source)
         self.assertIn("runtime_password_hashes = {}", source)
         self.assertIn("for username in KNOWN_FRIEND_USERNAMES:", source)

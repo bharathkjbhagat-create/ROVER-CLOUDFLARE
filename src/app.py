@@ -303,7 +303,6 @@ if not SESSION_SECRET:
         or _config("ADMIN_PASSWORD_HASH")
         or _config("FRIEND_MAHANTESH_PASSWORD_HASH")
         or _config("FRIEND_DHANUSH_PASSWORD_HASH")
-        or _config("FRIEND_ANIRUDH_PASSWORD_HASH")
         or _config("FRIEND4_PASSWORD_HASH")
     )
     if _session_seed:
@@ -342,7 +341,7 @@ ROVER_CAMERA_STREAM_TYPE = _config("ROVER_CAMERA_STREAM_TYPE", "mjpeg").strip().
 LEGACY_AUTH_ENABLED = str(_config("LEGACY_AUTH_ENABLED", "0")).strip().lower() not in {"0", "false", "no", "off"}
 LEGACY_AUTH_URL = str(_config("LEGACY_AUTH_URL", "https://rover-ten-weld.vercel.app/api/login")).strip()
 
-KNOWN_FRIEND_USERNAMES = ("MAHANTESH", "DHANUSH", "ANIRUDH", "MAMALESHWAR")
+KNOWN_FRIEND_USERNAMES = ("MAHANTESH", "DHANUSH", "MAMLESHWAR")
 
 FRIEND_ACCOUNTS = [
     {
@@ -358,16 +357,10 @@ FRIEND_ACCOUNTS = [
         "display_name": "DHANUSH",
     },
     {
-        "username": "ANIRUDH",
-        "password": _config("FRIEND_ANIRUDH_PASSWORD"),
-        "password_hash": _config("FRIEND_ANIRUDH_PASSWORD_HASH"),
-        "display_name": "ANIRUDH",
-    },
-    {
-        "username": "MAMALESHWAR",
-        "password": _config("FRIEND_MAMALESHWAR_PASSWORD", _config("FRIEND4_PASSWORD")),
-        "password_hash": _config("FRIEND_MAMALESHWAR_PASSWORD_HASH", _config("FRIEND4_PASSWORD_HASH")),
-        "display_name": "MAMALESHWAR",
+        "username": "MAMLESHWAR",
+        "password": _config("FRIEND_MAMLESHWAR_PASSWORD", _config("FRIEND4_PASSWORD")),
+        "password_hash": _config("FRIEND_MAMLESHWAR_PASSWORD_HASH", _config("FRIEND4_PASSWORD_HASH")),
+        "display_name": "MAMLESHWAR",
     },
 ]
 FRIEND_ACCOUNTS = [x for x in FRIEND_ACCOUNTS if x.get("password_hash") or x.get("password")]
@@ -1033,7 +1026,7 @@ def ensure_db():
                     # Do not generate a second password hash inside Pyodide or
                     # create a DB credential that the Worker never authenticates.
                     stage = "admin_environment_auth"
-                    # Ensure all four approved regular-user accounts exist without
+                    # Ensure the three approved regular-user accounts exist without
                     # overwriting any passwords already stored in PostgreSQL.
                     for username in KNOWN_FRIEND_USERNAMES:
                         stage = "ensure_user_" + username.lower()
@@ -1049,6 +1042,8 @@ def ensure_db():
                                 "disabled$" + uuid.uuid4().hex,
                             ),
                         )
+                    stage = "remove_revoked_user_anirudh"
+                    cur.execute("DELETE FROM users WHERE UPPER(username)='ANIRUDH'")
                     stage = "find_default_device"
                     cur.execute("SELECT id FROM devices WHERE device_code=%s", ("ROVER-01",))
                     if not cur.fetchone():
@@ -1972,6 +1967,7 @@ def users():
                         (str(uuid.uuid4()), username, username,
                          generate_password_hash(uuid.uuid4().hex + uuid.uuid4().hex)),
                     )
+            cur.execute("DELETE FROM users WHERE UPPER(username)='ANIRUDH'")
             cur.execute("""SELECT id,username,display_name,role,enabled,can_control,can_manage_users,created_at,last_login_at
                            FROM users ORDER BY created_at DESC""")
             rows = cur.fetchall()
