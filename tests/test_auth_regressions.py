@@ -6,7 +6,7 @@ from pathlib import Path
 import sys
 import unittest
 from types import SimpleNamespace
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
@@ -268,6 +268,112 @@ class AuthenticationRegressionTests(unittest.TestCase):
         bootstrap = source.split("def ensure_db():", 1)[1].split(chr(10) + "def client_ip():", 1)[0]
         self.assertNotIn("generate_password_hash(ADMIN_PASSWORD)", bootstrap)
         self.assertNotIn('stage = "insert_admin_account"', bootstrap)
+
+
+class PasswordResetRegressionTests(unittest.TestCase):
+    """Admin password resets must persist to PostgreSQL and never fake success."""
+
+    def setUp(self):
+        self.client = rover_app.app.test_client()
+        rover_app.clear_login_failures("127.0.0.1")
+        with patch.object(rover_app, "DATABASE_URL", None), \
+             patch.object(rover_app, "_cf_hyperdrive", return_value=None), \
+             patch.object(rover_app, "db_available", return_value=False), \
+             patch.object(rover_app, "ensure_db", return_value=None):
+            login = self.client.post("/api/login", json={
+                "username": rover_app.ADMIN_USERNAME,
+                "password": rover_app.ADMIN_PASSWORD,
+            })
+        self.assertEqual(login.status_code, 200, login.get_data(as_text=True))
+
+    def tearDown(self):
+        rover_app.clear_login_failures("127.0.0.1")
+
+    def test_reset_password_persists_hash_by_database_id(self):
+        target_id = "7f2c2a9d-8a42-4a51-a8b8-2d6f8e2d9a10"
+        new_password = "Test-Reset-Password-123"
+        cursor = MagicMock()
+        cursor.fetchone.return_value = {"id": target_id, "username": "DHANUSH"}
+        connection = MagicMock()
+        connection.__enter__.return_value = connection
+        connection.cursor.return_value.__enter__.return_value = cursor
+
+        with patch.object(rover_app, "ensure_db", return_value=None), \
+             patch.object(rover_app, "db_available", return_value=True), \
+             patch.object(rover_app, "get_db", return_value=connection), \
+             patch.object(rover_app, "audit") as audit:
+            response = self.client.post(
+                f"/api/users/{target_id}/reset-password",
+                json={"password": new_password},
+            )
+
+        self.assertEqual(response.status_code, 200, response.get_data(as_text=True))
+        self.assertEqual(response.get_json(), {"ok": True, "db_connected": True})
+        self.assertEqual(cursor.execute.call_count, 2)
+        select_sql, select_params = cursor.execute.call_args_list[0].args
+        update_sql, update_params = cursor.execute.call_args_list[1].args
+        self.assertIn("id::text=%s OR UPPER(username)=UPPER(%s)", select_sql)
+        self.assertEqual(select_params, (target_id, target_id, target_id))
+        self.assertIn("auth_version=auth_version+1", update_sql)
+        self.assertEqual(update_params[1], target_id)
+        self.assertTrue(rover_app.safe_check_password_hash(update_params[0], new_password))
+        audit.assert_called_once()
+
+    def test_reset_password_supports_username_fallback_for_stale_ui_identifier(self):
+        target_id = "7f2c2a9d-8a42-4a51-a8b8-2d6f8e2d9a10"
+        cursor = MagicMock()
+        cursor.fetchone.return_value = {"id": target_id, "username": "MAHANTESH"}
+        connection = MagicMock()
+        connection.__enter__.return_value = connection
+        connection.cursor.return_value.__enter__.return_value = cursor
+
+        with patch.object(rover_app, "ensure_db", return_value=None), \
+             patch.object(rover_app, "db_available", return_value=True), \
+             patch.object(rover_app, "get_db", return_value=connection), \
+             patch.object(rover_app, "audit"):
+            response = self.client.post(
+                "/api/users/MAHANTESH/reset-password",
+                json={"password": "Another-Reset-Password-123"},
+            )
+
+        self.assertEqual(response.status_code, 200, response.get_data(as_text=True))
+        self.assertEqual(cursor.execute.call_args_list[0].args[1],
+                         ("MAHANTESH", "MAHANTESH", "MAHANTESH"))
+
+    def test_reset_password_refuses_when_postgres_is_unavailable(self):
+        with patch.object(rover_app, "ensure_db", return_value=None), \
+             patch.object(rover_app, "db_available", return_value=False), \
+             patch.object(rover_app, "get_db") as get_db, \
+             patch.object(rover_app, "audit") as audit:
+            response = self.client.post(
+                "/api/users/MAHANTESH/reset-password",
+                json={"password": "Another-Reset-Password-123"},
+            )
+
+        self.assertEqual(response.status_code, 503, response.get_data(as_text=True))
+        self.assertFalse(response.get_json()["ok"])
+        get_db.assert_not_called()
+        audit.assert_not_called()
+
+    def test_reset_password_returns_404_when_database_user_is_missing(self):
+        cursor = MagicMock()
+        cursor.fetchone.return_value = None
+        connection = MagicMock()
+        connection.__enter__.return_value = connection
+        connection.cursor.return_value.__enter__.return_value = cursor
+
+        with patch.object(rover_app, "ensure_db", return_value=None), \
+             patch.object(rover_app, "db_available", return_value=True), \
+             patch.object(rover_app, "get_db", return_value=connection), \
+             patch.object(rover_app, "audit") as audit:
+            response = self.client.post(
+                "/api/users/UNKNOWN/reset-password",
+                json={"password": "Another-Reset-Password-123"},
+            )
+
+        self.assertEqual(response.status_code, 404, response.get_data(as_text=True))
+        self.assertEqual(cursor.execute.call_count, 1)
+        audit.assert_not_called()
 
 
 class LoginErrorUniformityTests(unittest.TestCase):
