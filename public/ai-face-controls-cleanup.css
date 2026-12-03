@@ -1,10 +1,8 @@
-/* Remove AI / face-security control UI while keeping its runtime nodes alive.
- * The vision and event scripts continue to bind to these elements and process
- * camera frames, face matches, and detection events; only presentation is hidden.
+/* Keep the Face ID status and operator control visible in the camera panel.
+ * Hide the separate AI and event panels here; their runtime bindings remain active.
  */
 #liveCamera .visionToolsFold,
 #liveCamera #aiVisionBar,
-#liveCamera #faceScanBar,
 #liveCamera #detectionEventsPanel {
   display: none !important;
   margin: 0 !important;
