@@ -384,6 +384,21 @@
   }
   const viewport = $("cameraViewport");
   if (viewport && window.MutationObserver) new MutationObserver(onCameraChange).observe(viewport, { childList: true, subtree: true });
+  // Start/recheck Face ID directly when the camera controller announces a stream.
+  // This also covers a camera element that already existed before the observer ran.
+  window.addEventListener("defenx-camera-stream", event => {
+    if (event.detail && event.detail.active) {
+      const camera = $("roverRealCamera");
+      if (camera) {
+        camera.addEventListener("loadeddata", onCameraChange, { once: true });
+        camera.addEventListener("playing", onCameraChange, { once: true });
+      }
+      onCameraChange();
+    } else {
+      reset();
+      refreshBar();
+    }
+  });
   window.addEventListener("defenx-camera-live", onCameraChange);
   window.addEventListener("defenx-face-profiles-changed", async () => {
     const tab = document.getElementById("faceTab");
