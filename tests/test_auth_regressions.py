@@ -185,7 +185,7 @@ class AuthenticationRegressionTests(unittest.TestCase):
                 "username": "DHANUSH", "password": "test-only-password",
             })
         self.assertEqual(response.status_code, 401, response.get_data(as_text=True))
-        self.assertEqual(response.get_json().get("field"), "username")
+        self.assertEqual(response.get_json().get("field"), "password")
 
     def test_revoked_anirudh_id_is_rejected_before_password_validation(self):
         with patch.object(rover_app, "DATABASE_URL", "postgres://test-only"), \
@@ -196,7 +196,7 @@ class AuthenticationRegressionTests(unittest.TestCase):
                 "username": "ANIRUDH", "password": "test-only-password",
             })
         self.assertEqual(response.status_code, 401, response.get_data(as_text=True))
-        self.assertEqual(response.get_json().get("field"), "password")
+        self.assertEqual(response.get_json().get("field"), "username")
 
     def test_worker_checks_database_auth_before_legacy_auth_and_allows_only_approved_ids(self):
         source = (ROOT / "src" / "worker.py").read_text(encoding="utf-8")
