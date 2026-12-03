@@ -147,6 +147,7 @@
     }
   }
 
+
   /* ---------------- object verdicts (people are decided by the face/liveness path) ---------------- */
   function objectVerdict(det, ctx) {
     const cls = det.class, tr = det.track;

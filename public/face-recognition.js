@@ -20,10 +20,10 @@
   const detectorSize = small ? 288 : 320;
 
   let faceapi = null, modelPromise = null, modelReady = false;
-  let wanted = true; // operator preference: scanning is on unless it was switched off
+  let wanted = true;
   try { wanted = localStorage.getItem(PREF) !== "off"; } catch (_) {}
   let enrolled = [], storageMode = "none";
-  let tracker = new core.Tracker(), lastFaces = [], working = false;
+  let tracker = new core.FaceTracker(), lastFaces = [], working = false;
   const cropCanvas = document.createElement("canvas");
   const cropCtx = cropCanvas.getContext("2d", { willReadFrequently: true });
   const stats = { detectMs: 0, descriptorMs: 0 };
@@ -86,7 +86,7 @@
 
   /* ---------------- live pipeline (called by ai-vision.js) ---------------- */
   function active() { return !demoMode && storageMode === "server" && wanted && modelReady; }
-  function reset() { tracker = new core.Tracker(); lastFaces = []; setCount(0); renderList([]); }
+  function reset() { tracker = new core.FaceTracker(); lastFaces = []; setCount(0); renderList([]); }
   function cropFace(source, box, pad) {
     const sw = source.videoWidth || source.naturalWidth, sh = source.videoHeight || source.naturalHeight;
     const x = Math.max(0, box[0] - box[2] * pad), y = Math.max(0, box[1] - box[3] * pad);
@@ -112,7 +112,7 @@
     try {
       const { source, now } = ctx;
       const started = performance.now();
-      const raw = await faceapi.detectAllFaces(source, new faceapi.TinyFaceDetectorOptions({ inputSize: detectorSize, scoreThreshold: 0.5 })).withFaceLandmarks(true);
+      const raw = await faceapi.detectAllFaces(source, new faceapi.TinyFaceDetectorOptions({ inputSize: detectorSize, scoreThreshold: 0.35 })).withFaceLandmarks(true);
       stats.detectMs = performance.now() - started;
       if (document.getElementById("roverRealCamera") !== source || !active()) return lastFaces;
       const faces = raw.map(r => ({
@@ -120,10 +120,10 @@
         score: r.detection.score,
         points: r.landmarks.positions.map(p => [p.x, p.y])
       }));
-      tracker.update(faces, now, () => "face");
+      tracker.update(faces, now);
       let descriptorBudget = 1;
       const results = [];
-      for (const face of faces) {
+      for (const face of faces.filter(item => item.score >= 0.5 && item.track)) {
         const tr = face.track, d = tr.data;
         d.live = d.live || new core.Liveness();
         d.live.update(face.points, now);
