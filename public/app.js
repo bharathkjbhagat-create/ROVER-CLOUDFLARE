@@ -1062,19 +1062,29 @@ if(action==="control")body.can_control=el.dataset.value==="true";
 if(action==="manage")body.can_manage_users=el.dataset.value==="true";
 if(action==="name"){const cells=el.closest("tr").querySelectorAll("td");const current=(cells[1]?.querySelector("b")?.textContent||"").trim();const name=prompt("New display name:",current);if(name===null)return;const trimmed=name.trim();if(!trimmed){alert("Display name cannot be empty.");return}body.display_name=trimmed}
 if(action==="password"){
-if(me?.role!=="admin"){alert("Only the Admin can reset passwords.");return}
+const status=$("userActionStatus");
+const report=(message,ok=false)=>{if(status){status.textContent=message;status.style.color=ok?"#16a34a":"#dc2626";} };
+if(me?.role!=="admin"){report("Only the Admin can reset passwords.");alert("Only the Admin can reset passwords.");return}
 const username=el.dataset.username||"this user";
 const password=prompt("Set a new password for "+username+" (minimum 10 characters):");
-if(password===null)return;
-if(password.length<10){alert("Password must be at least 10 characters.");return}
+if(password===null){report("Password reset cancelled.");return}
+if(password.length<10){report("Password must be at least 10 characters.");alert("Password must be at least 10 characters.");return}
 const confirmPassword=prompt("Confirm the new password for "+username+":");
-if(confirmPassword===null)return;
-if(password!==confirmPassword){alert("Passwords do not match.");return}
-const r=await api("/api/users/"+id+"/reset-password",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({password})});
-const d=await r.json();
-if(!r.ok){alert(d.error||"Password reset failed");return}
-alert("Password reset successfully for "+username+".");
+if(confirmPassword===null){report("Password reset cancelled.");return}
+if(password!==confirmPassword){report("Passwords do not match.");alert("Passwords do not match.");return}
+el.disabled=true;report("Saving password for "+username+"…");
+try{
+const r=await api("/api/users/"+encodeURIComponent(id)+"/reset-password",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({password})});
+const raw=await r.text();let d={};try{d=raw?JSON.parse(raw):{}}catch(_){}
+if(!r.ok||d.ok!==true){const message=d.error||("Password reset failed (HTTP "+r.status+").");report(message);alert(message);return}
+report("Password reset saved in the database for "+username+". Now test login with the new password.",true);
+alert("Password reset saved successfully for "+username+".");
 await loadUsers();await loadAudit();return
+}catch(err){
+const message="Password reset request failed before confirmation. Check the connection and audit log; do not assume the password changed.";
+report(message);alert(message);
+}finally{el.disabled=false}
+return
 }
 const r=await api("/api/users/"+id,{method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});const d=await r.json();if(!r.ok)alert(d.error||"Update failed");await loadUsers();await loadAudit();
 }
