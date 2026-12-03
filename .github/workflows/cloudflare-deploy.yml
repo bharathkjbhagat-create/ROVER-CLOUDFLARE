@@ -65,7 +65,7 @@ jobs:
           node --check public/vision-core.js
           node --check public/ai-vision.js
       - name: Run vision decision-logic unit tests
-        run: node --test tests/vision_core.test.js
+        run: node --test tests/vision_core.test.js tests/spoof_attacks.test.js
       - name: Validate face recognition JavaScript
         run: node --check public/face-recognition.js
       - name: Validate hosted YOLO client JavaScript
@@ -361,6 +361,21 @@ jobs:
           grep -Fq 'defenx-remote-vision-snapshot' /tmp/defenx-local-vision.js
           ! grep -Eq '127\.0\.0\.1:8000|localhost:8000' /tmp/defenx-local-vision.js
           echo "Live online browser vision pipeline and synchronized result renderer: PASS"
+
+      - name: Verify production Face ID camera lifecycle with synthetic video
+        env:
+          PREVIEW_ADMIN_USERNAME: ${{ vars.ADMIN_ID || secrets.ADMIN_USERNAME }}
+          PREVIEW_ADMIN_PASSWORD: ${{ secrets.ADMIN_PASSWORD }}
+          WORKER_URL: https://defenx.bharathkj2906.workers.dev
+        run: |
+          set -euo pipefail
+          if [ -z "${PREVIEW_ADMIN_PASSWORD:-}" ]; then
+            echo "SKIP synthetic Face ID browser test: ADMIN_PASSWORD is not configured."
+            exit 0
+          fi
+          npm install --no-save playwright
+          npx playwright install --with-deps chromium
+          node tests/face-dashboard-browser.mjs
 
       - name: Verify deployed warning controls and JavaScript bindings
         env:
