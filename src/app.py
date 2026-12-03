@@ -911,12 +911,15 @@ def database_diagnostics():
 
 
 def db_available():
+    """Report PostgreSQL availability independently of administrator login configuration.
+
+    Admin credentials authenticate the administrator; they are not prerequisites
+    for opening a PostgreSQL connection or managing regular-user passwords.
+    """
     try:
         state = database_diagnostics()
         return bool(
             state["store_configured"]
-            and state["admin_username_configured"]
-            and state["admin_credential_configured"]
             and state["driver_available"]
             and not state["cooldown_active"]
         )
@@ -2063,70 +2066,47 @@ def reset_password(user_id):
     actor = current_user()
     ensure_db()
 
-    # Resolve the runtime account first, but persist its password to PostgreSQL
-    # whenever the matching database user exists. Never report a durable reset
-    # when the only available store is per-isolate memory.
-    runtime_username = None
-    runtime_target = None
-    for username, candidate in runtime_users.items():
-        if str(candidate.get("id")) == str(user_id):
-            runtime_username = username
-            runtime_target = candidate
-            break
-
-    if db_available():
-        try:
-            password_hash = generate_password_hash(password)
-            with get_db() as conn:
-                with conn.cursor(row_factory=psycopg.rows.dict_row) as cur:
-                    if runtime_username:
-                        cur.execute("SELECT id,username FROM users WHERE UPPER(username)=UPPER(%s) LIMIT 1", (runtime_username,))
-                    else:
-                        cur.execute("SELECT id,username FROM users WHERE id=%s", (user_id,))
-                    target = cur.fetchone()
-                    if target:
-                        cur.execute(
-                            "UPDATE users SET password_hash=%s,auth_version=auth_version+1 WHERE id=%s",
-                            (password_hash, target["id"]),
-                        )
-                    elif runtime_username and runtime_target:
-                        # Runtime-only friend accounts must be created in the
-                        # durable DB during reset, otherwise a successful reset
-                        # is lost across Cloudflare Worker isolates/restarts.
-                        cur.execute(
-                            """INSERT INTO users
-                               (id,username,display_name,password_hash,role,enabled,can_control,can_manage_users)
-                               VALUES (%s,%s,%s,%s,%s,%s,%s,%s)""",
-                            (
-                                str(uuid.uuid4()),
-                                runtime_username,
-                                runtime_target.get("display_name") or runtime_username,
-                                password_hash,
-                                runtime_target.get("role") or "user",
-                                bool(runtime_target.get("enabled", True)),
-                                bool(runtime_target.get("can_control", True)),
-                                bool(runtime_target.get("can_manage_users", False)),
-                            ),
-                        )
-                        target = {"id": str(runtime_target.get("id") or ""), "username": runtime_username}
-                    if target:
-                        if runtime_username:
-                            runtime_password_hashes[runtime_username] = password_hash
-                        audit("PASSWORD_RESET", f"Reset password for {target['username']}", actor)
-                        return jsonify({"ok": True, "db_connected": True})
-        except Exception as exc:
-            print(f"DEFENX password reset persistence failed: {type(exc).__name__}")
-
-    if runtime_username:
-        runtime_password_hashes[runtime_username] = generate_password_hash(password)
-        audit("PASSWORD_RESET", f"Reset password for {runtime_username}", actor)
+    # Password changes must be durable. Never report success for an in-memory
+    # update that would disappear when the Worker isolate is recycled.
+    if not db_available():
         return jsonify({
-            "ok": True,
+            "ok": False,
             "db_connected": False,
-            "warning": "Password changed only for the current running instance; configure database persistence for durable resets."
-        })
+            "error": "PostgreSQL is unavailable. Password was not changed; retry when the database connection is restored."
+        }), 503
 
-    return jsonify({"ok": False, "error": "User not found or database unavailable"}), 404
+    try:
+        password_hash = generate_password_hash(password)
+        with get_db() as conn:
+            with conn.cursor(row_factory=psycopg.rows.dict_row) as cur:
+                # Admin UI normally supplies the database UUID. The username
+                # fallback also supports older cached rows and avoids confusing
+                # a stale UI identifier with a missing database account.
+                cur.execute(
+                    """SELECT id,username FROM users
+                       WHERE id::text=%s OR UPPER(username)=UPPER(%s)
+                       ORDER BY CASE WHEN id::text=%s THEN 0 ELSE 1 END
+                       LIMIT 1""",
+                    (str(user_id), str(user_id), str(user_id)),
+                )
+                target = cur.fetchone()
+                if not target:
+                    return jsonify({"ok": False, "error": "The selected account no longer exists in PostgreSQL. Refresh the user list and try again."}), 404
+
+                cur.execute(
+                    "UPDATE users SET password_hash=%s,auth_version=auth_version+1 WHERE id=%s",
+                    (password_hash, target["id"]),
+                )
+        audit("PASSWORD_RESET", f"Reset password for {target['username']}", actor)
+        return jsonify({"ok": True, "db_connected": True})
+    except Exception as exc:
+        mark_db_unavailable()
+        print(f"DEFENX password reset persistence failed: {type(exc).__name__}")
+        return jsonify({
+            "ok": False,
+            "db_connected": False,
+            "error": "PostgreSQL could not save the password. No password change was confirmed; retry after the database reconnects."
+        }), 503
 
 @app.get("/api/audit")
 @require_admin
