@@ -59,9 +59,9 @@ INJECT_VIDEO = """() => new Promise(res => {
   v.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;object-fit:cover';
   document.getElementById('cameraViewport').appendChild(v); v.play().catch(()=>{}); v.onloadeddata = () => res(true); setTimeout(() => res(v.readyState), 3000);
 })"""
-STATE = "() => document.querySelector('#hostedYoloBar [data-role=state]').textContent"
+STATE = "() => (document.querySelector('.hostedYoloCanvas')?.dataset.state || 'missing') + ' ' + (window.__hostedYoloMessage || '')"
 def wait_state(page, needle, timeout=8000):
-    try: page.wait_for_function("n => document.querySelector('#hostedYoloBar [data-role=state]').textContent.includes(n)", arg=needle, timeout=timeout); return True
+    try: page.wait_for_function("n => (window.__hostedYoloMessage || '').includes(n)", arg=needle, timeout=timeout); return True
     except Exception: return False
 
 with sync_playwright() as pw:
@@ -71,22 +71,22 @@ with sync_playwright() as pw:
         ctx.route("**/*", lambda r: r.continue_() if r.request.url.startswith(f"http://127.0.0.1:{port}") else r.fulfill(status=200, content_type="application/javascript", body="/*stub*/"))
         page = ctx.new_page(); errors = []
         page.on("pageerror", lambda e: errors.append(str(e)))
+        page.add_init_script("window.addEventListener('defenx-hosted-yolo-status', e => { window.__hostedYoloMessage = e.detail.message; });")
         POSTS.clear(); MODE.update(configured=False, detect="ok")
-        page.goto(URL, wait_until="load"); page.wait_for_selector("#hostedYoloBar", timeout=10000)
-        check(f"[{label}] hosted YOLO bar present, initially OFF", page.evaluate(STATE) == "OFF")
-        page.locator("#hostedYoloBar [data-role=toggle]").scroll_into_view_if_needed()
+        page.goto(URL, wait_until="load"); page.wait_for_selector(".hostedYoloCanvas", timeout=10000)
+        check(f"[{label}] hosted YOLO canvas present, initially OFF", page.evaluate("() => document.querySelector('.hostedYoloCanvas').dataset.state") == "off")
         # 1. not configured
-        page.click("#hostedYoloBar [data-role=toggle]")
+        page.evaluate("() => window.DEFENX_HOSTED_YOLO.start()")
         check(f"[{label}] not configured -> clear message, no frame uploaded", wait_state(page, "NOT CONFIGURED") and not POSTS, page.evaluate(STATE))
         # 2. success path
         MODE.update(configured=True, detect="ok"); page.evaluate(INJECT_VIDEO)
-        page.click("#hostedYoloBar [data-role=toggle]")
+        page.evaluate("() => window.DEFENX_HOSTED_YOLO.start()")
         check(f"[{label}] success -> counts shown, faces labelled DETECTED only", wait_state(page, "2 OBJECT(S)") and "1 PERSON" in page.evaluate(STATE) and "1 FACE(S) DETECTED" in page.evaluate(STATE), page.evaluate(STATE))
         ct, magic, size = POSTS[0]
         check(f"[{label}] request is image/jpeg JPEG bytes, downscaled and < 1.5MB", ct == "image/jpeg" and magic == b"\xff\xd8\xff" and 0 < size < 1_500_000, (ct, magic, size))
         drawn = page.evaluate("() => { const c = document.querySelector('.hostedYoloCanvas'); const d = c.getContext('2d').getImageData(0,0,c.width,c.height).data; let n = 0; for (let i = 3; i < d.length; i += 4) if (d[i]) n++; return n }")
         check(f"[{label}] overlay boxes drawn on canvas", drawn > 100, drawn)
-        txt = page.evaluate("() => document.getElementById('hostedYoloBar').innerText.toLowerCase()")
+        txt = page.evaluate("() => document.querySelector('.hostedYoloCanvas').outerHTML.toLowerCase() + ' ' + (window.__hostedYoloMessage || '').toLowerCase()")
         check(f"[{label}] UI never claims identity/recognition", not any(w in txt for w in ("recogni", "identif", "known", "unknown", "match")), txt)
         check(f"[{label}] no horizontal overflow", page.evaluate("document.documentElement.scrollWidth <= window.innerWidth + 1"))
         # 3. upstream failure
@@ -101,9 +101,9 @@ with sync_playwright() as pw:
         MODE["detect"] = "401"
         check(f"[{label}] 401 -> SESSION EXPIRED and stops polling", wait_state(page, "SESSION EXPIRED", 10000) and not page.evaluate("window.DEFENX_HOSTED_YOLO.isRunning()"))
         # 6. stop button
-        MODE["detect"] = "ok"; page.click("#hostedYoloBar [data-role=toggle]"); wait_state(page, "OBJECT(S)")
-        page.click("#hostedYoloBar [data-role=toggle]")
-        check(f"[{label}] STOP returns to OFF", page.evaluate(STATE) == "OFF")
+        MODE["detect"] = "ok"; page.evaluate("() => window.DEFENX_HOSTED_YOLO.start()"); wait_state(page, "OBJECT(S)")
+        page.evaluate("() => window.DEFENX_HOSTED_YOLO.stop()")
+        check(f"[{label}] STOP returns to OFF", page.evaluate("() => document.querySelector('.hostedYoloCanvas').dataset.state") == "off")
         check(f"[{label}] no uncaught page errors", not errors, errors)
         ctx.close()
     browser.close()
