@@ -272,6 +272,31 @@ test("AlertGate suppresses repeats for one continuous detection", () => {
   assert.equal(g.offer("unknown_no_mask", 1, 61000), true);         // escalated category
   assert.equal(g.offer("unknown_person", 1, 61000 + 7000), true);   // returned after a gap
 });
+
+test("FaceTracker uses low-confidence detections only to reconnect an existing high-confidence track", () => {
+  const tr = new core.FaceTracker(1800, 0.5, 0.35, 0.15);
+  const first = { score: 0.9, bbox: [10, 10, 50, 50] };
+  tr.update([first], 0);
+  const weak = { score: 0.4, bbox: [13, 10, 50, 50] };
+  tr.update([weak], 300);
+  assert.equal(weak.track.id, first.track.id);
+  const weakOnly = { score: 0.4, bbox: [200, 200, 50, 50] };
+  tr.update([weakOnly], 600);
+  assert.equal(weakOnly.track, undefined, "weak detections must not create a track");
+});
+test("FaceTracker preserves separate IDs for two faces and expires stale tracks", () => {
+  const tr = new core.FaceTracker(1000, 0.5, 0.35, 0.15);
+  const a = { score: 0.9, bbox: [10, 10, 40, 40] };
+  const b = { score: 0.9, bbox: [110, 10, 40, 40] };
+  tr.update([a, b], 0);
+  const nextA = { score: 0.9, bbox: [14, 10, 40, 40] };
+  const nextB = { score: 0.9, bbox: [114, 10, 40, 40] };
+  tr.update([nextB, nextA], 100);
+  assert.equal(nextA.track.id, a.track.id);
+  assert.equal(nextB.track.id, b.track.id);
+  assert.equal(tr.update([], 2000).length, 2);
+});
+
 test("Tracker keeps ids through short dropouts and expires old tracks", () => {
   const tr = new core.Tracker(4000);
   const d1 = { class: "car", bbox: [10, 10, 100, 60] }; tr.update([d1], 0);
