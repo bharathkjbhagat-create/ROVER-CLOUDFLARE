@@ -185,9 +185,9 @@ class AuthenticationRegressionTests(unittest.TestCase):
                 "username": "DHANUSH", "password": "test-only-password",
             })
         self.assertEqual(response.status_code, 401, response.get_data(as_text=True))
-        self.assertEqual(response.get_json().get("field"), "password")
+        self.assertEqual(response.get_json().get("field"), "username")
 
-    def test_anirudh_is_an_approved_id_and_reaches_password_validation(self):
+    def test_revoked_anirudh_id_is_rejected_before_password_validation(self):
         with patch.object(rover_app, "DATABASE_URL", "postgres://test-only"), \
              patch.object(rover_app, "_cf_hyperdrive", return_value=None), \
              patch.object(rover_app, "db_available", return_value=False), \
