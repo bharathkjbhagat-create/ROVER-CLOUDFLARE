@@ -146,19 +146,16 @@
     const camera = document.getElementById("liveCamera");
     if (camera && !camera.querySelector(".visionToolsFold")) {
       const ai = camera.querySelector("#aiVisionBar");
-      const face = camera.querySelector("#faceScanBar");
-      if (ai || face) {
+      if (ai) {
         const fold = document.createElement("details");
         fold.className = "controlSubFold visionToolsFold";
-        fold.open = true; // Keep live face match and liveness instructions visible during scanning.
+        fold.open = true;
         const summary = document.createElement("summary");
-        summary.textContent = "AI VISION & FACE SECURITY CONTROLS";
+        summary.textContent = "AI VISION CONTROLS";
         fold.appendChild(summary);
 
-        const insertionPoint = ai || face;
-        camera.insertBefore(fold, insertionPoint);
-        if (ai) fold.appendChild(ai);
-        if (face) fold.appendChild(face);
+        camera.insertBefore(fold, ai);
+        fold.appendChild(ai);
       }
     }
 

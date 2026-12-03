@@ -225,8 +225,12 @@ try {
     routeButtonsInFold: ["previewReturnRouteBtn", "simulateObstacleRouteBtn", "clearReturnRouteBtn"]
       .every(id => document.querySelector(".advancedRouteFold")?.contains(document.getElementById(id))),
     visionFold: Boolean(document.querySelector("#liveCamera > .visionToolsFold")),
-    aiAndFaceGrouped: ["aiVisionBar", "faceScanBar"].every(id =>
-      document.querySelector(".visionToolsFold")?.contains(document.getElementById(id))),
+    aiGrouped: Boolean(document.querySelector(".visionToolsFold")?.contains(document.getElementById("aiVisionBar"))),
+    faceIdVisibleOutsideFold: (() => {
+      const face = document.getElementById("faceScanBar");
+      return Boolean(face && !face.closest(".visionToolsFold") &&
+        getComputedStyle(face).display !== "none" && face.getClientRects().length);
+    })(),
     alertsRemainSeparate: !document.querySelector(".visionToolsFold")?.contains(document.getElementById("detectionEventsPanel")),
     alertActionsGrouped: Boolean(document.querySelector(".detectionSettingsFold")?.contains(document.getElementById("detectionAlertToggle"))),
     emptyLegacyPanel: document.querySelector("#mobileNavPanel")?.children.length === 0
@@ -237,7 +241,8 @@ try {
     routeFold: true,
     routeButtonsInFold: true,
     visionFold: true,
-    aiAndFaceGrouped: true,
+    aiGrouped: true,
+    faceIdVisibleOutsideFold: true,
     alertsRemainSeparate: true,
     alertActionsGrouped: true,
     emptyLegacyPanel: true
