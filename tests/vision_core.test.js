@@ -5,6 +5,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const core = require("../public/vision-core.js");
+require("../public/face-tracker.js")(core);
 const { STATUS } = core;
 
 function makeImg(W, H, fn) {
