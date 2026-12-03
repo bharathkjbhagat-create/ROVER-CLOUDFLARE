@@ -123,7 +123,6 @@
       tracker.update(faces, now);
       let descriptorBudget = 1;
       const results = [];
-      // Low-confidence boxes may reconnect an existing track, but never enter recognition or alerts.
       for (const face of faces.filter(item => item.score >= 0.5 && item.track)) {
         const tr = face.track, d = tr.data;
         d.live = d.live || new core.Liveness();
