@@ -25,7 +25,7 @@
       const pairs = [];
       for (const det of dets) for (const track of candidates) {
         if (matched.has(track)) continue;
-        const score = iou(this.predict(track, now), det.bbox);
+        const score = core.iou(this.predict(track, now), det.bbox);
         if (score >= this.minIou) pairs.push({ det, track, score });
       }
       pairs.sort((a, b) => b.score - a.score);
