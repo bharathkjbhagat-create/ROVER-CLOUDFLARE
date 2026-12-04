@@ -53,7 +53,6 @@
       const timeout = setTimeout(() => {
         const task = pending.get(id);
         if (!task) return;
-        pending.delete(id);
         stopWorker(new Error("Pixel worker timed out"));
       }, WORKER_TIMEOUT_MS);
       pending.set(id, { resolve, reject, timeout });
