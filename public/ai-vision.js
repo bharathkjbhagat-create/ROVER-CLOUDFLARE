@@ -226,7 +226,7 @@
     screens = screens.filter(s => now - s.at < 3500)
       .concat(dets.filter(d => core.SCREEN_CLASSES.has(d.class) && d.score >= 0.35).map(d => ({ cls: d.class, bbox: d.bbox, at: now })));
     objTracker.update(dets, now);
-    const pixelResults = await analyzePixelRegions(frame, dets);
+    const pixelResults = await window.DEFENX_PIXEL_ANALYZER(frame, dets, core);
     if (!running || paused || active !== source || generation !== sourceGeneration) return;
     const pixelsByIndex = new Map(pixelResults.map(result => [result.index, result]));
     for (let index = 0; index < dets.length; index++) {
