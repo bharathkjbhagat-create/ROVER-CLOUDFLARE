@@ -41,6 +41,62 @@
   const stats = window.DEFENX_VISION_STATS = { objectMs: 0, faceMs: 0, descriptorMs: 0, cycles: 0, skippedFrames: 0 };
   const face = () => window.DEFENX_FACE;
 
+  // Offload pixel-region heuristics to a dedicated worker. If workers are
+  // unavailable or fail, preserve the existing synchronous implementation.
+  let pixelWorker = null, pixelWorkerSequence = 0;
+  const pixelWorkerPending = new Map();
+  try {
+    if (typeof Worker === "function") {
+      pixelWorker = new Worker("/vision-pixel.worker.js");
+      pixelWorker.onmessage = event => {
+        const message = event.data || {}, pending = pixelWorkerPending.get(message.id);
+        if (!pending) return;
+        pixelWorkerPending.delete(message.id);
+        if (message.error) pending.reject(new Error(message.error));
+        else pending.resolve(message.results || []);
+      };
+      pixelWorker.onerror = () => {
+        pixelWorkerPending.forEach(p => p.reject(new Error("Pixel worker failed")));
+        pixelWorkerPending.clear();
+        pixelWorker.terminate();
+        pixelWorker = null;
+      };
+    }
+  } catch (_) { pixelWorker = null; }
+
+  function analyzePixelRegions(frame, detections) {
+    const boxes = detections.map((det, index) => ({
+      index,
+      bbox: det.bbox.map(value => value * frame.scale)
+    }));
+    if (!pixelWorker || !boxes.length) {
+      return Promise.resolve(boxes.map(box => ({
+        index: box.index,
+        border: core.borderScore(frame.img, box.bbox),
+        graphic: core.graphicScore(frame.img, box.bbox)
+      })));
+    }
+    const id = ++pixelWorkerSequence;
+    // The copy is transferred, not the cached buffer shared with face analysis.
+    const copy = new Uint8ClampedArray(frame.img.data);
+    return new Promise((resolve, reject) => {
+      pixelWorkerPending.set(id, { resolve, reject });
+      try {
+        pixelWorker.postMessage({
+          type: "analyze-pixels", id, width: frame.img.width,
+          height: frame.img.height, pixels: copy.buffer, boxes
+        }, [copy.buffer]);
+      } catch (error) {
+        pixelWorkerPending.delete(id);
+        reject(error);
+      }
+    }).catch(() => boxes.map(box => ({
+      index: box.index,
+      border: core.borderScore(frame.img, box.bbox),
+      graphic: core.graphicScore(frame.img, box.bbox)
+    })));
+  }
+
   const setText = (id, value) => { const e = document.getElementById(id); if (e) e.textContent = String(value); };
   function setState(state, message) {
     bar.dataset.state = state;
@@ -170,12 +226,15 @@
     screens = screens.filter(s => now - s.at < 3500)
       .concat(dets.filter(d => core.SCREEN_CLASSES.has(d.class) && d.score >= 0.35).map(d => ({ cls: d.class, bbox: d.bbox, at: now })));
     objTracker.update(dets, now);
-    for (const det of dets) {
+    const pixelResults = await analyzePixelRegions(frame, dets);
+    if (!running || paused || active !== source || generation !== sourceGeneration) return;
+    const pixelsByIndex = new Map(pixelResults.map(result => [result.index, result]));
+    for (let index = 0; index < dets.length; index++) {
+      const det = dets[index];
       const c = { frameArea: dims.width * dims.height, now, screen: core.screenContext(det, dets) };
       if (!c.screen && !core.SCREEN_CLASSES.has(det.class)) {
-        const wb = det.bbox.map(v => v * frame.scale);
-        c.border = core.borderScore(frame.img, wb);
-        c.graphic = core.graphicScore(frame.img, wb);
+        const pixels = pixelsByIndex.get(index);
+        if (pixels) { c.border = pixels.border; c.graphic = pixels.graphic; }
       }
       det.track.data.ctx = c; det.track.data.det = det;
     }
