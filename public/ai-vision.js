@@ -67,7 +67,6 @@
   }
   function clearOverlay() { if (context) context.clearRect(0, 0, canvas.width, canvas.height); }
 
-  /* ---------------- source handling ---------------- */
   function sourceReady(el) {
     if (!el) return false;
     // A remote WebRTC stream is not a valid live AI source while its sender
@@ -89,7 +88,6 @@
     c.drawImage(el, 0, 0, 1, 1); c.getImageData(0, 0, 1, 1);
     corsCheckedFor = el;
   }
-  // A token that changes only when a NEW frame was decoded, so duplicate frames are skipped.
   function frameToken(el) {
     if (el.tagName === "VIDEO") {
       const q = typeof el.getVideoPlaybackQuality === "function" ? el.getVideoPlaybackQuality() : null;
@@ -97,7 +95,7 @@
     }
     return null; // MJPEG/image streams expose no frame counter
   }
-  function frameFor(now) { // one downscaled pixel grab per scheduler step, shared by all analyses
+  function frameFor(now) {
     if (cache.now === now && cache.value) return cache.value;
     const d = sourceSize(source), scale = Math.min(1, 640 / d.width);
     const w = Math.max(1, Math.round(d.width * scale)), h = Math.max(1, Math.round(d.height * scale));
@@ -108,7 +106,6 @@
     return cache.value;
   }
 
-  /* ---------------- COCO-SSD ---------------- */
   function loadScript(url, globalName) {
     if (window[globalName]) return Promise.resolve();
     return new Promise((resolve, reject) => {
@@ -137,7 +134,6 @@
     try { return await modelPromise; } finally { modelPromise = null; }
   }
 
-  /* ---------------- decisions ---------------- */
   function isSpoofed(box) { // picture cues around a face block "live" status
     const now = performance.now();
     for (const s of screens) {
@@ -170,12 +166,15 @@
     screens = screens.filter(s => now - s.at < 3500)
       .concat(dets.filter(d => core.SCREEN_CLASSES.has(d.class) && d.score >= 0.35).map(d => ({ cls: d.class, bbox: d.bbox, at: now })));
     objTracker.update(dets, now);
-    for (const det of dets) {
+    const pixelResults = await window.DEFENX_PIXEL_ANALYZER(frame, dets, core);
+    if (!running || paused || active !== source || generation !== sourceGeneration) return;
+    const pixelsByIndex = new Map(pixelResults.map(result => [result.index, result]));
+    for (let index = 0; index < dets.length; index++) {
+      const det = dets[index];
       const c = { frameArea: dims.width * dims.height, now, screen: core.screenContext(det, dets) };
       if (!c.screen && !core.SCREEN_CLASSES.has(det.class)) {
-        const wb = det.bbox.map(v => v * frame.scale);
-        c.border = core.borderScore(frame.img, wb);
-        c.graphic = core.graphicScore(frame.img, wb);
+        const pixels = pixelsByIndex.get(index);
+        if (pixels) { c.border = pixels.border; c.graphic = pixels.graphic; }
       }
       det.track.data.ctx = c; det.track.data.det = det;
     }
@@ -195,7 +194,6 @@
     return performance.now() - started;
   }
 
-  /* ---------------- drawing & alerts ---------------- */
   const COLORS = {
     [STATUS.LIVE_HUMAN]: "#39e6a5", [STATUS.LIVE_VEHICLE]: "#54cfff", [STATUS.REAL_OBJECT]: "#b69cff",
     [STATUS.PHOTO]: "#ffb454", [STATUS.VIRTUAL]: "#ffb454", [STATUS.UNVERIFIED]: "#ffd75e",
@@ -294,7 +292,6 @@
     setState("active", label + " • " + syncLabel);
   }
 
-  /* ---------------- scheduler: one task at a time, never blocks the stream ---------------- */
   function schedule(delay) {
     if (timer) clearTimeout(timer);
     if (running && !paused) timer = window.setTimeout(tick, Math.max(20, delay));
