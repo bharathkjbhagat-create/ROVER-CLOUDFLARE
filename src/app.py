@@ -144,6 +144,9 @@ psycopg = None
 _psycopg_loaded = False
 _DICT_ROW = object()
 
+def _dict_row_factory():
+    return psycopg.rows.dict_row if psycopg is not None else _DICT_ROW
+
 class _Pg8000Cursor:
     def __init__(self, cursor, dict_rows=False):
         self._cursor = cursor
@@ -595,7 +598,7 @@ def read_persistent_last_known_loss(device_code="ROVER-01"):
         return None
     try:
         with get_db() as conn:
-            with conn.cursor(row_factory=psycopg.rows.dict_row) as cur:
+            with conn.cursor(row_factory=_dict_row_factory()) as cur:
                 cur.execute(
                     """SELECT device_code,lat,lon,speed_kmh,heading,battery,signal,gps_sats,gps_fix,network,
                               captured_at,lost_at,reason,cleared_at
@@ -1102,7 +1105,7 @@ def current_user():
 
     if cached and cached.get("username"):
         user = dict(cached)
-        database_configured = bool(DATABASE_URL or _cf_hyperdrive())
+        database_configured = bool(NEON_DIRECT_DATABASE_URL or DATABASE_URL or _cf_hyperdrive())
         if cached_role == "user" and not database_configured:
             session.clear()
             user = None
@@ -1121,7 +1124,7 @@ def current_user():
                         user = None
                     else:
                         with get_db() as conn:
-                            with conn.cursor(row_factory=psycopg.rows.dict_row) as cur:
+                            with conn.cursor(row_factory=_dict_row_factory()) as cur:
                                 cur.execute(
                                     "SELECT id,username,display_name,role,enabled,can_control,can_manage_users,auth_version FROM users WHERE id=%s",
                                     (str(cached.get("id") or ""),),
@@ -1246,8 +1249,8 @@ def require_control(fn):
         u = current_user()
         if not u:
             return jsonify({"ok": False, "error": "Login required"}), 401
-        # Every authenticated user is allowed to operate the rover control panel.
-        # User-management permissions remain separate and admin-only unless granted.
+        if u.get("role") != "admin" and not u.get("can_control"):
+            return jsonify({"ok": False, "error": "Rover-control permission required"}), 403
         return fn(*args, **kwargs)
     return wrapper
 
@@ -1649,7 +1652,7 @@ def login():
     login_key = normalize_login_id(username)
     canonical_username = username
     password = str(data.get("password", ""))
-    database_configured = bool(DATABASE_URL or _cf_hyperdrive())
+    database_configured = bool(NEON_DIRECT_DATABASE_URL or DATABASE_URL or _cf_hyperdrive())
 
     # Keep validation consistent with the Worker-native login path: malformed
     # or incomplete credentials are client errors, not authentication failures.
@@ -1769,7 +1772,7 @@ def login():
         }), 401
 
     with get_db() as conn:
-        with conn.cursor(row_factory=psycopg.rows.dict_row) as cur:
+        with conn.cursor(row_factory=_dict_row_factory()) as cur:
             cur.execute("SELECT * FROM users WHERE UPPER(username)=UPPER(%s) LIMIT 1", (canonical_username,))
             user = cur.fetchone()
 
@@ -1801,7 +1804,6 @@ def login():
                         return jsonify({"ok": False, "error": "Invalid login ID or password.", "field": "password"}), 401
                     cur.execute(
                         """UPDATE users SET display_name=%s,role='user',
-                           enabled=TRUE,can_control=TRUE,can_manage_users=FALSE,
                            last_login_at=NOW()
                            WHERE id=%s""",
                         (friend_config.get("display_name") or username, user["id"]),
@@ -1957,7 +1959,7 @@ def users():
                         "db_diagnostics": database_diagnostics(),
                         "warning": "PostgreSQL is unavailable. Approved account IDs are shown as placeholders; password resets and changes are disabled until the database reconnects."})
     with get_db() as conn:
-        with conn.cursor(row_factory=psycopg.rows.dict_row) as cur:
+        with conn.cursor(row_factory=_dict_row_factory()) as cur:
             cur.execute("SELECT UPPER(username) AS username FROM users")
             present = {str(row["username"]).upper() for row in cur.fetchall()}
             for username in KNOWN_FRIEND_USERNAMES:
@@ -1988,8 +1990,7 @@ def create_user():
     display_name = str(data.get("display_name", "")).strip() or username
     password = str(data.get("password", ""))
     role = str(data.get("role", "user")).lower()
-    # All active users receive rover-control access by design.
-    can_control = True
+    can_control = True if role == "admin" else bool(data.get("can_control", True))
     can_manage_users = bool(data.get("can_manage_users"))
     if len(username) < 3 or len(password) < 10:
         return jsonify({"ok": False, "error": "Login ID needs 3+ characters and password needs 10+ characters"}), 400
@@ -2019,12 +2020,23 @@ def update_user(user_id):
         if not target:
             return jsonify({"ok": False, "error": "User not found"}), 404
         data = request.get_json(silent=True) or {}
+        if "role" in data:
+            new_role = str(data.get("role", target.get("role", "user"))).lower()
+            if new_role not in {"user", "admin"}:
+                return jsonify({"ok": False, "error": "Invalid role"}), 400
+            if actor["role"] != "admin" and new_role == "admin":
+                return jsonify({"ok": False, "error": "Only an admin can promote to admin"}), 403
+            target["role"] = new_role
         if "display_name" in data:
             target["display_name"] = str(data.get("display_name", "")).strip() or target["display_name"]
         if "enabled" in data:
             if str(target["id"]) == str(actor["id"]) and not bool(data["enabled"]):
                 return jsonify({"ok": False, "error": "You cannot disable your own account"}), 400
             target["enabled"] = bool(data["enabled"])
+        if target.get("role") == "admin":
+            target["can_control"] = True
+        elif "can_control" in data:
+            target["can_control"] = bool(data["can_control"])
         if "can_manage_users" in data:
             target["can_manage_users"] = bool(data["can_manage_users"])
         audit("USER_UPDATED", f"Updated {target['username']}", actor)
@@ -2032,7 +2044,7 @@ def update_user(user_id):
                         "warning": "User changes are active for the running application instance."})
     data = request.get_json(silent=True) or {}
     with get_db() as conn:
-        with conn.cursor(row_factory=psycopg.rows.dict_row) as cur:
+        with conn.cursor(row_factory=_dict_row_factory()) as cur:
             cur.execute("SELECT * FROM users WHERE id=%s", (user_id,))
             target = cur.fetchone()
             if not target:
@@ -2044,8 +2056,7 @@ def update_user(user_id):
                 return jsonify({"ok": False, "error": "Only an admin can promote to admin"}), 403
             display_name = str(data.get("display_name", target["display_name"])).strip() or target["display_name"]
             enabled = bool(data.get("enabled", target["enabled"]))
-            # Rover control is available to every active user; only user-management remains permissioned.
-            can_control = True
+            can_control = True if role == "admin" else bool(data.get("can_control", target.get("can_control", True)))
             can_manage_users = bool(data.get("can_manage_users", target["can_manage_users"]))
             if str(target["id"]) == str(actor["id"]) and not enabled:
                 return jsonify({"ok": False, "error": "You cannot disable your own account"}), 400
@@ -2078,7 +2089,7 @@ def reset_password(user_id):
     try:
         password_hash = generate_password_hash(password)
         with get_db() as conn:
-            with conn.cursor(row_factory=psycopg.rows.dict_row) as cur:
+            with conn.cursor(row_factory=_dict_row_factory()) as cur:
                 # Admin UI normally supplies the database UUID. The username
                 # fallback also supports older cached rows and avoids confusing
                 # a stale UI identifier with a missing database account.
@@ -2120,7 +2131,7 @@ def audit_logs():
     if db_available():
         try:
             with get_db() as conn:
-                with conn.cursor(row_factory=psycopg.rows.dict_row) as cur:
+                with conn.cursor(row_factory=_dict_row_factory()) as cur:
                     cur.execute(
                         """SELECT id,username,display_name,role,action,details,ip_address,user_agent,session_id,created_at
                            FROM audit_log
@@ -2188,7 +2199,7 @@ def login_events():
     if db_available():
         try:
             with get_db() as conn:
-                with conn.cursor(row_factory=psycopg.rows.dict_row) as cur:
+                with conn.cursor(row_factory=_dict_row_factory()) as cur:
                     if since:
                         try:
                             since_dt = datetime.fromisoformat(since.replace("Z", "+00:00"))
@@ -2260,7 +2271,7 @@ def devices():
              "notes":"Default demonstration rover","created_at":None}
         ], "db_connected": False})
     with get_db() as conn:
-        with conn.cursor(row_factory=psycopg.rows.dict_row) as cur:
+        with conn.cursor(row_factory=_dict_row_factory()) as cur:
             cur.execute("SELECT id,device_code,name,type,enabled,notes,created_at FROM devices ORDER BY created_at ASC")
             rows=cur.fetchall()
     return jsonify({"ok":True,"devices":[dict(x,id=str(x["id"])) for x in rows],"db_connected":True})
@@ -2297,7 +2308,7 @@ def activity():
     action = str(data.get("action", "")).strip().upper().replace(" ", "_")
     details = str(data.get("details", "")).strip()
     allowed = {
-        "MAP_SATELLITE", "MAP_CENTER", "MAP_FIT", "THEME_CHANGED",
+        "MAP_LAYER", "MAP_SATELLITE", "MAP_CENTER", "MAP_FIT", "THEME_CHANGED",
         "PROFILE_OPENED", "ALERTS_OPENED", "DEVICES_OPENED",
         "BROWSER_ALERTS_ENABLED", "LOGIN_ALERTS_CLEARED",
         "CAMERA_RECORD", "NIGHT_MODE",
@@ -2470,7 +2481,7 @@ def _migrate_legacy_face_enrollments(key):
         # Durable Object is healthy. A read of the face registry must not
         # depend on global database bootstrap.
         with get_db() as conn:
-            with conn.cursor(row_factory=psycopg.rows.dict_row) as cur:
+            with conn.cursor(row_factory=_dict_row_factory()) as cur:
                 cur.execute("SELECT to_regclass('public.face_enrollments') AS table_name")
                 table_state = cur.fetchone()
                 if not table_state or not table_state.get("table_name"):
@@ -2789,7 +2800,7 @@ def detection_alert_list():
         try:
             ensure_db()
             with get_db() as conn:
-                with conn.cursor(row_factory=psycopg.rows.dict_row) as cur:
+                with conn.cursor(row_factory=_dict_row_factory()) as cur:
                     cur.execute("SELECT details,created_at FROM audit_log WHERE action='DETECTION_ALERT' ORDER BY created_at DESC LIMIT %s", (limit,))
                     rows = [{"details": x["details"], "created_at": x["created_at"].isoformat()} for x in cur.fetchall()]
             persistent = True
@@ -2797,7 +2808,19 @@ def detection_alert_list():
             mark_db_unavailable()
     if not persistent:
         with lock:
-            rows = [{"details": x["details"], "created_at": x["created_at"]} for x in recent_actions if x.get("action") == "DETECTION_ALERT"][:limit]
+            rows = [
+                {
+                    "details": x["details"],
+                    "created_at": x["created_at"],
+                    "username": x.get("username"),
+                    "display_name": x.get("display_name"),
+                    "role": x.get("role"),
+                    "ip_address": x.get("ip_address"),
+                    "user_agent": x.get("user_agent"),
+                    "session_id": x.get("session_id"),
+                }
+                for x in recent_actions if x.get("action") == "DETECTION_ALERT"
+            ][:limit]
     alerts = []
     for row in rows:
         try:
@@ -2805,6 +2828,9 @@ def detection_alert_list():
         except (TypeError, ValueError):
             continue
         item["at"] = row["created_at"]
+        for meta_key in ("username", "display_name", "role", "ip_address", "user_agent", "session_id"):
+            if not item.get(meta_key) and row.get(meta_key):
+                item[meta_key] = row.get(meta_key)
         alerts.append(item)
     return _biometric_json({"ok": True, "persistent": persistent, "alerts": alerts})
 

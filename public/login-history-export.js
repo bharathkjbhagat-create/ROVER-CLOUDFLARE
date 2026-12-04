@@ -19,11 +19,15 @@
     const sessions = new Map();
     logs.filter(item => item && (item.action === "LOGIN" || item.action === "LOGOUT")).forEach(item => {
       const username = safeText(item.username || "unknown");
-      const key = item.session_id ? username + "|" + item.session_id : username + "|legacy|" + safeText(item.created_at);
+      const key = item.session_id ? username + "|" + item.session_id : username + "|legacy|" + safeText(item.created_at) + "|" + safeText(item.action);
       if (!sessions.has(key)) sessions.set(key, { username, login: null, logout: null });
       const session = sessions.get(key);
       const slot = item.action === "LOGIN" ? "login" : "logout";
-      if (!session[slot] || safeText(item.created_at) > safeText(session[slot].created_at)) session[slot] = item;
+      if (slot === "login") {
+        if (!session.login || safeText(item.created_at) < safeText(session.login.created_at)) session.login = item;
+      } else if (!session.logout || safeText(item.created_at) > safeText(session.logout.created_at)) {
+        session.logout = item;
+      }
     });
     return Array.from(sessions.values()).sort((a, b) =>
       safeText(b.login?.created_at || b.logout?.created_at).localeCompare(safeText(a.login?.created_at || a.logout?.created_at))

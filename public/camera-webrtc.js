@@ -7,7 +7,7 @@
   if (!("RTCPeerConnection" in window) || !("WebSocket" in window)) return;
 
   const $ = id => document.getElementById(id);
-  const demoMode = location.pathname === "/" || location.pathname === "/demo" || new URLSearchParams(location.search).get("demo") === "1";
+  const demoMode = location.pathname === "/demo" || new URLSearchParams(location.search).get("demo") === "1";
   if (demoMode) {
     const sync = $("cameraSyncStatus");
     if (sync) sync.textContent = "SIMULATED CAMERA • NO DEVICE SYNC";

@@ -3,7 +3,7 @@
  * Built with textContent/DOM APIs only. Map overlays use the dashboard's existing Leaflet map when present. */
 (() => {
   "use strict";
-  const demo = location.pathname === "/" || location.pathname === "/demo" || new URLSearchParams(location.search).get("demo") === "1";
+  const demo = location.pathname === "/demo" || new URLSearchParams(location.search).get("demo") === "1";
   const mount = document.getElementById("simLabMount");
   if (!mount) return;
   if (demo || !window.DefenxSim) { mount.hidden = true; return; }

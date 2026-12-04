@@ -3,8 +3,8 @@
  * rover itself reports RTB_ARRIVED. Uses textContent only (no innerHTML with server data). */
 (() => {
   "use strict";
-  // Must match app.js: "/" and "/demo" are the read-only simulation views; the authenticated dashboard is /index.html.
-  const demo = location.pathname === "/" || location.pathname === "/demo" || new URLSearchParams(location.search).get("demo") === "1";
+  // "/demo" and ?demo=1 are the read-only simulation views; authenticated dashboard runs at / and /index.html.
+  const demo = location.pathname === "/demo" || new URLSearchParams(location.search).get("demo") === "1";
   const mount = document.getElementById("fleetMount");
   if (!mount || demo) { if (mount) mount.hidden = true; return; }
   const $ = (t, props, kids) => { const e = document.createElement(t); Object.assign(e, props || {}); (kids || []).forEach(k => e.appendChild(k)); return e; };
@@ -106,7 +106,7 @@
     cancelBtn = btn("CANCEL RETURN", "", () => command("CANCEL_RETURN"));
     actions.append(estopBtn, resetBtn, cancelBtn, baseBtn);
   }
-  function actionsState(online) { estopBtn.disabled = false; /* E-STOP is never disabled; server queues it even offline */ const admin = me && me.role === "admin"; [resetBtn, baseBtn].forEach(b => { b.disabled = !admin || !online; }); cancelBtn.disabled = false; }
+  function actionsState(online) { const canControl = !!(me && (me.role === "admin" || me.can_control !== false)); estopBtn.disabled = false; /* E-STOP is never disabled; server queues it even offline */ const admin = me && me.role === "admin"; [resetBtn, baseBtn].forEach(b => { b.disabled = !admin || !online; }); cancelBtn.disabled = !canControl || !online; }
   async function poll(now) {
     if (busy && !now) return; busy = true; clearTimeout(pollTimer);
     try {

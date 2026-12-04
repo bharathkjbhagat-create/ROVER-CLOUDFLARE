@@ -140,8 +140,9 @@
     const details = payload === item ? text(item.details) :
       [payload.subject, payload.mask, payload.live_verified === true ? "Live verified" : "",
        payload.message, payload.description].filter(Boolean).map(text).join(" • ") || text(item.details);
-    return [
-      isoTime(item.created_at || item.at || item.timestamp),
+    const rawTime = item.created_at || item.at || item.timestamp;
+    const row = [
+      isoTime(rawTime),
       text(item.username || identity.username),
       text(item.display_name || identity.display_name),
       text(item.role || identity.role),
@@ -157,6 +158,8 @@
       text(camera),
       gpsText(payload.gps || item.gps)
     ];
+    Object.defineProperty(row, "_sortMs", { value: Date.parse(rawTime || 0) || 0 });
+    return row;
   }
 
   async function collectExportRows() {
@@ -229,7 +232,7 @@
       });
       add(makeRow(item, sessionIndex, action));
     });
-    rows.sort((a, b) => new Date(b[0]).getTime() - new Date(a[0]).getTime());
+    rows.sort((a, b) => (b._sortMs || new Date(b[0]).getTime() || 0) - (a._sortMs || new Date(a[0]).getTime() || 0));
     return { rows, warnings };
   }
 

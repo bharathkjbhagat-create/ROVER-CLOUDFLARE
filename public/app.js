@@ -2,7 +2,7 @@ window.ROVER_DEVICE_IMAGE="/rover-device.webp";
 window.ROVER_LEFT_IMAGE="/rover-left.webp";
 (function(){
 "use strict";
-const demoMode = window.location.pathname === "/" || window.location.pathname === "/demo" || new URLSearchParams(window.location.search).get("demo") === "1";
+const demoMode = window.location.pathname === "/demo" || new URLSearchParams(window.location.search).get("demo") === "1";
 let me=null,map=null,rover=null,targetMarker=null,targetLine=null,trackLine=null,geofence=null,satelliteOn=false,satelliteLayer=null,streetLayer=null,hybridOverlayLayer=null,trackPts=[],samples=[],telemetryBusy=false,loginAlertBusy=false,logoutSent=false,mapReady=false,motionStopTimer=null,hybridOn=false,liveTracking=true,recording=false,cameraRecorder=null,lastLiveCommand="",lastKnownLoss=null,lastKnownLossKey="",mapModeCurrent="hybrid",followRover=localStorage.getItem("defenx_map_follow")!=="off",roverGpsValid=false,lastRoverPoint=null,mapTileErrorCount=0;
 let gpsWatchId=null,gpsPublishBusy=false,gpsLastPublishedAt=0,gpsSourceId=localStorage.getItem("rover_gps_source_id")||"",realCameraInitialized=false,realCameraActive=false;
 let phoneCameraActive=false;
@@ -520,7 +520,7 @@ const batteryPct=Math.max(0,Math.min(100,Number(d.battery||0)));const signalPct=
 const batteryBar=$("batteryBar");if(batteryBar)batteryBar.style.width=batteryPct+"%";
 const signalBar=$("signalBar");if(signalBar)signalBar.style.width=signalPct+"%";
 setText("person","0");setText("vehicle","0");setText("object","0");setText("obstacle",(d.obstacle_cm??"--")+" cm");setText("confidence","0%");
-setText("deviceOnline",d.network?"● ONLINE":"● OFFLINE");setText("deviceGpsState",d.gps_fix?"LOCKED":"SEARCHING");setText("deviceCameraState",window.__defenxRemoteCameraActive?"REMOTE LIVE":(d.camera===false?"OFF":"READY"));setText("deviceAiState","WAITING");
+setText("deviceCameraState",window.__defenxRemoteCameraActive?"REMOTE LIVE":(d.camera===false?"OFF":"READY"));setText("deviceAiState","WAITING");
 setText("missionObstacle",(d.obstacle_cm??"--")+" cm");setText("missionTracking",d.tracking===false?"PAUSED":"ACTIVE");setText("missionGeofence",d.geofence===false?"OFF":"ACTIVE");setText("missionNetwork",d.network||"ONLINE");setText("missionState",(Number(d.obstacle_cm||999)<45)?"WARNING":"READY");
 updateWarningControlUI(d);
 const t=d.target||{type:"Object",range_m:0,speed_kmh:0,heading:0,direction:"N",size_m:0,confidence:0,lat:Number(d.lat),lon:Number(d.lon),detected:false};
@@ -720,7 +720,7 @@ else setText("alertStatus","Browser notification permission was not granted. In-
 }catch(_){setText("alertStatus","Could not enable browser notifications. In-app alerts remain active.")}
 }
 function updatePermissionUI(){
-const control=!!me&&!demoMode;
+const control=!!me&&!demoMode&&(me.role==="admin"||me.can_control!==false);
 document.querySelectorAll(".control").forEach(b=>b.disabled=!control);
 document.querySelectorAll(".modeBtn").forEach(b=>b.disabled=!control);
 setText("permissionNotice",demoMode?"DEMO MODE: SIMULATED DATA ONLY • ROVER CONTROLS DISABLED":(control?"Control permission: ENABLED":"View-only access: rover controls disabled"));

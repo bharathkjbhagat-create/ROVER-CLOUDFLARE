@@ -77,11 +77,12 @@
         return '<col min="' + (index + 1) + '" max="' + (index + 1) +
           '" width="' + width + '" customWidth="1"/>';
       }).join("");
+      const lastRef = cellRef(Math.max(0, columns.length - 1), lastRow);
       const sheet = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
         '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">' +
-        '<dimension ref="A1:' + (columns.length > 26 ? 'AZ' : String.fromCharCode(64 + columns.length)) + lastRow + '"/><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>' +
+        '<dimension ref="A1:' + lastRef + '"/><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>' +
         '<cols>' + columnWidths + '</cols><sheetFormatPr defaultRowHeight="18"/><sheetData>' + sheetRows + '</sheetData>' +
-        '<autoFilter ref="A1:' + (columns.length > 26 ? 'AZ' : String.fromCharCode(64 + columns.length)) + lastRow + '"/></worksheet>';
+        '<autoFilter ref="A1:' + lastRef + '"/></worksheet>';
       const files = [
         {name:"[Content_Types].xml",content:'<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
           '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">' +

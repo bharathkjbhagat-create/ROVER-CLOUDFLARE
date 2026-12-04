@@ -409,6 +409,8 @@ def register_fleet(app, hooks):
             return limited
         data = request.get_json(silent=True) or {}
         u = current_user()
+        if u.get("role") != "admin" and not u.get("can_control"):
+            return jsonify({"ok": False, "error": "Rover-control permission required"}), 403
         try:
             device_id = F.validate_device_id(str(data.get("device_id", "")))
             cmd = service.issue_command(device_id, data.get("command"), u["username"], u.get("role") == "admin")

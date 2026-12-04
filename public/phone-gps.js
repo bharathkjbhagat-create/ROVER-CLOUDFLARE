@@ -1,7 +1,7 @@
 (()=>{"use strict";
 let watchId=null,latest=null,marker=null,accuracyCircle=null,centered=false,following=true,mapBound=false,pendingRender=false,lastCenter=null,phoneIcon=null,renderQueued=false,staleTimer=null;
 const remoteLocations=new Map();
-const isDemo=window.location.pathname==="/"||window.location.pathname==="/demo"||new URLSearchParams(window.location.search).get("demo")==="1";
+const isDemo=window.location.pathname==="/demo"||new URLSearchParams(window.location.search).get("demo")==="1";
 const $=id=>document.getElementById(id);
 const set=(id,value)=>{const el=$(id);if(el)el.textContent=value;};
 const quality=m=>m<=20?"GOOD":m<=100?"FAIR":"POOR";

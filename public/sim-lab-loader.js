@@ -1,7 +1,7 @@
 /* Loads the Simulation Lab (CSS + sim-core.js + sim-lab.js) only when the operator opens it, so the dashboard's first load stays light. */
 (() => {
   "use strict";
-  const demo = location.pathname === "/" || location.pathname === "/demo" || new URLSearchParams(location.search).get("demo") === "1";
+  const demo = location.pathname === "/demo" || new URLSearchParams(location.search).get("demo") === "1";
   const mount = document.getElementById("simLabMount");
   if (!mount) return;
   if (demo) { mount.hidden = true; return; }

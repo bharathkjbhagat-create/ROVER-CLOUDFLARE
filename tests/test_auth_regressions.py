@@ -411,7 +411,7 @@ class LoginErrorUniformityTests(unittest.TestCase):
     def test_derived_session_secret_is_reported_as_not_dedicated(self):
         import json, subprocess
         env = {k: v for k, v in os.environ.items() if k != "SESSION_SECRET"}
-        env.update(ADMIN_USERNAME="ROVERADMIN", ADMIN_PASSWORD="derived-secret-test-pw", PYTHONPATH=str(ROOT / "src"))
+        env.update(ADMIN_USERNAME="ROVERADMIN", ADMIN_PASSWORD="derived-secret-test-pw", PYTHONPATH=os.pathsep.join([str(ROOT / "src"), str(ROOT / "vendor")]))
         code = "import app,json;print(json.dumps(app.app.test_client().get('/api/health').get_json()))"
         out = subprocess.run([sys.executable, "-c", code], env=env, capture_output=True, text=True, cwd=ROOT, timeout=60)
         self.assertIn("SECURITY WARNING", out.stdout)
