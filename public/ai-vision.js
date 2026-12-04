@@ -41,62 +41,6 @@
   const stats = window.DEFENX_VISION_STATS = { objectMs: 0, faceMs: 0, descriptorMs: 0, cycles: 0, skippedFrames: 0 };
   const face = () => window.DEFENX_FACE;
 
-  // Offload pixel-region heuristics to a dedicated worker. If workers are
-  // unavailable or fail, preserve the existing synchronous implementation.
-  let pixelWorker = null, pixelWorkerSequence = 0;
-  const pixelWorkerPending = new Map();
-  try {
-    if (typeof Worker === "function") {
-      pixelWorker = new Worker("/vision-pixel.worker.js");
-      pixelWorker.onmessage = event => {
-        const message = event.data || {}, pending = pixelWorkerPending.get(message.id);
-        if (!pending) return;
-        pixelWorkerPending.delete(message.id);
-        if (message.error) pending.reject(new Error(message.error));
-        else pending.resolve(message.results || []);
-      };
-      pixelWorker.onerror = () => {
-        pixelWorkerPending.forEach(p => p.reject(new Error("Pixel worker failed")));
-        pixelWorkerPending.clear();
-        pixelWorker.terminate();
-        pixelWorker = null;
-      };
-    }
-  } catch (_) { pixelWorker = null; }
-
-  function analyzePixelRegions(frame, detections) {
-    const boxes = detections.map((det, index) => ({
-      index,
-      bbox: det.bbox.map(value => value * frame.scale)
-    }));
-    if (!pixelWorker || !boxes.length) {
-      return Promise.resolve(boxes.map(box => ({
-        index: box.index,
-        border: core.borderScore(frame.img, box.bbox),
-        graphic: core.graphicScore(frame.img, box.bbox)
-      })));
-    }
-    const id = ++pixelWorkerSequence;
-    // The copy is transferred, not the cached buffer shared with face analysis.
-    const copy = new Uint8ClampedArray(frame.img.data);
-    return new Promise((resolve, reject) => {
-      pixelWorkerPending.set(id, { resolve, reject });
-      try {
-        pixelWorker.postMessage({
-          type: "analyze-pixels", id, width: frame.img.width,
-          height: frame.img.height, pixels: copy.buffer, boxes
-        }, [copy.buffer]);
-      } catch (error) {
-        pixelWorkerPending.delete(id);
-        reject(error);
-      }
-    }).catch(() => boxes.map(box => ({
-      index: box.index,
-      border: core.borderScore(frame.img, box.bbox),
-      graphic: core.graphicScore(frame.img, box.bbox)
-    })));
-  }
-
   const setText = (id, value) => { const e = document.getElementById(id); if (e) e.textContent = String(value); };
   function setState(state, message) {
     bar.dataset.state = state;
