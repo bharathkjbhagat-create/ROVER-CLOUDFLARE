@@ -26,7 +26,7 @@
 - `src/app.py`, `src/worker.py`, `src/face_enrollment_store.py`
 - `scripts/check_performance_budget.py`, `scripts/bench_face_pipeline.js`, `scripts/calibrate_face_threshold.py`, `scripts/fetch_face_models.py`
 - Face-AI logic, storage, manifest, retention, static, and stub-browser tests under `tests/`
-- `.github/workflows/security-regression-tests.yml`, `.github/workflows/performance-validation.yml` (face suites and isolated browser dependencies), `docs/FACE_ARCFACE_DEPLOY.md`, `docs/FACE_MODEL_LICENSES.md`, this report
+- `.github/workflows/security-regression-tests.yml`, `.github/workflows/performance-validation.yml`, `.github/workflows/secure-face-preview.yml`, `pyproject.toml`, `uv.lock`, `docs/FACE_ARCFACE_DEPLOY.md`, `docs/FACE_MODEL_LICENSES.md`, this report
 - Removed the PR's YuNet/SFace-only gate and its stale migration/evidence documents because that model path did not implement the PDF's SCRFD/ArcFace requirement.
 
 ## Verification on this checkout
@@ -43,15 +43,17 @@
 | JavaScript syntax and diff whitespace | Passed | Changed browser scripts; `git diff --check` |
 
 
-## Latest PR workflow status
+## Latest PR workflow and preview status
 
-- Checked PR head: `35bd1bf17ec60d7cc9827cd9ee750a83a66ed610`.
+- Code and preview revision validated: `95e69769362d0e5c7e90f8036641a8014a94b42b`; this report-only commit records that evidence.
 - GitHub software/security regression workflow: passed, including browser tests with stubs and full Python test discovery.
 - GitHub frontend performance workflow: passed.
 - Read-only browser audit: passed.
-- Cloudflare Workers Builds preview: failed before preview became available. The build command runs `npx wrangler preview` without bundling the Python Workers SDK used by the existing `workers.wsgi` Flask adapter. Without the SDK it fails with `No module named 'workers'`; a temporary built-in SDK flag removed `wsgi`, so that config change was reverted. This is a build-environment/configuration gap, not evidence of a production deployment. The repository's existing secure-preview workflow uses PyWrangler, but it is scoped to a different branch and did not run for this PR.
-- No Cloudflare preview runtime or Durable Object migration was verified. No production deployment was performed.
-The Flask browser harness does not implement Cloudflare Durable Object WebSockets. Its expected local WebSocket 400 is isolated in the browser test; the live Worker's WebSocket behavior remains unverified.
+- Isolated Cloudflare preview workflow: passed. The dedicated `defenx-face-aes-preview` Worker was deployed without a Hyperdrive/database binding, then verified admin login, AES-GCM runtime, encrypted Durable Object create/list/photo/delete, and dashboard wiring with synthetic camera/model inputs.
+- The feature-only Workers Builds trigger now installs uv and runs PyWrangler sync before the Wrangler preview command; its branch filter remains `feat/free-face-models`. The build and preview deployment passed. Read-only unauthenticated GETs to `/` and `/login.html` returned the login page (HTTP 200); no privileged dashboard content was returned.
+- No production Worker was merged or deployed. The branch preview and dedicated test Worker are previews.
+
+The local Flask browser harness does not implement Cloudflare Durable Object WebSockets; the live Worker WebSocket behavior remains unverified.
 
 ## Not verified / acceptance remains incomplete
 
@@ -60,12 +62,12 @@ The Flask browser harness does not implement Cloudflare Durable Object WebSocket
 - The manifest gate and hash checks are tested with fake assets only. Real model signatures, detection quality, recognition accuracy, FAR, FRR, TPR, detection recall, and spoof detection rates have not been measured.
 - The anti-spoof CNN is only an adapter; no CNN weights or real print/replay evaluation are present. MediaPipe is off by default.
 - Performance numbers are stub-browser timings only. No real WebGPU run, physical camera evaluation, Android/iPhone validation, or representative-device memory/CPU/GPU measurement was performed.
-- Per-profile Durable Object storage behavior is unit-tested against a fake storage object, not an actual Cloudflare preview. No live website or Worker deployment was inspected.
+- Durable Object encrypted CRUD and the AES-GCM runtime were verified on a dedicated Cloudflare preview. Migration of pre-existing production Durable Object data, Hyperdrive-backed approved-user login, and the live production Worker remain unverified.
 - Therefore PDF final acceptance criteria requiring real model inference, calibrated accuracy, cross-device validation, and verified deployment are **not met**.
 
 ## Deployment and rollback
 
-- Deployment status: not deployed; no live URL verified. PR #111 stays draft. Production was not merged or deployed.
+- Deployment status: isolated preview Workers were deployed and checked; production was not merged or deployed. PR #111 stays draft.
 - Per-profile ArcFace rollback: `DELETE /api/face-enrollments/<id>/arcface` while legacy data remains.
 - Whole feature rollback: revert the face-AI integration commits on the feature branch. Keep the pre-existing face-api path intact.
 - Legacy descriptor purge is irreversible for that profile and is allowed only after valid ArcFace data exists; after purge, re-enrollment is required to restore legacy matching.
@@ -73,7 +75,7 @@ The Flask browser harness does not implement Cloudflare Durable Object WebSocket
 ## Required before acceptance
 
 1. Complete and record rights review for each actual model and its weights.
-2. Test the Durable Object migration and CRUD operations in an isolated Cloudflare preview.
+2. Before acceptance, test migration of pre-existing Durable Object data and Hyperdrive-backed approved-user login in an isolated preview; fresh-preview CRUD and encryption have passed.
 3. Run the actual licensed SCRFD/ArcFace files in the target browsers and measure accuracy, latency, memory, and recovery.
 4. Test authorized spoof materials and supported real devices; calibrate thresholds with a representative dataset.
-5. Verify the production candidate only after approval, then record the live deployment evidence. No deployment was attempted in this task.
+5. Verify the production candidate only after approval, then record the live deployment evidence. No production deployment was attempted in this task.
