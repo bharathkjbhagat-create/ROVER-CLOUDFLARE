@@ -6,6 +6,7 @@
 - Branch: `feat/free-face-models` (PR #111 remains a draft)
 - Starting branch revision: `0a825fd2ce31a763068c49e9f0071971be22f846`
 - Integrated code revision: `15fdba1` (`Integrate gated SCRFD ArcFace face pipeline`)
+- Latest non-UI safety fix: `0406d2891fc5f6aa1e33caeb71f7f801cdc82a32` (`Prevent unlicensed face weights from public staging`)
 - Feature code integrated on this branch; no merge or production deployment was performed.
 - This report separates tested code paths from real model and production evidence. All model-driven browser tests use stubs and synthetic inputs.
 
@@ -16,6 +17,7 @@
 - Rechecked non-UI regression suites on this checkout: face-AI JavaScript logic 47/47 passed; focused Python face-AI tests 35/35 passed with the project's `dev` dependency group.
 - The first focused Python test attempt used the system interpreter, which does not include Flask, and failed during test discovery. Re-running with the repository's configured `dev` environment passed; this was an environment selection error, not a failing face-AI test.
 - Fixed model packaging so the fetch script refuses to copy weights into the publicly served `public/` tree without explicit deployment-rights acknowledgement, and refuses before downloading in that case. Private research/test output outside `public/` remains available with an unacknowledged manifest, which the website will not load. Added regression coverage for both paths.
+- Latest PR workflows all passed on `0406d28`: full software/security workflow (272 Python tests), frontend performance, browser audit, isolated preview, and the feature-branch Cloudflare preview build.
 - Model weights and the remaining external acceptance evidence listed below are still unavailable; the code does not claim real inference.
 
 ## Implemented
@@ -42,7 +44,7 @@
 
 | Check | Result | Scope |
 |---|---:|---|
-| Python unit tests | 269 passed, 0 failed | Full `test_*.py` discovery |
+| Python unit tests | 272 passed, 0 failed | Latest full `test_*.py` discovery on PR head `0406d28` |
 | Face-AI JavaScript logic | 47 passed, 0 failed | Synthetic embeddings and stub runtime; not recognition accuracy |
 | ArcFace worker browser test | 14/14 passed | Headless Chromium; stub ORT/models; exercises recovery, WASM fallback, integrity, and pipeline wiring |
 | Dashboard face-AI browser test | 27/27 passed | Flask + synthetic camera and stub models; confirms enrollment, decisions, alerting, purge, recovery, and dashboard wiring |
@@ -54,7 +56,7 @@
 
 ## Latest PR workflow and preview status
 
-- Code and preview revision validated: `95e69769362d0e5c7e90f8036641a8014a94b42b`; this report-only commit records that evidence.
+- Latest PR head verified: `0406d2891fc5f6aa1e33caeb71f7f801cdc82a32`; the full suite, browser audit, performance workflow, secure preview workflow, and feature-branch Cloudflare preview build all passed.
 - GitHub software/security regression workflow: passed, including browser tests with stubs and full Python test discovery.
 - GitHub frontend performance workflow: passed.
 - Read-only browser audit: passed.
