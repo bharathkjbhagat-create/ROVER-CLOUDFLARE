@@ -63,4 +63,4 @@ jobs:
       - name: Run hosted YOLO mocked browser test
         run: python tests/browser_hosted_yolo.py
       - name: Run authentication and security regression tests
-        run: uv run --with flask --with cryptography --with fastapi --with httpx --with python-multipart --with opencv-contrib-python-headless --with numpy python -m unittest discover -s tests -p "test_*.py" -v
+        run: uv run --with flask --with cryptography --with pg8000 --with fastapi --with httpx --with python-multipart --with opencv-contrib-python-headless --with numpy python -m unittest discover -s tests -p "test_*.py" -v
