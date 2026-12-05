@@ -79,11 +79,12 @@ jobs:
           preview = config.pop("previews", {})
           config["name"] = "defenx-face-aes-preview"
           config["vars"] = {**preview.get("vars", {}), "ADMIN_USERNAME": os.environ["PREVIEW_ADMIN_USERNAME"].strip().upper()}
-          for key in ("durable_objects", "ratelimits", "hyperdrive"):
+          for key in ("durable_objects", "ratelimits"):
               if key in preview:
                   config[key] = preview[key]
+          config.pop("hyperdrive", None)
           assert config["vars"].get("ENVIRONMENT") == "preview"
-          assert config.get("hyperdrive") == preview.get("hyperdrive")
+          assert config.get("hyperdrive") is None
           assert config.get("ratelimits") == preview.get("ratelimits")
           assert config.get("hyperdrive") != production_hyperdrive
           assert config.get("ratelimits") != production_ratelimits
