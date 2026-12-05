@@ -9,6 +9,14 @@
 - Feature code integrated on this branch; no merge or production deployment was performed.
 - This report separates tested code paths from real model and production evidence. All model-driven browser tests use stubs and synthetic inputs.
 
+## Follow-up audit (2026-12-05)
+
+- Scope followed: non-UI face-AI implementation and verification only. No dashboard layout, controls, or styles were changed in this follow-up; the existing workflow remains the integration point.
+- The additionally supplied file named `ROVER-CLOUDFLARE-DEFENX-FaceAI-Complete.zip` was not a ZIP archive. Its contents were an HTML cookie-check page, so it supplied no source files to inspect or integrate. No code was copied from it.
+- Rechecked non-UI regression suites on this checkout: face-AI JavaScript logic 47/47 passed; focused Python face-AI tests 32/32 passed with the project's `dev` dependency group.
+- The first focused Python test attempt used the system interpreter, which does not include Flask, and failed during test discovery. Re-running with the repository's configured `dev` environment passed; this was an environment selection error, not a failing face-AI test.
+- Model weights and the remaining external acceptance evidence listed below are still unavailable; the code does not claim real inference.
+
 ## Implemented
 
 - Browser worker pipeline: SCRFD decoding/NMS, five-point alignment and quality checks, ArcFace 512-d embeddings, cosine similarity with best/runner-up margin, version-matched galleries, temporal confirmation, identity-switch protection, and face tracking.
