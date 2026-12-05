@@ -56,7 +56,7 @@
 
 ## Latest PR workflow and preview status
 
-- Latest PR head verified: `0406d2891fc5f6aa1e33caeb71f7f801cdc82a32`; the full suite, browser audit, performance workflow, secure preview workflow, and feature-branch Cloudflare preview build all passed.
+- Latest code-bearing PR revision verified: `0406d2891fc5f6aa1e33caeb71f7f801cdc82a32`; the full suite, browser audit, performance workflow, secure preview workflow, and feature-branch Cloudflare preview build all passed. The later report-only PR revision also passed its full software, browser, performance, and feature-branch preview checks.
 - GitHub software/security regression workflow: passed, including browser tests with stubs and full Python test discovery.
 - GitHub frontend performance workflow: passed.
 - Read-only browser audit: passed.
