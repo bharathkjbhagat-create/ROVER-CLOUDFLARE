@@ -197,7 +197,8 @@
   const COLORS = {
     [STATUS.LIVE_HUMAN]: "#39e6a5", [STATUS.LIVE_VEHICLE]: "#54cfff", [STATUS.REAL_OBJECT]: "#b69cff",
     [STATUS.PHOTO]: "#ffb454", [STATUS.VIRTUAL]: "#ffb454", [STATUS.UNVERIFIED]: "#ffd75e",
-    [STATUS.RECOGNIZED]: "#39e6a5", [STATUS.UNKNOWN]: "#ff5b65", [STATUS.NOT_CLEAR]: "#9aa7ad"
+    [STATUS.RECOGNIZED]: "#39e6a5", [STATUS.UNKNOWN]: "#ff5b65", [STATUS.NOT_CLEAR]: "#9aa7ad",
+    [STATUS.SPOOF]: "#ff8a3d", [STATUS.AI_UNAVAILABLE]: "#9aa7ad", [STATUS.CAMERA_ERROR]: "#9aa7ad"
   };
   function label(x, y, lines, color) {
     context.font = "700 11px system-ui, sans-serif";
@@ -256,13 +257,18 @@
       const matchStatus = !f.spoof && f.identity === STATUS.RECOGNIZED ? "recognized" : f.identity === STATUS.UNKNOWN ? "unknown" : "unverified";
       syncFaces.push({ match_status: matchStatus,
         normalized_box: { x1: f.bbox[0] / d.width, y1: f.bbox[1] / d.height, x2: (f.bbox[0] + f.bbox[2]) / d.width, y2: (f.bbox[1] + f.bbox[3]) / d.height } });
-      const color = f.spoof ? COLORS[STATUS.PHOTO] : COLORS[f.identity] || COLORS[STATUS.UNVERIFIED];
-      const idLine = f.spoof ? STATUS.PHOTO : (f.identity === STATUS.RECOGNIZED ? STATUS.RECOGNIZED + " • " + f.name : f.identity);
+      const spoofed = f.identity === STATUS.SPOOF;
+      const color = spoofed ? COLORS[STATUS.SPOOF] : f.spoof ? COLORS[STATUS.PHOTO] : COLORS[f.identity] || COLORS[STATUS.UNVERIFIED];
+      const idLine = spoofed ? STATUS.SPOOF : f.spoof ? STATUS.PHOTO : (f.identity === STATUS.RECOGNIZED ? STATUS.RECOGNIZED + " • " + f.name : f.identity);
       const lines = [idLine];
-      if (!f.spoof && f.identity !== STATUS.NOT_CLEAR) lines.push(f.mask);
+      if (!f.spoof && !spoofed && f.identity !== STATUS.NOT_CLEAR && f.identity !== STATUS.AI_UNAVAILABLE && f.identity !== STATUS.CAMERA_ERROR) lines.push(f.mask);
       const [x, y] = box(f.bbox, color, f.identity !== STATUS.RECOGNIZED && f.identity !== STATUS.UNKNOWN);
       label(x, y, lines, color);
       for (const category of f.alerts) {
+        if (category === "spoof_suspected" && spoofed) {
+          offer({ category, trackId: "f" + f.id, live: false, confidence: 0.6, status: STATUS.SPOOF, subject: "SPOOF" });
+          continue;
+        }
         if (f.identity !== STATUS.UNKNOWN || !["unknown_person", "unknown_no_mask"].includes(category)) continue;
         const conf = category === "unknown_person" ? f.identityConfidence : Math.min(f.identityConfidence, f.maskConfidence);
         offer({
@@ -373,6 +379,7 @@
   function onSourceError() {
     running = false; if (timer) clearTimeout(timer);
     releaseVisionOwner(); clearAll(); setState("error", "CAMERA STREAM ERROR • AI PAUSED");
+    offer({ category: "camera_failure", trackId: "camera", status: "CAMERA ERROR", confidence: 1, subject: "CAMERA" });
   }
   function findSource() {
     const element = document.getElementById("roverRealCamera");
