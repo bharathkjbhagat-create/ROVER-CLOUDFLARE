@@ -26,7 +26,7 @@
 - `src/app.py`, `src/worker.py`, `src/face_enrollment_store.py`
 - `scripts/check_performance_budget.py`, `scripts/bench_face_pipeline.js`, `scripts/calibrate_face_threshold.py`, `scripts/fetch_face_models.py`
 - Face-AI logic, storage, manifest, retention, static, and stub-browser tests under `tests/`
-- `docs/FACE_ARCFACE_DEPLOY.md`, `docs/FACE_MODEL_LICENSES.md`, this report
+- `.github/workflows/security-regression-tests.yml`, `.github/workflows/performance-validation.yml` (face suites and isolated browser dependencies), `docs/FACE_ARCFACE_DEPLOY.md`, `docs/FACE_MODEL_LICENSES.md`, this report
 - Removed the PR's YuNet/SFace-only gate and its stale migration/evidence documents because that model path did not implement the PDF's SCRFD/ArcFace requirement.
 
 ## Verification on this checkout
@@ -42,6 +42,15 @@
 | Frontend asset build | Passed | Existing embedded WebP assets externalized |
 | JavaScript syntax and diff whitespace | Passed | Changed browser scripts; `git diff --check` |
 
+
+## Latest PR workflow status
+
+- Checked PR head: `35bd1bf17ec60d7cc9827cd9ee750a83a66ed610`.
+- GitHub software/security regression workflow: passed, including browser tests with stubs and full Python test discovery.
+- GitHub frontend performance workflow: passed.
+- Read-only browser audit: passed.
+- Cloudflare Workers Builds preview: failed before preview became available. The build command runs `npx wrangler preview` without bundling the Python Workers SDK used by the existing `workers.wsgi` Flask adapter. Without the SDK it fails with `No module named 'workers'`; a temporary built-in SDK flag removed `wsgi`, so that config change was reverted. This is a build-environment/configuration gap, not evidence of a production deployment. The repository's existing secure-preview workflow uses PyWrangler, but it is scoped to a different branch and did not run for this PR.
+- No Cloudflare preview runtime or Durable Object migration was verified. No production deployment was performed.
 The Flask browser harness does not implement Cloudflare Durable Object WebSockets. Its expected local WebSocket 400 is isolated in the browser test; the live Worker's WebSocket behavior remains unverified.
 
 ## Not verified / acceptance remains incomplete
