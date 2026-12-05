@@ -15,4 +15,4 @@ assert.equal(gate.cosine([1, 0], [1, 0]), 1);
 assert.equal(gate.cosine([1, 0], [0, 1]), 0);
 assert.throws(() => gate.compare({ meta: { model: "sface", revision: "r1", preprocessing: "p1", dimension: 2 }, vector: [1, 0] }, { meta: { model: "arcface", revision: "r1", preprocessing: "p1", dimension: 2 }, vector: [1, 0] }), /cross_model_embedding_rejected/);
 assert.throws(() => gate.cosine([NaN], [1]), /embedding_non_finite/);
-console.log("face-model-gate: 6 assertions passed");
+console.log("face-model-gate: 7 assertions passed");
