@@ -52,9 +52,12 @@ embeddings; they are not operator alerts, to avoid alert fatigue.
 1. **Licence first.** InsightFace pretrained weights (`det_500m`, `w600k_mbf`) are published for non-commercial research.
    For commercial use obtain a licence or substitute licensed models (same file names, or edit `face-model-config.js`).
    Verify code *and* weight licence, redistribution/public hosting and attribution for every model, including any anti-spoof model.
-2. `python3 scripts/fetch_face_models.py --i-have-license` (optionally `--antispoof-file your.onnx`) writes
+2. After confirming rights for the exact weights, redistribution, public hosting and intended use, run
+   `python3 scripts/fetch_face_models.py --i-have-license` (optionally `--antispoof-file your.onnx`). This writes
    `public/models/face/{det_500m,w600k_mbf[,antispoof]}.onnx` + `manifest.json` (SHA-256 per file; each <= 25 MiB Cloudflare asset limit).
-   The manifest is written with `licenseAcknowledged=false` unless you pass the flag; the browser refuses to load otherwise.
+   The script now refuses to put model files under `public/` without the explicit acknowledgement: the website serves static files
+   regardless of the manifest's inference gate. For private research/testing without publication rights, choose an output outside
+   `public/`, for example `--out .model-cache/private-face-test`; its manifest remains unacknowledged and the website will not load it.
 3. `scripts/run_all_tests.sh`, commit **including** `public/models/face/*`, deploy with your existing workflow. No new secrets, bindings or buttons.
 4. Open the dashboard as admin: bar shows `ARCFACE LOADING` then `ARCFACE n/m`. Without step 2 the site behaves exactly as before.
 5. After deploy, test the **live** URL (camera permission, model load on a cold cache, refresh, offline/online) on each target device.

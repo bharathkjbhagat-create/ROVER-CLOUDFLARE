@@ -13,8 +13,9 @@
 
 - Scope followed: non-UI face-AI implementation and verification only. No dashboard layout, controls, or styles were changed in this follow-up; the existing workflow remains the integration point.
 - The additionally supplied file named `ROVER-CLOUDFLARE-DEFENX-FaceAI-Complete.zip` was not a ZIP archive. Its contents were an HTML cookie-check page, so it supplied no source files to inspect or integrate. No code was copied from it.
-- Rechecked non-UI regression suites on this checkout: face-AI JavaScript logic 47/47 passed; focused Python face-AI tests 32/32 passed with the project's `dev` dependency group.
+- Rechecked non-UI regression suites on this checkout: face-AI JavaScript logic 47/47 passed; focused Python face-AI tests 35/35 passed with the project's `dev` dependency group.
 - The first focused Python test attempt used the system interpreter, which does not include Flask, and failed during test discovery. Re-running with the repository's configured `dev` environment passed; this was an environment selection error, not a failing face-AI test.
+- Fixed model packaging so the fetch script refuses to copy weights into the publicly served `public/` tree without explicit deployment-rights acknowledgement, and refuses before downloading in that case. Private research/test output outside `public/` remains available with an unacknowledged manifest, which the website will not load. Added regression coverage for both paths.
 - Model weights and the remaining external acceptance evidence listed below are still unavailable; the code does not claim real inference.
 
 ## Implemented

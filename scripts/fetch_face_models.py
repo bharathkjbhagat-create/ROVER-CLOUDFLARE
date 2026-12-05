@@ -21,6 +21,7 @@ import hashlib
 import io
 import json
 import sys
+import tempfile
 import urllib.request
 import zipfile
 from pathlib import Path
@@ -31,6 +32,26 @@ FILES = ("det_500m.onnx", "w600k_mbf.onnx")  # SCRFD-500M with keypoints, Mobile
 ANTISPOOF_FILE = "antispoof.onnx"             # optional, supplied by the operator
 URL = "https://github.com/deepinsight/insightface/releases/download/v0.7/buffalo_s.zip"
 MAX_ASSET_BYTES = 25 * 1024 * 1024 - 1024  # Cloudflare Workers static-asset limit is 25 MiB per file
+
+
+def is_inside(path: Path, parent: Path) -> bool:
+    """Return whether path resolves below parent, including when the destination does not exist yet."""
+    try:
+        path.resolve().relative_to(parent.resolve())
+        return True
+    except ValueError:
+        return False
+
+
+def require_publication_acknowledgement(out: Path, acknowledged: bool) -> None:
+    """Never stage face weights in the publicly served tree without an explicit rights attestation."""
+    public_root = ROOT / "public"
+    if is_inside(out, public_root) and not acknowledged:
+        raise SystemExit(
+            "Refusing to write face-model weights under public/: the site serves those files even when the manifest "
+            "blocks inference. Verify rights for the exact weights, redistribution, public hosting and intended use, "
+            "then re-run with --i-have-license. For private research/testing, use --out outside public/."
+        )
 
 
 # What each file is. "licenseStatus" is ALWAYS written as unverified: this script cannot know your rights. The operator
@@ -46,6 +67,7 @@ MODEL_INFO = {
 
 
 def build_manifest(src: Path, out: Path, acknowledged: bool, antispoof: Path | None = None) -> dict:
+    require_publication_acknowledgement(out, acknowledged)
     out.mkdir(parents=True, exist_ok=True)
     files = {}
     stale = out / ANTISPOOF_FILE
@@ -84,17 +106,22 @@ def main(argv=None):
     ap.add_argument("--i-have-license", action="store_true", help="confirm you may deploy ALL of these weights")
     ap.add_argument("--out", type=Path, default=OUT)
     args = ap.parse_args(argv)
+    require_publication_acknowledgement(args.out, args.i_have_license)
     src = args.from_dir
     if src is None:
         print("Downloading", URL)
         with urllib.request.urlopen(URL, timeout=120) as resp:
             blob = resp.read()
-        src = ROOT / ".model-cache"
-        src.mkdir(exist_ok=True)
-        with zipfile.ZipFile(io.BytesIO(blob)) as z:
-            for name in FILES:
-                (src / name).write_bytes(z.read(name))
-    manifest = build_manifest(src, args.out, args.i_have_license, args.antispoof_file)
+        # Keep downloaded source weights out of the checkout and public tree. They are copied only to the
+        # explicitly selected output after the destination policy above has passed.
+        with tempfile.TemporaryDirectory(prefix="defenx-face-models-") as temp_dir:
+            src = Path(temp_dir)
+            with zipfile.ZipFile(io.BytesIO(blob)) as z:
+                for name in FILES:
+                    (src / name).write_bytes(z.read(name))
+            manifest = build_manifest(src, args.out, args.i_have_license, args.antispoof_file)
+    else:
+        manifest = build_manifest(src, args.out, args.i_have_license, args.antispoof_file)
     print(json.dumps(manifest, indent=2))
     if not manifest["licenseAcknowledged"]:
         print("\nManifest written with licenseAcknowledged=false: the site will NOT load these models until you re-run with --i-have-license.", file=sys.stderr)

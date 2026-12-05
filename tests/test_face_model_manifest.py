@@ -4,6 +4,7 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 spec = importlib.util.spec_from_file_location("fetch_face_models", ROOT / "scripts" / "fetch_face_models.py")
@@ -59,6 +60,40 @@ class ManifestTests(unittest.TestCase):
             (src / mod.FILES[1]).write_bytes(b"x" * (mod.MAX_ASSET_BYTES + 1))
             with self.assertRaises(SystemExit):
                 mod.build_manifest(src, Path(tmp) / "out", True)
+
+    def test_unacknowledged_weights_cannot_be_staged_under_public_assets(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp) / "repo"
+            public = repo / "public"
+            out = public / "models" / "face"
+            src = self.make(tmp)
+            with mock.patch.object(mod, "ROOT", repo):
+                with self.assertRaisesRegex(SystemExit, "site serves those files"):
+                    mod.build_manifest(src, out, False)
+            self.assertFalse(out.exists())
+
+    def test_explicit_rights_acknowledgement_allows_public_model_packaging(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp) / "repo"
+            out = repo / "public" / "models" / "face"
+            src = self.make(tmp)
+            with mock.patch.object(mod, "ROOT", repo):
+                manifest = mod.build_manifest(src, out, True)
+            self.assertTrue(manifest["licenseAcknowledged"])
+            self.assertTrue((out / "manifest.json").is_file())
+            self.assertTrue(all((out / name).is_file() for name in mod.FILES))
+
+    def test_default_download_refuses_publication_before_network_access(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp) / "repo"
+            (repo / "public").mkdir(parents=True)
+            out = repo / "public" / "models" / "face"
+            with mock.patch.object(mod, "ROOT", repo), mock.patch.object(mod, "OUT", out), \
+                 mock.patch.object(mod.urllib.request, "urlopen") as urlopen:
+                with self.assertRaisesRegex(SystemExit, "Refusing to write face-model weights"):
+                    mod.main([])
+                urlopen.assert_not_called()
+            self.assertFalse(out.exists())
 
     def test_worker_enforces_gate_and_integrity(self):
         # the gates live in the shared runtime module, which the worker must actually use
