@@ -6,8 +6,9 @@
   const HEX = /^[a-f0-9]{64}$/i;
   const SUPPORTED = { detector: "yunet", recognizer: "sface" };
   function validateManifest(m) {
+    if (!m || typeof m !== "object") return { ok: false, errors: ["manifest_object", "schema_version"] };
     const errors = [];
-    if (!m || m.schemaVersion !== 1) errors.push("schema_version");
+    if (m.schemaVersion !== 1) errors.push("schema_version");
     if (m.provider !== "opencv-zoo") errors.push("provider");
     if (!m.revision || !/^[0-9a-f]{7,40}$/i.test(m.revision)) errors.push("unpinned_revision");
     if (m.licenseAcknowledged !== true) errors.push("license_not_acknowledged");
