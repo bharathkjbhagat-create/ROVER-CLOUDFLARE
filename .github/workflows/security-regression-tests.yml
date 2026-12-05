@@ -61,14 +61,12 @@ jobs:
       - name: Run backend smoke tests
         run: uv run --with flask python tests/smoke.py
       - name: Install Playwright Chromium for browser tests
-        run: |
-          python -m pip install --disable-pip-version-check playwright
-          python -m playwright install --with-deps chromium
+        run: uv run --with playwright --with flask --with cryptography python -m playwright install --with-deps chromium
       - name: Run hosted YOLO mocked browser test
-        run: python tests/browser_hosted_yolo.py
+        run: uv run --with playwright --with flask --with cryptography python tests/browser_hosted_yolo.py
       - name: Run face-AI worker browser test (stub models)
-        run: python tests/browser_arcface.py
+        run: uv run --with playwright --with flask --with cryptography python tests/browser_arcface.py
       - name: Run dashboard face-AI integration test (stub models)
-        run: python tests/browser_face_e2e.py
+        run: uv run --with playwright --with flask --with cryptography python tests/browser_face_e2e.py
       - name: Run authentication and security regression tests
         run: uv run --with flask --with cryptography --with pg8000 --with fastapi --with httpx --with python-multipart --with opencv-contrib-python-headless --with numpy python -m unittest discover -s tests -p "test_*.py" -v
