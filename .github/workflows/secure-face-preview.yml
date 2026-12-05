@@ -4,11 +4,13 @@ on:
   push:
     branches:
       - security/face-enrollment-aes-gcm
+      - feat/free-face-models
     paths:
       - 'src/**'
       - 'public/**'
       - 'tests/**'
       - 'pyproject.toml'
+      - 'uv.lock'
       - 'requirements.txt'
       - 'wrangler.jsonc'
       - '.github/workflows/secure-face-preview.yml'
@@ -72,9 +74,21 @@ jobs:
           from pathlib import Path
           path = Path("wrangler.jsonc")
           config = json.loads(path.read_text(encoding="utf-8"))
+          production_hyperdrive = config.get("hyperdrive", [])
+          production_ratelimits = config.get("ratelimits", [])
+          preview = config.pop("previews", {})
           config["name"] = "defenx-face-aes-preview"
-          config.setdefault("vars", {})["ADMIN_USERNAME"] = os.environ["PREVIEW_ADMIN_USERNAME"].strip().upper()
+          config["vars"] = {**preview.get("vars", {}), "ADMIN_USERNAME": os.environ["PREVIEW_ADMIN_USERNAME"].strip().upper()}
+          for key in ("durable_objects", "ratelimits", "hyperdrive"):
+              if key in preview:
+                  config[key] = preview[key]
+          assert config["vars"].get("ENVIRONMENT") == "preview"
+          assert config.get("hyperdrive") == preview.get("hyperdrive")
+          assert config.get("ratelimits") == preview.get("ratelimits")
+          assert config.get("hyperdrive") != production_hyperdrive
+          assert config.get("ratelimits") != production_ratelimits
           path.write_text(json.dumps(config, indent=2) + "\n", encoding="utf-8")
+          print("Preview Worker bindings verified isolated from production.")
           PY
       - name: Prepare Cloudflare package inputs
         run: rm -f requirements.txt
