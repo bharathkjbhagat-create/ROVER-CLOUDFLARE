@@ -14,7 +14,7 @@ permissions:
 jobs:
   software-tests:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     env:
       UV_PYTHON: "3.13"
     steps:
@@ -30,7 +30,7 @@ jobs:
       - name: Build embedded frontend assets
         run: python scripts/build_assets.py
       - name: Validate Python source
-        run: python -m py_compile src/app.py src/worker.py src/biometric_crypto.py
+        run: python -m py_compile src/app.py src/worker.py src/face_enrollment_store.py src/biometric_crypto.py
       - name: Validate JavaScript
         run: |
           node --check public/app.js
@@ -41,7 +41,11 @@ jobs:
       - name: Validate full-screen monitor JavaScript
         run: node --check public/monitor.js
       - name: Validate face recognition JavaScript
-        run: node --check public/face-recognition.js
+        run: |
+          node --check public/face-recognition.js
+          node --check public/arcface-bridge.js
+      - name: Run face-AI logic tests (synthetic embeddings and stub runtime)
+        run: node --test tests/face_modules.test.js tests/face_pipeline.test.js tests/face_runtime.test.js tests/legacy_match.test.js tests/arcface.test.js
       - name: Validate face dashboard browser test
         run: node --check tests/face-dashboard-browser.mjs
       - name: Validate dashboard refinement browser test
@@ -56,11 +60,15 @@ jobs:
         run: pio run -e esp32dev
       - name: Run backend smoke tests
         run: uv run --with flask python tests/smoke.py
-      - name: Install Playwright Chromium for hosted YOLO browser test
+      - name: Install Playwright Chromium for browser tests
         run: |
           python -m pip install --disable-pip-version-check playwright
           python -m playwright install --with-deps chromium
       - name: Run hosted YOLO mocked browser test
         run: python tests/browser_hosted_yolo.py
+      - name: Run face-AI worker browser test (stub models)
+        run: python tests/browser_arcface.py
+      - name: Run dashboard face-AI integration test (stub models)
+        run: python tests/browser_face_e2e.py
       - name: Run authentication and security regression tests
         run: uv run --with flask --with cryptography --with pg8000 --with fastapi --with httpx --with python-multipart --with opencv-contrib-python-headless --with numpy python -m unittest discover -s tests -p "test_*.py" -v
