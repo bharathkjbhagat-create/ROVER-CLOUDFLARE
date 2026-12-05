@@ -15,7 +15,7 @@ permissions:
 jobs:
   frontend-performance:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -31,11 +31,16 @@ jobs:
       - name: Validate frontend JavaScript syntax
         run: node --check public/app.js
       - name: Validate browser AI vision JavaScript syntax
-        run: node --check public/ai-vision.js
+        run: |
+          node --check public/ai-vision.js
+          node --check public/arcface-bridge.js
+          node --check public/face-recognition.js
       - name: Validate full-screen monitor JavaScript syntax
         run: node --check public/monitor.js
       - name: Validate Python Worker syntax
-        run: python -m py_compile src/app.py src/worker.py
+        run: python -m py_compile src/app.py src/worker.py src/face_enrollment_store.py
+      - name: Run face-AI logic tests (synthetic embeddings and stub runtime)
+        run: node --test tests/face_modules.test.js tests/face_pipeline.test.js tests/face_runtime.test.js tests/legacy_match.test.js tests/arcface.test.js
       - name: Install uv
         run: python -m pip install --upgrade uv
       - name: Run backend smoke tests
