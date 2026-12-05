@@ -5,7 +5,7 @@
 - Repository: `bharathkjbhagat-create/ROVER-CLOUDFLARE`
 - Branch: `feat/free-face-models` (PR #111 remains a draft)
 - Starting branch revision: `0a825fd2ce31a763068c49e9f0071971be22f846`
-- Integrated revision: recorded in the PR head after the feature commit is pushed
+- Integrated code revision: `15fdba1` (`Integrate gated SCRFD ArcFace face pipeline`)
 - Feature code integrated on this branch; no merge or production deployment was performed.
 - This report separates tested code paths from real model and production evidence. All model-driven browser tests use stubs and synthetic inputs.
 
