@@ -250,6 +250,12 @@ class VisionBackendTests(unittest.TestCase):
         stored = rover_app._LOCAL_FACE_ENROLLMENTS[ident]
         self.assertTrue(stored["blob"].startswith("a256gcm.v1."))
         self.assertNotIn(JPEG[:40], stored["blob"])
+        payload = json.loads(rover_app.decrypt_biometric_bytes(
+            rover_app._face_data_key(), stored["blob"], rover_app._face_aad(ident)
+        ).decode("utf-8"))
+        self.assertEqual(payload["model"], rover_app.LEGACY_FACE_MODEL)
+        self.assertEqual(payload["descriptors"], [DESCRIPTOR])
+        self.assertEqual(payload["photos"], [JPEG])
 
     def test_unconsented_legacy_biometric_rows_are_purged_without_migration(self):
         self.db.faces.append({
