@@ -30,14 +30,21 @@ export class AntiSpoofAggregator {
 // challengeVerified: random live-action challenge passed.  antispoof: AntiSpoofAggregator verdict object or null
 // (model not loaded).  pictureCue: reason string when the face sits inside a screen/photo, else null.
 // A spoof indication from ANY source blocks "live" regardless of a passed challenge.
-export function fuseLiveness({ challengeVerified, antispoof, pictureCue, policy }) {
+export function fuseLiveness({ challengeVerified, antispoof, pictureCue, policy, required = false }) {
   const reasons = [];
   if (pictureCue) reasons.push('picture cue: ' + pictureCue);
   if (antispoof && antispoof.verdict === LIVENESS.SPOOF_SUSPECTED) reasons.push('anti-spoof model');
   if (reasons.length) return { live: false, spoof: true, verdict: LIVENESS.SPOOF_SUSPECTED, reasons };
   const passive = !!antispoof && antispoof.verdict === LIVENESS.LIVE_CANDIDATE;
-  const live = !!challengeVerified || (policy === 'passive_or_challenge' && passive);
-  return { live, spoof: false, verdict: live ? LIVENESS.LIVE_CANDIDATE : LIVENESS.UNVERIFIED, reasons: live ? [] : [challengeVerified === false && passive ? 'live action still required' : 'awaiting live action'] };
+  if (required && !passive) {
+    return { live: false, spoof: false, verdict: LIVENESS.UNVERIFIED,
+      reasons: [antispoof ? 'anti-spoof model not verified' : 'required anti-spoof model unavailable'] };
+  }
+  const live = required
+    ? (!!challengeVerified && passive)
+    : (!!challengeVerified || (policy === 'passive_or_challenge' && passive));
+  return { live, spoof: false, verdict: live ? LIVENESS.LIVE_CANDIDATE : LIVENESS.UNVERIFIED,
+    reasons: live ? [] : [required && !challengeVerified ? 'live action still required' : (challengeVerified === false && passive ? 'live action still required' : 'awaiting live action')] };
 }
 
 /* ---------------- MediaPipe Face Landmarker adapter ---------------- */
