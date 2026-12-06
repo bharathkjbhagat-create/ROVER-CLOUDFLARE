@@ -24,7 +24,11 @@ function landmarks(cx, cy, s, { eye = 1, mouth = 0, yaw = 0 } = {}) {
 const CX = 320, CY = 240;
 async function setup(people, { legacy = [], orphans = 0, antispoof = false, cfgPatch = null } = {}) {
   const m = await esm("face-matching.js"), { FacePipeline } = await esm("face-pipeline.js"), { FACE_CONFIG } = await esm("face-model-config.js"), { ARCFACE_TEMPLATE } = await esm("face-alignment.js");
-  const config = JSON.parse(JSON.stringify(FACE_CONFIG)); if (cfgPatch) cfgPatch(config);
+  const config = JSON.parse(JSON.stringify(FACE_CONFIG));
+  // These unit scenarios exercise decision logic with synthetic evidence; the dedicated production-gate test below
+  // verifies the default fail-closed configuration when no real CNN is available.
+  config.antispoof.required = false;
+  if (cfgPatch) cfgPatch(config);
   const model = { name: "sface", version: "v1", dim: 128 };
   const gallery = m.buildGallery(Object.entries(people).map(([name, v], i) => ({ id: "id" + i, name, sface: { model, quant: 127, descriptors: [m.quantize(v)] } })), "v1");
   const pipe = new FacePipeline({ config, core });
@@ -218,4 +222,16 @@ test("orphaned profile (legacy data purged AND ArcFace model changed): a live st
   const ok = await setup({ Alice: unit(1) });                        // control: with no orphan the same stranger IS unknown
   const w3 = warm(ok.pipe, (f) => [ok.face(noisy(stranger, 0.02, f))]);
   assert.equal(run(ok.pipe, (f) => [ok.face(noisy(stranger, 0.02, f + 90))], { frames: 60, t0: w3.t }).out[0].identity, core.STATUS.UNKNOWN);
+});
+
+
+test("production default fails closed without a validated anti-spoof CNN, even after a live-action challenge", async () => {
+  const alice = unit(1);
+  const s = await setup({ Alice: alice }, { cfgPatch: (c) => { c.antispoof.required = true; } });
+  const w = warm(s.pipe, (f) => [s.face(noisy(alice, 0.02, f))]);
+  const { out } = run(s.pipe, (f) => [s.face(noisy(alice, 0.02, f + 90))], { frames: 50, t0: w.t });
+  assert.equal(out[0].identity, core.STATUS.UNVERIFIED);
+  assert.equal(out[0].live, false);
+  assert.deepEqual(out[0].alerts, []);
+  assert.ok(out[0].reasons.some((reason) => reason.includes("anti-spoof")));
 });
