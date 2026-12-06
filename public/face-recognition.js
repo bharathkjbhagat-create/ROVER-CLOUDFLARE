@@ -11,7 +11,7 @@
   if (!core || !bar || !status || !count || !toggle) return;
   const $ = id => document.getElementById(id);
   const demoMode = location.pathname === "/demo" || new URLSearchParams(location.search).get("demo") === "1";
-  const a = () => window.DEFENX_ARCFACE;
+  const a = window.DEFENX_ARCFACE;
   let enrolled = [], wanted = true, lastFaces = [], storageMode = "none", working = false;
   const stats = { detectMs: 0, descriptorMs: 0, provider: "sface" };
   const esc = v => String(v == null ? "" : v).replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
@@ -27,18 +27,18 @@
       const { response, data } = await fetchJson("/api/face-enrollments");
       if (!response.ok || !data.ok || !["durable-object-encrypted", "server-encrypted"].includes(data.storage)) throw new Error("Encrypted enrollment storage unavailable");
       enrolled = data.enrollments || []; storageMode = "server";
-      if (a()) a().setGallery(enrolled);
+      if (a) a.setGallery(enrolled);
     } catch (_) { enrolled = []; storageMode = "none"; }
   }
   async function ensureModels() {
-    if (!a()) throw new Error("SFace bridge unavailable");
-    const ok = await a().start();
-    if (!ok || !a().usable()) throw new Error("SFace model unavailable");
-    return a();
+    if (!a) throw new Error("SFace bridge unavailable");
+    const ok = await a.start();
+    if (!ok || !a.usable()) throw new Error("SFace model unavailable");
+    return a;
   }
   function processPipeline(ctx) {
-    const bridge = a();
-    if (!bridge || !bridge.usable() || working) return lastFaces;
+    const bridge = a;
+    if (!bridge || !a.usable() || working) return lastFaces;
     working = true;
     return bridge.analyzeFrame(ctx.source, ctx.now).then(() => {
       if (!bridge.usable()) return lastFaces;
@@ -60,14 +60,14 @@
       row.append(name, detail); list.appendChild(row);
     }
   }
-  function reset() { if (a() && a().pipeline()) a().pipeline().reset(); lastFaces = []; count.textContent = "0"; renderList([]); }
+  function reset() { if (a && a.pipeline()) a.pipeline().reset(); lastFaces = []; count.textContent = "0"; renderList([]); }
   function liveFaceInside(box, now) {
     return lastFaces.some(f => f.live && now - f.at < 2500 && f.bbox[0] + f.bbox[2] / 2 >= box[0] && f.bbox[0] + f.bbox[2] / 2 <= box[0] + box[2] && f.bbox[1] + f.bbox[3] / 2 >= box[1] && f.bbox[1] + f.bbox[3] / 2 <= box[1] + box[3]);
   }
   async function upgradeSFaceEnrollment(id, canvases) {
     const bridge = await ensureModels(), descriptors = [];
     for (const canvas of canvases) {
-      const result = await bridge.embedCanvas(canvas);
+      const result = await a.embedCanvas(canvas);
       if (!result.ok) throw new Error("SFace could not verify a clear single face in the reference image.");
       descriptors.push(result.quant);
     }
@@ -80,7 +80,7 @@
   }
   window.DEFENX_FACE = {
     upgradeEnrollment: upgradeSFaceEnrollment,
-    active: () => !demoMode && storageMode === "server" && wanted && !!(a() && a().usable()),
+    active: () => !demoMode && storageMode === "server" && wanted && !!(a && a.usable()),
     process: processPipeline, reset, liveFaceInside, ensureModels, boot: ensureModels, refresh: () => {},
     stats, runtime: null, enrolledCount: () => enrolled.length,
     reloadEnrollments: async () => { await loadEnrollments(); }, get faces() { return lastFaces; }
@@ -159,6 +159,6 @@
     try { await loadEnrollments(); await ensureModels(); setState("FACE ID LIVE • SFace", "active"); }
     catch (_) { setState("SFACE AI UNAVAILABLE", "error"); }
   });
-  bindEnrollmentUi(); loadEnrollments().then(() => { if (a()) a().setGallery(enrolled); });
+  bindEnrollmentUi(); loadEnrollments().then(() => { if (a) a.setGallery(enrolled); });
   setState(demoMode ? "FACE ID DISABLED IN DEMO MODE" : "WAITING FOR LIVE CAMERA", demoMode ? "demo" : "waiting");
 })();
