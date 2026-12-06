@@ -51,10 +51,12 @@ def main():
               document.head.appendChild(bridgeScript);
               await new Promise((resolve,reject)=>{bridgeScript.onload=resolve;bridgeScript.onerror=()=>reject(new Error('bridge script failed'))});
               const bridge = window.DEFENX_ARCFACE;
+              let timeoutHandle;
               const started = await Promise.race([
                 bridge.start(),
-                new Promise(resolve=>setTimeout(()=>resolve(false),90000))
+                new Promise(resolve=>{timeoutHandle=setTimeout(()=>resolve(false),90000)})
               ]);
+              clearTimeout(timeoutHandle);
               const usable = bridge.usable();
               const video = document.createElement('video');
               const cameraCanvas = document.createElement('canvas');
@@ -62,10 +64,13 @@ def main():
               const stream = cameraCanvas.captureStream(12);
               video.srcObject = stream;
               await video.play();
+              if (video.readyState < 2 || !video.videoWidth) await new Promise((resolve,reject)=>{
+                const timeout=setTimeout(()=>reject(new Error('test video did not produce frames')),10000);
+                video.addEventListener('loadeddata',()=>{clearTimeout(timeout);resolve()},{once:true});
+              });
               const frameResult = await bridge.analyzeFrame(video, performance.now());
               const tag = bridge.modelTag();
               stream.getTracks().forEach(track=>track.stop());
-              worker.terminate();
               return {cv:!!engine.cv, detections:detections.length, embeddingLength:embedding.length, norm, bridgeStarted:started, bridgeUsable:usable, bridgeStatus:bridge.state().status, workerModel:tag.name, workerDimension:tag.dim, workerFrame:!!frameResult};
             }""")
             browser.close()
