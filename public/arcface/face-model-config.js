@@ -17,7 +17,8 @@ export const FACE_CONFIG = {
     // Until one is approved, challenge-only evidence cannot authenticate or trigger unknown-person alerts.
     required: true,
     file: 'antispoof.onnx', inputSize: 80, cropScale: 2.7, channelOrder: 'bgr', pixelScale: 1,
-    mean: [0, 0, 0], std: [1, 1, 1], output: 'softmax3', liveIndex: 1,
+    mean: [0, 0, 0], std: [1, 1, 1], output: 'softmax3', liveIndex: 0, // pinned MiniFASNet-V2 class order: [live, print-attack, replay-attack]
+
     liveThreshold: 0.8, spoofThreshold: 0.4, minObservations: 3, windowMs: 6000,
   },
   frame: {
