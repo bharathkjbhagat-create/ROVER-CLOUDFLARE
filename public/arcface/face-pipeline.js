@@ -173,7 +173,7 @@ export class FacePipeline {
       const pictureCue = isSpoofed ? isSpoofed(bbox) : null;
       const anti = this.antispoofActive ? d.spoof.verdict(now) : null;
       const challengeOk = d.live.verified(now);
-      const liveness = fuseLiveness({ challengeVerified: challengeOk, antispoof: anti, pictureCue, policy });
+      const liveness = fuseLiveness({ challengeVerified: challengeOk, antispoof: anti, pictureCue, policy, required: this.cfg.antispoof.required === true });
       const temporal = this._temporal(d, now);
       const decision = decideFace({ health, quality: d.quality, temporal, liveness, mask: d.mask });
       d.decisive = temporal.state === TEMPORAL.RECOGNIZED || temporal.state === TEMPORAL.UNKNOWN;
