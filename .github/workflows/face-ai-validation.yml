@@ -3,24 +3,9 @@ name: DEFENX face-AI validation
 on:
   pull_request:
     branches: [main]
-    paths:
-      - "public/arcface/**"
-      - "docs/FACE_*"
-      - "scripts/verify_face_release_readiness.py"
-      - "scripts/calibrate_face_threshold.py"
-      - "tests/face_*.test.js"
-      - "tests/test_face_release_readiness.py"
-      - ".github/workflows/face-ai-validation.yml"
   push:
     branches: [feature/defenx-face-acceptance-gates]
-    paths:
-      - "public/arcface/**"
-      - "docs/FACE_*"
-      - "scripts/verify_face_release_readiness.py"
-      - "scripts/calibrate_face_threshold.py"
-      - "tests/face_*.test.js"
-      - "tests/test_face_release_readiness.py"
-      - ".github/workflows/face-ai-validation.yml"
+  workflow_dispatch:
 
 permissions:
   contents: read
