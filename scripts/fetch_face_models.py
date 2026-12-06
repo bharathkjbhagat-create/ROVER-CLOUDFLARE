@@ -69,6 +69,21 @@ def build_manifest(src: Path, out: Path) -> dict:
             shutil.copyfile(path, target)
         files[name] = {"sha256": actual, "bytes": target.stat().st_size, **MODEL_INFO[name],
                        "licenseStatus": "APPROVED - pinned upstream license file"}
+    # Optional MiniFASNet-V2 candidate is separately downloaded and pinned. Listing its exact
+    # provenance here lets the runtime integrity gate verify it when the asset is installed;
+    # this does NOT mean the production worker currently loads or uses the CNN.
+    files["minifasnet_v2.onnx"] = {
+        "sha256": "d7b3cd9ba8a7ceb13baa8c4720902e27ca3112eff52f926c08804af6b6eecc7b",
+        "bytes": 1744116,
+        "model": "MiniFASNet-V2 2.7_80x80 ONNX export",
+        "role": "candidate presentation-attack classification; not active in worker",
+        "origin": "garciafido/minifasnet-v2-anti-spoofing-onnx at d29c87568ca9b5662da803b10f217c4db20b142b; upstream weights from minivision-ai/Silent-Face-Anti-Spoofing",
+        "codeLicense": "Apache-2.0", "weightsLicense": "Apache-2.0",
+        "licenseUrl": "https://huggingface.co/garciafido/minifasnet-v2-anti-spoofing-onnx/blob/d29c87568ca9b5662da803b10f217c4db20b142b/LICENSE",
+        "licenseStatus": "CANDIDATE - pinned Apache-2.0 license and hash; training-data/use-case validation still required",
+        "input": {"shape": [1, 3, 80, 80], "dtype": "float32", "color": "BGR", "range": [0.0, 1.0]},
+        "output": {"classes": ["live", "print-attack", "replay-attack"], "liveIndex": 0}
+    }
     version = "opencv-zoo-yunet-sface-" + files[FILES[1]]["sha256"][:12]
     manifest = {"version": version, "licenseAcknowledged": True, "licenseId": "MIT+Apache-2.0",
                 "licenseNote": "Model weights are published with MIT (YuNet) and Apache-2.0 (SFace) license notices; see docs/FACE_MODEL_LICENSES.md and public/vendor/opencv-5.0.0-LICENSE.txt. The local MediaPipe runtime is @mediapipe/tasks-vision@0.10.21 (Apache-2.0); its license and package attribution are in public/vendor/mediapipe/.",
