@@ -2676,14 +2676,21 @@ def face_enrollments_list():
                         or any(item is None for item in embeddings)
                         or any(item is None for item in photos)):
                     raise BiometricCryptoError("biometric_record_invalid")
+                backup = payload.get("legacy_backup") or {}
+                legacy_values = [] if payload.get("legacy_removed") else (backup.get("descriptors") if isinstance(backup.get("descriptors"), list) else [])
+                legacy_values = [_valid_descriptor(item) for item in legacy_values]
+                if any(item is None for item in legacy_values):
+                    raise BiometricCryptoError("biometric_record_invalid")
                 items.append({
                     "id": enrollment_id, "profileId": enrollment_id, "name": name,
                     "model": "arcface",
                     "modelVersion": str(payload.get("modelVersion") or "arcface-w600k-mbf-v2"),
                     "enrollmentVersion": 2,
                     "embeddings": embeddings,
+                    "arcface": {"model": {"name": "arcface", "version": payload.get("modelVersion"), "dim": 512}, "descriptors": embeddings},
+                    "descriptors": legacy_values, "descriptor": legacy_values[0] if legacy_values else None,
                     "photo_count": len(photos),
-                    "hasLegacyBackup": bool(payload.get("legacy_backup")),
+                    "hasLegacyBackup": bool(legacy_values),
                     "requiresReenrollment": len(photos) == 0,
                     "created_at": row.get("created_at"), "retention_expired": retention_expired,
                     "legacy_removed": bool(payload.get("legacy_removed")),
