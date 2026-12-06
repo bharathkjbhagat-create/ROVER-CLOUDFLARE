@@ -73,3 +73,12 @@ The remaining items require rights evidence, authorized biometric test data, phy
 ### Next code integration boundary
 
 Before enabling anti-spoof acceptance, vendor/pin a browser-compatible ONNX Runtime Web build and its required WASM binaries under the project's static asset constraints; add the MiniFASNet file and exact license/hash metadata to the production manifest; implement the model-specific input normalization and output class mapping in the worker; connect per-face scores to `FacePipeline`; and add real-model worker tests. Until all of those steps and authorized attack-set validation pass, keep `antispoof.required = true` and do not enable identity acceptance or unknown-person alerts.
+
+## Follow-up implementation — 2026-12-06 (MiniFASNet metadata audit)
+
+- Verified the pinned MiniFASNet-V2 ONNX model card, exact repository revision, model SHA-256, byte size, 80×80 BGR float32 input, and three-class output order. The published class order is `[live, print-attack, replay-attack]`, so the live class index is **0**.
+- Corrected the candidate adapter configuration from live index 1 to live index 0. This is a metadata/preprocessing correction only; it does not activate CNN inference.
+- Added the candidate model's pinned SHA-256, size, source revision, Apache-2.0 license URL, input contract, and class order to the checked-in face manifest and to `scripts/fetch_face_models.py`, so regenerating the manifest no longer drops this provenance record.
+- Added a regression test asserting the manifest's candidate hash/size/class order and checking that the active worker still does not claim to instantiate `AntiSpoofEngine`.
+- The candidate remains explicitly marked **CANDIDATE**, not approved for production. The ONNX Runtime Web JS/WASM runtime is still not vendored, the worker still does not load this model, and no real attack-set/device evaluation has been performed. Do not infer active anti-spoofing from the manifest entry or passing metadata tests.
+- The third-party model card and Apache-2.0 file are pinned at [the model card](https://huggingface.co/garciafido/minifasnet-v2-anti-spoofing-onnx) and [the exact revision's license](https://huggingface.co/garciafido/minifasnet-v2-anti-spoofing-onnx/blob/d29c87568ca9b5662da803b10f217c4db20b142b/LICENSE). The license permits reproduction and redistribution subject to its terms, but the license declaration alone does not establish training-data rights, suitability, fairness, or anti-spoof effectiveness for DEFENX.
