@@ -76,10 +76,12 @@ def new_page(browser, port, manifest, fail_first=False, with_antispoof=True, ort
     ctx.route("**/models/face/manifest.json", manifest_route)
     edits = ([FAST_RETRY] if fast_retry else []) + ([ROI_ON] if roi else [])
     def cfg_route(r):
-        resp = r.fetch()
-        body = resp.text()
+        # Read the fixture from disk instead of fetching it through the test server again. This avoids
+        # a second loopback request from Playwright's route handler, which can be refused on Windows
+        # after the intentionally-aborted model network tests.
+        body = (PUBLIC / "arcface" / "face-model-config.js").read_text(encoding="utf-8")
         for old, new in edits: body = body.replace(old, new)
-        r.fulfill(response=resp, body=body)
+        r.fulfill(status=200, content_type="text/javascript", body=body)
     if edits: ctx.route("**/arcface/face-model-config.js", cfg_route)
     if insecure:
         ctx.add_init_script("Object.defineProperty(window, 'isSecureContext', { value: false, configurable: true });")
@@ -257,7 +259,7 @@ def roi_case(browser, port, manifest):
     }""")
     rois = [x for x in r["rows"] if x["roi"]]
     assert r["cfg"]["enabled"] is True and len(rois) >= 1 and r["stats"]["roiFrames"] == len(rois), (len(rois), r["stats"])
-    assert r["rows"][0]["roi"] is None                                                   # nothing tracked yet: full frame
+    assert r["rows"][0]["roi"] is None, r["rows"][0]                                    # nothing tracked yet: full frame
     for x in rois:
         roi = x["roi"]; k = min(640 / roi["w"], 640 / roi["h"])                           # stub always reports a box at 256..384 in network pixels
         want = [roi["x"] + 256 / k, roi["y"] + 256 / k, roi["x"] + 384 / k, roi["y"] + 384 / k]

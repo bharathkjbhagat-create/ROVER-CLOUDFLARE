@@ -3,12 +3,23 @@
 ## Repository and status
 
 - Repository: `bharathkjbhagat-create/ROVER-CLOUDFLARE`
-- Branch: `feat/free-face-models` (PR #111 remains a draft)
+- Current task branch: `feature/defenx-face-recognition-pdf-spec` (created from `main`)
+- Source implementation branch reviewed and integrated: `feat/free-face-models` (PR #111 remains a draft)
 - Starting branch revision: `0a825fd2ce31a763068c49e9f0071971be22f846`
 - Integrated code revision: `15fdba1` (`Integrate gated SCRFD ArcFace face pipeline`)
 - Latest non-UI safety fix: `0406d2891fc5f6aa1e33caeb71f7f801cdc82a32` (`Prevent unlicensed face weights from public staging`)
-- Feature code integrated on this branch; no merge or production deployment was performed.
+- This task branch merges the reviewed feature branch into the audited default-branch revision `f96e6264b201a6e8beb0d19e1431d37cdd9fdbcf`. The integration remains a local feature branch; no production deployment or secrets changes were made.
 - This report separates tested code paths from real model and production evidence. All model-driven browser tests use stubs and synthetic inputs.
+
+## Current task verification (2026-12-06)
+
+- The complete Python suite passed locally: **272 passed, 0 failed**.
+- Face-AI JavaScript unit tests passed: **47 passed, 0 failed**.
+- ArcFace worker browser tests passed: **14/14** after making the browser-test fixture serve its configuration file directly on Windows rather than refetching through a loopback route.
+- Full dashboard face-AI browser test passed: **27/27**. It uses a synthetic camera, stub inference models, and a local Flask server; it does not validate biometric accuracy or a live Cloudflare Worker.
+- Smoke checks, Python compilation, and frontend source-size budgets passed.
+- Official license review is recorded in [`FACE_MODEL_LICENSES.md`](FACE_MODEL_LICENSES.md). No pretrained SCRFD/ArcFace or anti-spoof weights are bundled or authorized, so the new pipeline remains fail-closed until rights are established.
+- Production deployment, real-weight inference, representative-device performance, and production-data migration remain unverified; the final acceptance criteria are therefore not met.
 
 ## Follow-up audit (2026-12-05)
 
