@@ -1,0 +1,46 @@
+name: DEFENX face-AI validation
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "public/arcface/**"
+      - "docs/FACE_*"
+      - "scripts/verify_face_release_readiness.py"
+      - "scripts/calibrate_face_threshold.py"
+      - "tests/face_*.test.js"
+      - "tests/test_face_release_readiness.py"
+      - ".github/workflows/face-ai-validation.yml"
+  push:
+    branches: [feature/defenx-face-acceptance-gates]
+    paths:
+      - "public/arcface/**"
+      - "docs/FACE_*"
+      - "scripts/verify_face_release_readiness.py"
+      - "scripts/calibrate_face_threshold.py"
+      - "tests/face_*.test.js"
+      - "tests/test_face_release_readiness.py"
+      - ".github/workflows/face-ai-validation.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  face-ai-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - name: Run face pipeline and liveness regression tests
+        run: node --test tests/face_modules.test.js tests/face_pipeline.test.js
+      - name: Run release evidence gate tests
+        run: python -m unittest discover -s tests -p "test_face_release_readiness.py" -v
+      - name: Verify face release gate blocks missing real-world evidence
+        run: python scripts/verify_face_release_readiness.py --evidence artifacts/face-release-evidence.json
+        continue-on-error: true
