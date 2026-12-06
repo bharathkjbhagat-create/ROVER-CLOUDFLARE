@@ -49,19 +49,6 @@
       "weightsLicense": "Apache-2.0",
       "licenseUrl": "https://storage.googleapis.com/mediapipe-assets/Model%20Card%20MediaPipe%20Face%20Mesh%20V2.pdf",
       "licenseStatus": "APPROVED - pinned upstream license file"
-    },
-    "minifasnet_v2.onnx": {
-      "sha256": "d7b3cd9ba8a7ceb13baa8c4720902e27ca3112eff52f926c08804af6b6eecc7b",
-      "bytes": 1744116,
-      "model": "MiniFASNet-V2 2.7_80x80 ONNX export",
-      "role": "candidate presentation-attack classification; not active in worker",
-      "origin": "garciafido/minifasnet-v2-anti-spoofing-onnx at d29c87568ca9b5662da803b10f217c4db20b142b; upstream weights from minivision-ai/Silent-Face-Anti-Spoofing",
-      "codeLicense": "Apache-2.0",
-      "weightsLicense": "Apache-2.0",
-      "licenseUrl": "https://huggingface.co/garciafido/minifasnet-v2-anti-spoofing-onnx/blob/d29c87568ca9b5662da803b10f217c4db20b142b/LICENSE",
-      "licenseStatus": "CANDIDATE - pinned Apache-2.0 license and hash; training-data/use-case validation still required",
-      "input": { "shape": [1, 3, 80, 80], "dtype": "float32", "color": "BGR", "range": [0.0, 1.0] },
-      "output": { "classes": ["live", "print-attack", "replay-attack"], "liveIndex": 0 }
     }
   },
   "runtimes": {
@@ -72,6 +59,41 @@
       "licenseFile": "public/vendor/mediapipe/LICENSE.txt",
       "noticeFile": "public/vendor/mediapipe/NOTICE.txt",
       "upstreamNoticeIncluded": false
+    }
+  },
+  "candidates": {
+    "minifasnet_v2_onnx": {
+      "sha256": "d7b3cd9ba8a7ceb13baa8c4720902e27ca3112eff52f926c08804af6b6eecc7b",
+      "bytes": 1744116,
+      "model": "MiniFASNet-V2 2.7_80x80 ONNX export",
+      "role": "candidate presentation-attack classification; not active in worker",
+      "origin": "garciafido/minifasnet-v2-anti-spoofing-onnx at d29c87568ca9b5662da803b10f217c4db20b142b; upstream weights from minivision-ai/Silent-Face-Anti-Spoofing",
+      "codeLicense": "Apache-2.0",
+      "weightsLicense": "Apache-2.0",
+      "licenseUrl": "https://huggingface.co/garciafido/minifasnet-v2-anti-spoofing-onnx/blob/d29c87568ca9b5662da803b10f217c4db20b142b/LICENSE",
+      "licenseStatus": "CANDIDATE - pinned Apache-2.0 license and hash; training-data/use-case validation still required",
+      "input": {
+        "shape": [
+          1,
+          3,
+          80,
+          80
+        ],
+        "dtype": "float32",
+        "color": "BGR",
+        "range": [
+          0,
+          1
+        ]
+      },
+      "output": {
+        "classes": [
+          "live",
+          "print-attack",
+          "replay-attack"
+        ],
+        "liveIndex": 0
+      }
     }
   }
 }
