@@ -213,10 +213,28 @@
 
   class Liveness {
     constructor(random = Math.random) {
+      this.random = random;
       this.eyes = []; this.closed = false; this.mouthOpen = false; this.turn = null;
+      this.challenge = []; this.challengeIndex = 0; this.challengeAt = 0;
+      this.challengeStartedAt = null; this.lastUpdateAt = null;
+      this._newChallenge();
+    }
+    _newChallenge() {
       const cues = ["blink", "mouth", "turn_left", "turn_right"];
-      for (let i = cues.length - 1; i > 0; i--) { const j = Math.floor(random() * (i + 1)); [cues[i], cues[j]] = [cues[j], cues[i]]; }
-      this.challenge = cues.slice(0, 3); this.challengeIndex = 0; this.challengeAt = 0;
+      for (let i = cues.length - 1; i > 0; i--) {
+        const j = Math.floor(this.random() * (i + 1));
+        [cues[i], cues[j]] = [cues[j], cues[i]];
+      }
+      // Three random actions from four always include a head turn.
+      this.challenge = cues.slice(0, 3);
+      this.challengeIndex = 0; this.challengeAt = 0;
+      this.challengeStartedAt = null;
+      this.eyes = []; this.closed = false; this.mouthOpen = false; this.turn = null;
+    }
+    _reset(now) {
+      this._newChallenge();
+      this.challengeStartedAt = now;
+      this.lastUpdateAt = now;
     }
     accept(cue, now) {
       if (this.challenge[this.challengeIndex] !== cue) return;
@@ -224,6 +242,11 @@
     }
     prompt() { return this.challenge[this.challengeIndex] || null; }
     update(pts, now) {
+      if (!Array.isArray(pts) || pts.length < 68 || !Number.isFinite(now)) return;
+      if (this.challengeStartedAt === null) this.challengeStartedAt = now;
+      // A challenge must be completed promptly; an old partial sequence cannot be resumed later.
+      if (this.challengeIndex < this.challenge.length && now - this.challengeStartedAt > 20000) this._reset(now);
+      this.lastUpdateAt = now;
       const e = eyeAspect(pts), m = mouthAspect(pts);
       this.eyes.push(e); if (this.eyes.length > 90) this.eyes.shift();
       const sorted = [...this.eyes].sort((a, b) => a - b), base = sorted[Math.floor(sorted.length * 0.75)] || e;
@@ -241,7 +264,22 @@
       if (side) this.turn = side;
       else if (this.turn) { this.accept("turn_" + this.turn, now); this.turn = null; }
     }
-    verified(now) { if (this.challengeIndex === this.challenge.length && now - this.challengeAt > T.livenessHoldMs) { this.challengeIndex = this.challengeAt = 0; this.eyes = []; this.closed = this.mouthOpen = false; this.turn = null; } return this.challengeIndex === this.challenge.length && this.challengeAt > 0; }
+    verified(now) {
+      // Missing/stalled landmarks invalidate the pass; a resumed stream must complete a fresh challenge.
+      if (this.lastUpdateAt === null || now - this.lastUpdateAt > 1200) {
+        if (this.challengeIndex > 0) this._reset(now);
+        return false;
+      }
+      if (this.challengeIndex < this.challenge.length && this.challengeStartedAt !== null && now - this.challengeStartedAt > 20000) {
+        this._reset(now);
+        return false;
+      }
+      if (this.challengeIndex === this.challenge.length && now - this.challengeAt > T.livenessHoldMs) {
+        this._reset(now);
+        return false;
+      }
+      return this.challengeIndex === this.challenge.length && this.challengeAt > 0;
+    }
   }
 
   function faceClarity(face, img) {
