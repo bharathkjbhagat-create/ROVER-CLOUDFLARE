@@ -223,7 +223,7 @@ test("anti-spoof output decoding and aggregation", async () => {
   const { interpretAntispoof, softmax } = await esm("face-antispoof.js"), { AntiSpoofAggregator, LIVENESS, fuseLiveness } = await esm("face-liveness.js");
   const { FACE_CONFIG } = await esm("face-model-config.js"), C = FACE_CONFIG.antispoof;
   assert.ok(Math.abs(softmax([1, 2, 3]).reduce((a, b) => a + b) - 1) < 1e-9);
-  assert.ok(interpretAntispoof([0, 8, 0], C) > 0.99); assert.ok(interpretAntispoof([8, 0, 0], C) < 0.01);
+  assert.ok(interpretAntispoof([8, 0, 0], C) > 0.99); assert.ok(interpretAntispoof([0, 8, 0], C) < 0.01); // MiniFASNet class order is [live, print, replay]
   assert.equal(interpretAntispoof([1, 2], C), null); assert.equal(interpretAntispoof([NaN, 1, 2], C), null); assert.equal(interpretAntispoof([], C), null);
   assert.ok(interpretAntispoof([5], { output: "sigmoid1" }) > 0.99);
   const agg = (ps) => { const a = new AntiSpoofAggregator(C); ps.forEach((p, i) => a.push(p, i * 100)); return a.verdict(ps.length * 100).verdict; };
@@ -237,6 +237,9 @@ test("anti-spoof output decoding and aggregation", async () => {
   assert.equal(fuseLiveness({ challengeVerified: false, antispoof: L, pictureCue: null, policy: "challenge" }).live, false);  // default policy: challenge required
   assert.equal(fuseLiveness({ challengeVerified: false, antispoof: L, pictureCue: null, policy: "passive_or_challenge" }).live, true);
   assert.equal(fuseLiveness({ challengeVerified: true, antispoof: null, pictureCue: null, policy: "challenge" }).live, true);
+  assert.equal(fuseLiveness({ challengeVerified: true, antispoof: null, pictureCue: null, policy: "challenge", required: true }).live, false);
+  assert.equal(fuseLiveness({ challengeVerified: true, antispoof: L, pictureCue: null, policy: "challenge", required: true }).live, true);
+  assert.equal(fuseLiveness({ challengeVerified: false, antispoof: L, pictureCue: null, policy: "challenge", required: true }).live, false);
 });
 function mpFace({ eye = 1, mouth = 0, yaw = 0 } = {}) { // 478-point MediaPipe-like mesh (pixels), only the mapped indices carry geometry
   const pts = Array.from({ length: 478 }, () => ({ x: 300, y: 300 })), cx = 300, cy = 200, s = 60;

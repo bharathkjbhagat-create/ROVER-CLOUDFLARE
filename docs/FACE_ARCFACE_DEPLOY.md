@@ -6,7 +6,7 @@ The browser pipeline uses the MIT-licensed YuNet face detector and Apache-2.0 SF
 
 The camera frames and inference remain in the browser. Enrollments require administrator access and documented consent; profile data and thumbnails are encrypted in the existing Durable Object. Migrating an existing person adds SFace templates to the existing profile ID and does not delete photographs, legacy descriptors, or historic ArcFace blocks. Historic templates are not used for SFace matching because embeddings from different models are incompatible.
 
-The feature branch has local implementation and test coverage. A production Cloudflare deployment, live camera performance, device compatibility, recognition accuracy, and demographic performance have not been verified. Thresholds are uncalibrated defaults; the OpenCV published SFace cosine reference of 0.363 is only a starting point, not a DEFENX accuracy guarantee. There is no CNN anti-spoof model. The random action challenge and landmarks raise the bar for static-photo replay but do not guarantee liveness.
+The feature branch has local implementation and test coverage. A production Cloudflare deployment, live camera performance, device compatibility, recognition accuracy, and demographic performance have not been verified. Thresholds are uncalibrated defaults; the OpenCV published SFace cosine reference of 0.363 is only a starting point, not a DEFENX accuracy guarantee. There is no CNN anti-spoof model. The production configuration therefore fails closed: without a validated CNN live-candidate result, faces remain UNVERIFIED even after a successful random action challenge, and no confirmed unknown-person alert is emitted. The challenge and landmarks raise the bar for static-photo replay but do not guarantee liveness.
 
 ## Pipeline
 
@@ -52,6 +52,6 @@ The tests cover license/hash gates, encryption-retention API behavior, and synth
 - Frames stay in the browser during recognition. Server storage contains only the consented enrollment payloads and thumbnails, encrypted by the existing application mechanism.
 - IDs remain stable on same-name upgrade. Older descriptors and photos are preserved.
 - No embeddings or images are placed in logs, alerts, or browser event details.
-- The challenge and landmark model are supporting checks, not proof of identity or a guarantee against masks, screens, deepfakes, or coercion.
+- The challenge and landmark model are supporting checks, not proof of identity or a guarantee against masks, screens, deepfakes, or coercion. Production authentication additionally requires a validated anti-spoof CNN; that model is intentionally not bundled until its weights and training-data redistribution rights are verified.
 - Existing registrations without a SFace template are not recognized by the new model; the system reports unverified/no match until re-enrollment.
 - Model hashes detect accidental replacement or corruption. They do not protect against a malicious change to both application code and the published manifest.

@@ -1,0 +1,30 @@
+name: DEFENX face-AI validation
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [feature/defenx-face-acceptance-gates]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  face-ai-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - name: Run face pipeline and liveness regression tests
+        run: node --test tests/face_modules.test.js tests/face_pipeline.test.js
+      - name: Run release evidence gate tests
+        run: python -m unittest discover -s tests -p "test_face_release_readiness.py" -v
+      - name: Test pinned MiniFASNet asset provenance
+        run: python -m unittest discover -s tests -p "test_fetch_minifasnet_model.py" -v
