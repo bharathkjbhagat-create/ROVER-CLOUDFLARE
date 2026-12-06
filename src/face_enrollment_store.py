@@ -95,6 +95,12 @@ class FaceEnrollmentStore:
                 await self.storage.put(self.PROFILE_PREFIX + ident, blob)
                 if await self.storage.get(self.PROFILE_PREFIX + ident) != blob:
                     return {"ok": False, "error": "storage_write_failed"}
+                if request.get("created_at"):
+                    for row in rows:
+                        if row.get("id") == ident:
+                            row["created_at"] = str(request["created_at"])[:40]
+                            break
+                    await self.storage.put(self.INDEX_KEY, rows)
                 self.broadcast({"type": "face_profiles_changed", "operation": "updated", "profile_id": ident})
                 return {"ok": True, "id": ident}
 
