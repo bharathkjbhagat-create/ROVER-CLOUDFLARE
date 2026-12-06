@@ -64,7 +64,22 @@
   function liveFaceInside(box, now) {
     return lastFaces.some(f => f.live && now - f.at < 2500 && f.bbox[0] + f.bbox[2] / 2 >= box[0] && f.bbox[0] + f.bbox[2] / 2 <= box[0] + box[2] && f.bbox[1] + f.bbox[3] / 2 >= box[1] && f.bbox[1] + f.bbox[3] / 2 <= box[1] + box[3]);
   }
+  async function upgradeSFaceEnrollment(id, canvases) {
+    const bridge = await ensureModels(), descriptors = [];
+    for (const canvas of canvases) {
+      const result = await bridge.embedCanvas(canvas);
+      if (!result.ok) throw new Error("SFace could not verify a clear single face in the reference image.");
+      descriptors.push(result.quant);
+    }
+    const { response, data } = await fetchJson("/api/face-enrollments/" + encodeURIComponent(id) + "/sface", {
+      method: "PUT", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ consent: true, model: bridge.modelTag(), descriptors })
+    });
+    if (!response.ok || !data.ok) throw new Error(data.error || "SFace upgrade failed.");
+    await loadEnrollments(); return data;
+  }
   window.DEFENX_FACE = {
+    upgradeEnrollment: upgradeSFaceEnrollment,
     active: () => !demoMode && storageMode === "server" && wanted && !!(a() && a().usable()),
     process: processPipeline, reset, liveFaceInside, ensureModels, boot: ensureModels, refresh: () => {},
     stats, runtime: null, enrolledCount: () => enrolled.length,
