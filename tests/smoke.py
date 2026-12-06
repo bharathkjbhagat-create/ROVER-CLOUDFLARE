@@ -97,11 +97,7 @@ assert "defenx-ai-detection" in ai_js
 assert "navigator.mediaDevices.getUserMedia" not in ai_js
 assert "const OBJECT_DELAY" in ai_js and "model.detect(active, 20, 0.4)" in ai_js
 face_js = (ROOT / "public" / "face-recognition.js").read_text(encoding="utf-8")
-index_html = (ROOT / "public" / "index.html").read_text(encoding="utf-8")
-assert "window.DEFENX_FACE = {" in face_js
-assert "licensed local SFace engine" in face_js
-assert 'src="/arcface-bridge.js' in index_html
-assert "faceapi.detectAllFaces" not in face_js
+assert "faceapi.detectAllFaces" in face_js and "window.DEFENX_FACE = {" in face_js
 assert "function scheduleRender()" in phone_gps_js and "requestAnimationFrame" in phone_gps_js
 assert "{enableHighAccuracy:true,maximumAge:1000,timeout:20000}" in phone_gps_js
 phone_camera_js = (ROOT / "public" / "phone-camera.js").read_text(encoding="utf-8")

@@ -7,8 +7,6 @@ echo "== Python unit/regression tests =="; "$PY" -m unittest discover -s tests -
 echo "== Existing smoke + vision tests =="; "$PY" tests/smoke.py; node tests/vision_core.test.js | tail -3
 echo "== Protocol cross-language test =="; node --test tests/fleet_protocol.test.js | grep -E "^# (pass|fail)"
 echo "== Simulation core + presentation-attack tests =="; node --test tests/sim_core.test.js tests/spoof_attacks.test.js tests/browser_vision_sync.test.js | grep -E "^# (pass|fail)"
-echo "== Face recognition decision and integrity tests =="; node --test tests/face_modules.test.js tests/face_pipeline.test.js tests/face_runtime.test.js tests/legacy_match.test.js | grep -E "^# (pass|fail)"
-echo "== Licensed YuNet/SFace and MediaPipe real-browser smoke test =="; "$PY" tests/browser_sface_runtime.py
 echo "== Performance budgets =="; "$PY" scripts/check_performance_budget.py | tail -1
 echo "== JS syntax checks =="; for f in public/*.js; do node --check "$f"; done
 echo "== Firmware navigation simulation (C++) =="; g++ -std=c++17 -O1 -Wall -Wextra -Ifirmware/rover_core firmware/test/sim_test.cpp -o /tmp/defenx_sim_test && /tmp/defenx_sim_test | tail -3

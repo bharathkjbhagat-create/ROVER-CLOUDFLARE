@@ -14,8 +14,7 @@
     LIVE_HUMAN: "LIVE HUMAN", LIVE_VEHICLE: "LIVE VEHICLE", REAL_OBJECT: "REAL-WORLD OBJECT",
     PHOTO: "PHOTO / SCREEN IMAGE", VIRTUAL: "VIRTUAL / GRAPHICAL OBJECT", UNVERIFIED: "UNVERIFIED",
     MASK: "MASK DETECTED", NO_MASK: "NO MASK", RECOGNIZED: "FACE RECOGNIZED",
-    UNKNOWN: "UNKNOWN PERSON", NOT_CLEAR: "FACE NOT CLEAR",
-    SPOOF: "SPOOF SUSPECTED", AI_UNAVAILABLE: "AI UNAVAILABLE", CAMERA_ERROR: "CAMERA ERROR"
+    UNKNOWN: "UNKNOWN PERSON", NOT_CLEAR: "FACE NOT CLEAR"
   };
   const VEHICLE_CLASSES = new Set(["bicycle", "car", "motorcycle", "bus", "truck", "train"]);
   const SCREEN_CLASSES = new Set(["tv", "laptop", "cell phone", "book"]);
@@ -333,8 +332,6 @@
 
   function matchIdentity(descriptor, enrolled) {
     if (!enrolled || !enrolled.length) return { state: "UNKNOWN", name: null, distance: null, confidence: 0.6, reason: "no enrolled users" };
-    // An unusable template cannot safely prove that a visible person is unknown.
-    let incomplete = false;
     const rows = enrolled.map(e => {
       const samples = Array.isArray(e.descriptors) && e.descriptors.length ? e.descriptors : [e.descriptor];
       let best = Infinity;
@@ -344,18 +341,13 @@
         for (let i = 0; i < descriptor.length; i++) { const d = descriptor[i] - sample[i]; sum += d * d; }
         best = Math.min(best, Math.sqrt(sum));
       }
-      if (!Number.isFinite(best)) incomplete = true;
       return { e, d: best };
     }).filter(row => Number.isFinite(row.d)).sort((a, b) => a.d - b.d);
-    if (!rows.length) return { state: "UNVERIFIED", name: null, distance: null, confidence: 0, reason: "no comparable descriptors" };
     const best = rows[0];
     const other = rows.find(r => r.e.name !== best.e.name); // runner-up must be a different person
     const margin = other ? other.d - best.d : 1;
     if (best.d <= T.match && margin >= T.margin) return { state: "RECOGNIZED", name: best.e.name, id: best.e.id, distance: best.d, confidence: clamp((T.unknown - best.d) / T.unknown, 0, 1) };
-    if (best.d >= T.unknown) {
-      if (incomplete) return { state: "UNVERIFIED", name: null, distance: best.d, confidence: 0, reason: "gallery incomplete" };
-      return { state: "UNKNOWN", name: null, distance: best.d, confidence: clamp(0.5 + (best.d - T.unknown) * 2, 0.5, 0.99) };
-    }
+    if (best.d >= T.unknown) return { state: "UNKNOWN", name: null, distance: best.d, confidence: clamp(0.5 + (best.d - T.unknown) * 2, 0.5, 0.99) };
     return { state: "UNVERIFIED", name: null, distance: best.d, confidence: 0.4, possible: best.e.name };
   }
   function smoothIdentity(history) {

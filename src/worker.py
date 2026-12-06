@@ -2,7 +2,6 @@ import json
 import hashlib
 import hmac
 import math
-import asyncio
 from urllib.parse import urlparse
 import uuid
 import time
@@ -13,7 +12,6 @@ from werkzeug.security import check_password_hash
 
 from fleet_do import FleetDOLogic
 from app import app, LEGACY_AUTH_ENABLED, LEGACY_AUTH_URL, SESSION_SECRET, ADMIN_USERNAME
-from face_enrollment_store import FaceEnrollmentStore
 
 
 class RealtimeHub(DurableObject):
@@ -28,7 +26,6 @@ class RealtimeHub(DurableObject):
         self.ctx = ctx
         self.env = env
         self.sessions = {}
-        self._face_lock = asyncio.Lock()
 
         for ws in self.ctx.getWebSockets():
             attachment = ws.deserializeAttachment() or {}
@@ -141,7 +138,72 @@ class RealtimeHub(DurableObject):
         return retained[:safe_limit]
 
     async def face_enrollment_op(self, request_json):
-        return await FaceEnrollmentStore(self.ctx.storage, self._broadcast, self._face_lock).handle(request_json)
+        """Store only AES-GCM ciphertext for administrator face enrollments."""
+        try:
+            request = json.loads(request_json) if isinstance(request_json, str) else request_json
+        except Exception:
+            return {"ok": False, "error": "bad_request"}
+        if not isinstance(request, dict):
+            return {"ok": False, "error": "bad_request"}
+        operation = str(request.get("op") or "")
+        rows = await self.ctx.storage.get("face_enrollments")
+        if not isinstance(rows, list):
+            rows = []
+        rows = [row for row in rows if isinstance(row, dict)]
+        if operation == "list":
+            return {"ok": True, "enrollments": rows}
+        if operation == "add":
+            enrollment = request.get("enrollment")
+            if not isinstance(enrollment, dict):
+                return {"ok": False, "error": "bad_request"}
+            ident = str(enrollment.get("id") or "")
+            blob = enrollment.get("blob")
+            if (len(ident) != 36 or not isinstance(blob, str)
+                    or not blob.startswith("a256gcm.v1.") or len(blob) > 131072):
+                return {"ok": False, "error": "bad_request"}
+            if any(row.get("id") == ident for row in rows):
+                return {"ok": False, "error": "duplicate"}
+            if len(rows) >= 50:
+                return {"ok": False, "error": "enrollment_limit"}
+            rows.append({
+                "id": ident,
+                "blob": blob,
+                "created_at": str(enrollment.get("created_at") or "")[:40],
+                "created_by": str(enrollment.get("created_by") or "")[:64],
+            })
+            await self.ctx.storage.put("face_enrollments", rows)
+            self._broadcast({"type": "face_profiles_changed", "operation": "added", "profile_id": ident})
+            return {"ok": True, "id": ident}
+        if operation == "update":
+            ident = str(request.get("id") or "")
+            blob = request.get("blob")
+            if (len(ident) != 36 or not isinstance(blob, str)
+                    or not blob.startswith("a256gcm.v1.") or len(blob) > 131072):
+                return {"ok": False, "error": "bad_request"}
+            updated = False
+            for row in rows:
+                if row.get("id") == ident:
+                    row["blob"] = blob
+                    updated = True
+                    break
+            if not updated:
+                return {"ok": False, "error": "not_found"}
+            await self.ctx.storage.put("face_enrollments", rows)
+            self._broadcast({"type": "face_profiles_changed", "operation": "updated", "profile_id": ident})
+            return {"ok": True, "id": ident}
+        if operation == "get":
+            ident = str(request.get("id") or "")
+            row = next((item for item in rows if item.get("id") == ident), None)
+            return {"ok": True, "enrollment": row} if row else {"ok": False, "error": "not_found"}
+        if operation == "delete":
+            ident = str(request.get("id") or "")
+            retained = [row for row in rows if row.get("id") != ident]
+            if len(retained) == len(rows):
+                return {"ok": False, "error": "not_found"}
+            await self.ctx.storage.put("face_enrollments", retained)
+            self._broadcast({"type": "face_profiles_changed", "operation": "deleted", "profile_id": ident})
+            return {"ok": True, "id": ident}
+        return {"ok": False, "error": "bad_request"}
 
     async def fleet_op(self, request_json):
         """Device-fleet persistence (registry, status, replay table, command queue, events).
@@ -1168,6 +1230,8 @@ class Default(WorkerEntrypoint):
         except yolo_proxy.YoloError as err:
             extra = {"Retry-After": "5"} if err.status == 429 else None
             return self._json_response({"ok": False, "error": err.message, "code": err.code}, err.status, extra)
+
+    
 
     async def fetch(self, request):
         # Parse the route first, then guard Worker-level setup as well as the

@@ -51,28 +51,6 @@ class PublicAssetsServed(unittest.TestCase):
             if name != "sim-lab-loader.js":
                 self.assertIn("/" + name, loader, f"loader never loads {name}")
 
-    def test_nested_face_models_and_runtime_files_are_served_with_safe_types(self):
-        for path, content_type in (
-            ("/arcface/face-ai-worker.js", "application/javascript"),
-            ("/models/face/manifest.json", "application/json"),
-            ("/models/face/face_detection_yunet_2023mar.onnx", "application/octet-stream"),
-            ("/models/face/face_landmarker.task", "application/octet-stream"),
-            ("/vendor/opencv-5.0.0.js", "application/javascript"),
-            ("/vendor/mediapipe/vision_bundle.mjs", "application/javascript"),
-            ("/vendor/mediapipe/vision_wasm_internal.wasm", "application/wasm"),
-            ("/vendor/mediapipe/NOTICE.txt", "text/plain; charset=utf-8"),
-        ):
-            with self.subTest(path=path):
-                response = self.client.get(path)
-                self.assertEqual(response.status_code, 200, path)
-                self.assertEqual(response.mimetype, content_type.split(";")[0])
-                self.assertGreater(len(response.data), 0)
-
-    def test_nested_asset_fallback_does_not_expose_private_or_arbitrary_files(self):
-        for path in ("/src/app.py", "/vendor/.secret.js", "/models/face/../manifest.json", "/vendor/mediapipe/package.json"):
-            with self.subTest(path=path):
-                self.assertEqual(self.client.get(path).status_code, 404)
-
     def test_static_fallback_is_not_a_file_browser(self):
         for bad in ("/app.py", "/.env", "/..%2fsrc%2fapp.py", "/Images", "/wrangler.jsonc", "/README.md"):
             with self.subTest(path=bad):

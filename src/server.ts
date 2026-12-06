@@ -26,6 +26,16 @@ import {
   normalizeResponse,
 } from "./yolo.js";
 
+import {
+  decryptAndValidateEnrollment,
+  encryptEnrollmentPayload,
+  faceAad,
+  migrateEnrollmentPayload,
+  parseEnrollmentInput,
+  rollbackEnrollmentPayload,
+  validJpegB64,
+} from "./faceBiometrics.js";
+
 const PUBLIC_DIR = path.resolve(__dirname, "..", "public");
 
 function config(name: string, fallback = ""): string {
@@ -653,6 +663,9 @@ app.post(
     }
   }
 );
+
+// Route-specific 128kb JSON cap for biometric v2 enrollment/migration (up to 3x 512-dim ArcFace embeddings + 3x 4KB JPEG thumbs)
+app.use("/api/face-enrollments", express.json({ limit: "128kb" }));
 
 // JSON parser for remaining API routes, retaining rawBody for HMAC fleet verification
 app.use(
@@ -1289,10 +1302,10 @@ app.post("/api/activity", requireLogin, (req: Request, res: Response) => {
 
 // Biometrics & detection alerts
 const MAX_FACE_ENROLLMENTS = 50;
-const MAX_FACE_PHOTO_B64 = 24 * 1024;
 const ALERT_CATEGORIES: Record<string, string> = {
   unknown_person: "UNKNOWN PERSON",
   unknown_no_mask: "UNKNOWN PERSON WITHOUT MASK",
+  spoof_suspected: "SPOOF SUSPECTED",
   vehicle_detected: "VEHICLE DETECTED",
   object_detected: "OBJECT DETECTED",
 };
@@ -1300,38 +1313,13 @@ const PERSON_ALERT_CATEGORIES = new Set(["unknown_person", "unknown_no_mask"]);
 const ALERT_STATUSES = new Set([
   "UNKNOWN PERSON",
   "FACE RECOGNIZED",
+  "SPOOF SUSPECTED",
   "NO MASK",
   "MASK DETECTED",
   "LIVE VEHICLE",
   "REAL-WORLD OBJECT",
   "LIVE HUMAN",
 ]);
-
-function faceAad(enrollmentId: string, field = "record"): string {
-  return `defenx-face-enrollment:${enrollmentId}:${field}:v1`;
-}
-
-function validDescriptor(value: unknown): number[] | null {
-  if (!Array.isArray(value) || value.length !== 128) return null;
-  const out: number[] = [];
-  for (const item of value) {
-    if (typeof item !== "number" || !Number.isFinite(item) || Math.abs(item) > 5) return null;
-    out.push(Math.round(item * 1_000_000) / 1_000_000);
-  }
-  return out;
-}
-
-function validJpegB64(value: unknown): string | null {
-  if (typeof value !== "string") return null;
-  let b64 = value;
-  if (b64.startsWith("data:image/jpeg;base64,")) {
-    b64 = b64.slice("data:image/jpeg;base64,".length);
-  }
-  if (!b64 || b64.length > MAX_FACE_PHOTO_B64) return null;
-  const raw = Buffer.from(b64, "base64");
-  if (raw.length < 100 || raw[0] !== 0xff || raw[1] !== 0xd8 || raw[2] !== 0xff) return null;
-  return b64;
-}
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -1403,37 +1391,8 @@ app.get("/api/face-enrollments", requireAdmin, (_req: Request, res: Response) =>
   try {
     const items: Array<Record<string, unknown>> = [];
     for (const row of faceEnrollments.values()) {
-      const payloadRaw = decryptBiometricBytes(key, row.blob, faceAad(row.id));
-      const payload = JSON.parse(payloadRaw.toString("utf8")) as Record<string, unknown>;
-      const rawDesc = Array.isArray(payload.descriptors)
-        ? payload.descriptors
-        : [payload.descriptor];
-      const descriptors = rawDesc.map(validDescriptor);
-      const rawPhotos = Array.isArray(payload.photos) ? payload.photos : [payload.photo];
-      const photos = rawPhotos.map(validJpegB64);
-      const name = String(payload.name || "")
-        .split(/\s+/)
-        .filter(Boolean)
-        .join(" ")
-        .slice(0, 80);
-      if (
-        !name ||
-        descriptors.length < 1 ||
-        descriptors.length > 3 ||
-        descriptors.length !== photos.length ||
-        descriptors.some((d) => d === null) ||
-        photos.some((p) => p === null)
-      ) {
-        throw new BiometricCryptoError("biometric_record_invalid");
-      }
-      items.push({
-        id: row.id,
-        name,
-        descriptor: descriptors[0],
-        descriptors,
-        photo_count: photos.length,
-        created_at: row.created_at,
-      });
+      const { publicRecord } = decryptAndValidateEnrollment(key, row.id, row.blob, row.created_at);
+      items.push(publicRecord as unknown as Record<string, unknown>);
     }
     res.json({ ok: true, storage: "server-encrypted", enrollments: items });
   } catch {
@@ -1456,62 +1415,25 @@ app.post("/api/face-enrollments", requireAdmin, (req: Request, res: Response) =>
     });
     return;
   }
-  const body = (req.body || {}) as Record<string, unknown>;
-  const name = String(body.name || "")
-    .split(/\s+/)
-    .filter(Boolean)
-    .join(" ")
-    .slice(0, 80);
-  if (!name) {
-    res.status(400).json({ ok: false, error: "A name is required" });
-    return;
-  }
-  if (body.consent !== true) {
-    res
-      .status(400)
-      .json({ ok: false, error: "Documented consent from the person is required" });
-    return;
-  }
   if (faceEnrollments.size >= MAX_FACE_ENROLLMENTS) {
     res
       .status(400)
       .json({ ok: false, error: `Enrollment limit of ${MAX_FACE_ENROLLMENTS} reached` });
     return;
   }
-  const rawDescriptors = Array.isArray(body.descriptors) ? body.descriptors : [body.descriptor];
-  const rawPhotos = Array.isArray(body.photos) ? body.photos : [body.photo];
-  const descriptors = rawDescriptors.map(validDescriptor);
-  const photos = rawPhotos.map(validJpegB64);
-  if (
-    descriptors.length < 1 ||
-    descriptors.length > 3 ||
-    descriptors.length !== photos.length ||
-    descriptors.some((d) => d === null) ||
-    photos.some((p) => p === null)
-  ) {
-    res.status(400).json({
-      ok: false,
-      error: "Provide matching sets of 1-3 valid face descriptors and JPEG reference photographs",
-    });
+  const nowIso = new Date().toISOString();
+  const parsed = parseEnrollmentInput((req.body || {}) as Record<string, unknown>, nowIso);
+  if (!parsed.ok) {
+    res.status(400).json({ ok: false, error: parsed.error });
     return;
   }
   const enrollmentId = crypto.randomUUID();
   const actor = currentUser(req)!;
-  const payload = Buffer.from(
-    JSON.stringify({
-      name,
-      descriptor: descriptors[0],
-      photo: photos[0],
-      descriptors,
-      photos,
-    }),
-    "utf8"
-  );
-  const blob = encryptBiometricBytes(key, payload, faceAad(enrollmentId));
+  const blob = encryptEnrollmentPayload(key, enrollmentId, parsed.payload);
   faceEnrollments.set(enrollmentId, {
     id: enrollmentId,
     blob,
-    created_at: new Date().toISOString(),
+    created_at: nowIso,
     created_by: actor.username,
   });
   wsHub?.broadcast({
@@ -1521,11 +1443,125 @@ app.post("/api/face-enrollments", requireAdmin, (req: Request, res: Response) =>
   });
   recordAudit(
     "FACE_ENROLLED",
-    `Enrolled registered user '${name}' (id ${enrollmentId}) with documented consent`,
+    `Enrolled registered user '${parsed.payload.name}' (id ${enrollmentId}, model ${parsed.payload.model} v${parsed.payload.enrollmentVersion}) with documented consent`,
     actor,
     req
   );
-  res.json({ ok: true, id: enrollmentId, name, storage: "server-encrypted" });
+  res.json({
+    ok: true,
+    id: enrollmentId,
+    profileId: enrollmentId,
+    name: parsed.payload.name,
+    model: parsed.payload.model,
+    modelVersion: parsed.payload.modelVersion,
+    enrollmentVersion: parsed.payload.enrollmentVersion,
+    storage: "server-encrypted",
+  });
+});
+
+app.post("/api/face-enrollments/:enrollmentId/migrate", requireAdmin, (req: Request, res: Response) => {
+  res.setHeader("Cache-Control", "no-store");
+  const enrollmentId = String(req.params.enrollmentId || "");
+  if (!UUID_RE.test(enrollmentId)) {
+    res.status(404).json({ ok: false, error: "Not found" });
+    return;
+  }
+  const key = config("FACE_DATA_KEY");
+  if (!keyIsValid(key)) {
+    res.status(503).json({ ok: false, storage: "unavailable", error: "Encrypted storage unavailable" });
+    return;
+  }
+  const row = faceEnrollments.get(enrollmentId);
+  if (!row) {
+    res.status(404).json({ ok: false, error: "Not found" });
+    return;
+  }
+  try {
+    const { payload: existing } = decryptAndValidateEnrollment(key, enrollmentId, row.blob, row.created_at);
+    const nowIso = new Date().toISOString();
+    const migrated = migrateEnrollmentPayload(existing, (req.body || {}) as Record<string, unknown>, nowIso);
+    if (!migrated.ok) {
+      res.status(400).json({
+        ok: false,
+        error: migrated.error,
+        requiresReenrollment: Boolean(migrated.requiresReenrollment),
+      });
+      return;
+    }
+    const blob = encryptEnrollmentPayload(key, enrollmentId, migrated.payload);
+    faceEnrollments.set(enrollmentId, { ...row, blob });
+    wsHub?.broadcast({
+      type: "face_profiles_changed",
+      operation: "migrated",
+      profile_id: enrollmentId,
+    });
+    recordAudit(
+      "FACE_ENROLLMENT_MIGRATED",
+      `Migrated profile '${migrated.payload.name}' (id ${enrollmentId}) to ${migrated.payload.model} ${migrated.payload.modelVersion}; legacy backup preserved`,
+      currentUser(req)!,
+      req
+    );
+    res.json({
+      ok: true,
+      id: enrollmentId,
+      profileId: enrollmentId,
+      model: migrated.payload.model,
+      modelVersion: migrated.payload.modelVersion,
+      enrollmentVersion: migrated.payload.enrollmentVersion,
+      hasLegacyBackup: Boolean(migrated.payload.legacy_backup),
+    });
+  } catch {
+    res.status(503).json({ ok: false, error: "AES-GCM decryption failed" });
+  }
+});
+
+app.post("/api/face-enrollments/:enrollmentId/rollback", requireAdmin, (req: Request, res: Response) => {
+  res.setHeader("Cache-Control", "no-store");
+  const enrollmentId = String(req.params.enrollmentId || "");
+  if (!UUID_RE.test(enrollmentId)) {
+    res.status(404).json({ ok: false, error: "Not found" });
+    return;
+  }
+  const key = config("FACE_DATA_KEY");
+  if (!keyIsValid(key)) {
+    res.status(503).json({ ok: false, storage: "unavailable", error: "Encrypted storage unavailable" });
+    return;
+  }
+  const row = faceEnrollments.get(enrollmentId);
+  if (!row) {
+    res.status(404).json({ ok: false, error: "Not found" });
+    return;
+  }
+  try {
+    const { payload: existing } = decryptAndValidateEnrollment(key, enrollmentId, row.blob, row.created_at);
+    const rolled = rollbackEnrollmentPayload(existing);
+    if (!rolled.ok) {
+      res.status(400).json({ ok: false, error: rolled.error });
+      return;
+    }
+    const blob = encryptEnrollmentPayload(key, enrollmentId, rolled.payload);
+    faceEnrollments.set(enrollmentId, { ...row, blob });
+    wsHub?.broadcast({
+      type: "face_profiles_changed",
+      operation: "rollback",
+      profile_id: enrollmentId,
+    });
+    recordAudit(
+      "FACE_ENROLLMENT_ROLLBACK",
+      `Rolled back profile '${rolled.payload.name}' (id ${enrollmentId}) to legacy v1 face-api descriptors`,
+      currentUser(req)!,
+      req
+    );
+    res.json({
+      ok: true,
+      id: enrollmentId,
+      profileId: enrollmentId,
+      model: rolled.payload.model,
+      enrollmentVersion: rolled.payload.enrollmentVersion,
+    });
+  } catch {
+    res.status(503).json({ ok: false, error: "AES-GCM decryption failed" });
+  }
 });
 
 app.get(

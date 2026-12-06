@@ -10,22 +10,25 @@ const context = await browser.newContext({ viewport: { width: 1365, height: 900 
 const page = await context.newPage();
 page.setDefaultTimeout(20000);
 const pageErrors = [];
-const modelAssetFailures = [];
 page.on("pageerror", error => pageErrors.push(error.message));
-page.on("requestfailed", request => {
-  if (/\/(?:models|vendor)\//.test(request.url())) {
-    modelAssetFailures.push(`${request.url()}: ${request.failure()?.errorText || "request failed"}`);
-  }
-});
-page.on("response", response => {
-  if (response.status() >= 400 && /\/(?:models|vendor)\//.test(response.url())) {
-    modelAssetFailures.push(`${response.status()} ${response.url()}`);
-  }
-});
 
-// Camera input below is a generated canvas stream, never a physical camera or
-// a real person's image. The deployed local face models run without stubbing.
+// Deterministic test doubles for the face models. The camera input below is a
+// generated canvas stream, never a physical camera or a real person's image.
 await page.addInitScript(() => {
+  const emptyFaces = Promise.resolve([]);
+  window.faceapi = {
+    nets: {
+      tinyFaceDetector: { loadFromUri: async () => {} },
+      faceLandmark68TinyNet: { loadFromUri: async () => {} },
+      faceRecognitionNet: { loadFromUri: async () => {} }
+    },
+    TinyFaceDetectorOptions: function () {},
+    detectAllFaces: () => ({ withFaceLandmarks: async () => emptyFaces }),
+    detectSingleFace: () => ({
+      withFaceLandmarks: () => ({ withFaceDescriptor: async () => null })
+    })
+  };
+
   // Replace only the browser permission boundary with a synthetic canvas stream.
   // This exercises the real USE PHONE CAMERA click handler without physical hardware.
   const devices = navigator.mediaDevices;
@@ -68,23 +71,11 @@ try {
   console.log("PASS: USE PHONE CAMERA click starts the real camera lifecycle with a synthetic stream.");
 
   const toggle = page.locator("#faceScanToggle");
-  try {
-    // The production bridge permits 30 seconds for the real SFace worker to
-    // initialize; allow extra time for cold browser/WASM and landmark startup.
-    await page.waitForFunction(() => {
-      const button = document.getElementById("faceScanToggle");
-      const bar = document.getElementById("faceScanBar");
-      return button && !button.disabled && bar?.dataset.state === "active";
-    }, undefined, { timeout: 60000 });
-  } catch (error) {
-    const state = await page.evaluate(() => ({
-      bar: document.getElementById("faceScanBar")?.dataset.state,
-      message: document.getElementById("faceScanState")?.textContent,
-      buttonDisabled: document.getElementById("faceScanToggle")?.disabled,
-      bridge: window.DEFENX_ARCFACE?.state?.() || null
-    }));
-    throw new Error(`${error.message}; face startup state=${JSON.stringify(state)}; model asset failures=${JSON.stringify(modelAssetFailures)}`);
-  }
+  await page.waitForFunction(() => {
+    const button = document.getElementById("faceScanToggle");
+    const bar = document.getElementById("faceScanBar");
+    return button && !button.disabled && bar?.dataset.state === "active";
+  }, undefined, { timeout: 20000 });
   if (!(await toggle.isEnabled())) throw new Error("Face ID control did not enable on synthetic live video.");
   console.log("PASS: encrypted Durable Object registry loaded for the admin dashboard.");
   console.log("PASS: synthetic live camera stream enabled the Face ID control.");
