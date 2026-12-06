@@ -59,6 +59,7 @@ def main():
               clearTimeout(timeoutHandle);
               const usable = bridge.usable();
               const video = document.createElement('video');
+              video.muted = true;
               const cameraCanvas = document.createElement('canvas');
               cameraCanvas.width=320; cameraCanvas.height=320;
               const stream = cameraCanvas.captureStream(12);
