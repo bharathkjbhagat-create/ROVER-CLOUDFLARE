@@ -26,3 +26,5 @@ jobs:
         run: node --test tests/face_modules.test.js tests/face_pipeline.test.js
       - name: Run release evidence gate tests
         run: python -m unittest discover -s tests -p "test_face_release_readiness.py" -v
+      - name: Test pinned MiniFASNet asset provenance
+        run: python -m unittest discover -s tests -p "test_fetch_minifasnet_model.py" -v
