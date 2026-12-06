@@ -89,6 +89,8 @@ class FaceAiStaticTests(unittest.TestCase):
             "!!S.landmarker",
         ):
             self.assertIn(needle, bridge, needle)
+        self.assertNotIn("S.pipeline.health.kind === \"ok\"", bridge)
+        self.assertIn("this.noteSuccess(now);", (PUB / "arcface" / "face-pipeline.js").read_text(encoding="utf-8"))
         self.assertIn("policy: 'challenge'", (PUB / "arcface" / "face-model-config.js").read_text(encoding="utf-8"))
 
 
