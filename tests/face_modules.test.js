@@ -237,6 +237,9 @@ test("anti-spoof output decoding and aggregation", async () => {
   assert.equal(fuseLiveness({ challengeVerified: false, antispoof: L, pictureCue: null, policy: "challenge" }).live, false);  // default policy: challenge required
   assert.equal(fuseLiveness({ challengeVerified: false, antispoof: L, pictureCue: null, policy: "passive_or_challenge" }).live, true);
   assert.equal(fuseLiveness({ challengeVerified: true, antispoof: null, pictureCue: null, policy: "challenge" }).live, true);
+  assert.equal(fuseLiveness({ challengeVerified: true, antispoof: null, pictureCue: null, policy: "challenge", required: true }).live, false);
+  assert.equal(fuseLiveness({ challengeVerified: true, antispoof: L, pictureCue: null, policy: "challenge", required: true }).live, true);
+  assert.equal(fuseLiveness({ challengeVerified: false, antispoof: L, pictureCue: null, policy: "challenge", required: true }).live, false);
 });
 function mpFace({ eye = 1, mouth = 0, yaw = 0 } = {}) { // 478-point MediaPipe-like mesh (pixels), only the mapped indices carry geometry
   const pts = Array.from({ length: 478 }, () => ({ x: 300, y: 300 })), cx = 300, cy = 200, s = 60;
