@@ -2638,8 +2638,18 @@ def _migrate_legacy_face_enrollments(key):
                         raise BiometricCryptoError("legacy_biometric_record_conflict")
                     continue
 
+                # Preserve the legacy model identity and the current list API schema.
+                # A migrated record must be indistinguishable from a newly enrolled
+                # legacy face-api record after decryption.
                 payload = json.dumps(
-                    {"name": name, "descriptor": descriptor, "photo": photo},
+                    {
+                        "name": name,
+                        "descriptor": descriptor,
+                        "descriptors": [descriptor],
+                        "photo": photo,
+                        "photos": [photo],
+                        "model": dict(LEGACY_FACE_MODEL),
+                    },
                     separators=(",", ":"),
                 ).encode("utf-8")
                 blob = encrypt_biometric_bytes(key, payload, _face_aad(enrollment_id))
