@@ -23,6 +23,26 @@ page.on("response", response => {
   }
 });
 
+// Exercise recovery from a transient first-request 503 without changing production data.
+let injectedEnrollmentFailure = false;
+let enrollmentGetRequests = 0;
+await page.route("**/api/face-enrollments", async route => {
+  if (route.request().method() === "GET") {
+    enrollmentGetRequests++;
+    if (!injectedEnrollmentFailure) {
+      injectedEnrollmentFailure = true;
+      await route.fulfill({
+        status: 503,
+        contentType: "application/json",
+        headers: { "Cache-Control": "no-store" },
+        body: JSON.stringify({ ok: false, storage: "unavailable", error: "synthetic transient test failure" })
+      });
+      return;
+    }
+  }
+  await route.continue();
+});
+
 // Camera input below is a generated canvas stream, never a physical camera or
 // a real person's image. The deployed local face models run without stubbing.
 await page.addInitScript(() => {
@@ -83,6 +103,11 @@ try {
   if (!storageDiagnostics.crypto.ok || !storageDiagnostics.registry.ok) {
     throw new Error("Production encrypted face storage check failed: " + JSON.stringify(storageDiagnostics));
   }
+  await page.waitForFunction(() => window.DEFENX_FACE?.storageReady?.() === true, undefined, { timeout: 10000 });
+  if (!injectedEnrollmentFailure || enrollmentGetRequests < 2) {
+    throw new Error(`Transient enrollment retry was not exercised: injected=${injectedEnrollmentFailure}, requests=${enrollmentGetRequests}`);
+  }
+  console.log("PASS: Face ID enrollment storage recovered after a synthetic first-request 503.");
 
   const cameraButton = page.locator("#phoneCameraBtn");
   await cameraButton.click();

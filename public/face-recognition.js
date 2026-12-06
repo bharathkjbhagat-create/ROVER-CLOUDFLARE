@@ -17,7 +17,7 @@
   let modelPromise = null, modelReady = false;
   let wanted = true; // operator preference: scanning is on unless it was switched off
   try { wanted = localStorage.getItem(PREF) !== "off"; } catch (_) {}
-  let enrolled = [], storageMode = "none";
+  let enrolled = [], storageMode = "none", enrollmentLoadPromise = null, cameraStorageRetryStarted = false;
   let tracker = new core.Tracker(), lastFaces = [], working = false, lastProbe = 0;
   const cropCanvas = document.createElement("canvas");
   const cropCtx = cropCanvas.getContext("2d", { willReadFrequently: true });
@@ -53,22 +53,47 @@
     return { response, data: data || {} };
   }
   async function loadEnrollments() {
-    if (demoMode) { enrolled = []; storageMode = "none"; return; }
-    try {
-      const { response, data } = await fetchJson("/api/face-enrollments");
-      if (response.ok && data.ok && data.storage === "durable-object-encrypted") {
-        enrolled = data.enrollments || [];
-        storageMode = "server";
-        if (window.DEFENX_ARCFACE) window.DEFENX_ARCFACE.setGallery(enrolled);
-        return;
+    if (demoMode) { enrolled = []; storageMode = "none"; return false; }
+    if (enrollmentLoadPromise) return enrollmentLoadPromise;
+
+    // A cold Durable Object wake-up can briefly return 5xx/network errors.
+    // Retry transient failures instead of permanently caching "storage unavailable"
+    // for the lifetime of this dashboard tab. Never use browser/plaintext storage.
+    enrollmentLoadPromise = (async () => {
+      const retryDelays = [250, 750, 1500];
+      for (let attempt = 0; attempt <= retryDelays.length; attempt++) {
+        try {
+          const { response, data } = await fetchJson("/api/face-enrollments");
+          if (response.ok && data.ok && data.storage === "durable-object-encrypted"
+              && Array.isArray(data.enrollments)) {
+            enrolled = data.enrollments;
+            storageMode = "server";
+            if (window.DEFENX_ARCFACE) window.DEFENX_ARCFACE.setGallery(enrolled);
+            return true;
+          }
+
+          const transient = response.status === 0 || response.status === 408
+            || response.status === 429 || response.status >= 500;
+          if (!transient || attempt === retryDelays.length) {
+            enrolled = [];
+            storageMode = "none";
+            return false;
+          }
+        } catch (_) {
+          if (attempt === retryDelays.length) {
+            enrolled = [];
+            storageMode = "none";
+            return false;
+          }
+        }
+        await new Promise(resolve => setTimeout(resolve, retryDelays[attempt]));
       }
       enrolled = [];
       storageMode = "none";
-    } catch (_) {
-      // Biometric data must never fall back to unencrypted browser storage.
-      enrolled = [];
-      storageMode = "none";
-    }
+      return false;
+    })().finally(() => { enrollmentLoadPromise = null; });
+
+    return enrollmentLoadPromise;
   }
 
   /* ---------------- live pipeline (called by ai-vision.js) ---------------- */
@@ -237,6 +262,7 @@
     active, process, reset, liveFaceInside, ensureModels, boot: bootModels,
     refresh: refreshBar, stats, enrolledCount: () => enrolled.length,
     reloadEnrollments: async () => { await loadEnrollments(); refreshBar(); },
+    storageReady: () => storageMode === "server",
     get faces() { return lastFaces; }
   };
 
@@ -391,7 +417,16 @@
   function onCameraChange() {
     const node = $("roverRealCamera");
     if (node !== lastNode) { lastNode = node; reset(); } // only a new camera element resets tracking
-    refreshBar(); bootModels();
+    refreshBar();
+    if (!demoMode && storageMode !== "server" && sourceOk() && !cameraStorageRetryStarted) {
+      cameraStorageRetryStarted = true;
+      loadEnrollments().then(available => {
+        refreshBar();
+        if (available) bootModels();
+      });
+      return;
+    }
+    bootModels();
   }
   const viewport = $("cameraViewport");
   if (viewport && window.MutationObserver) new MutationObserver(onCameraChange).observe(viewport, { childList: true, subtree: true });
