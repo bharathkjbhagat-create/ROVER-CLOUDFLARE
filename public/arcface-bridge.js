@@ -51,7 +51,7 @@
       import(T.base + "face-model-config.js?v=20261206-sface-01"),
       import(T.base + "face-matching.js?v=20261206-sface-01"),
       import(T.base + "face-pipeline.js?v=20261206-sface-01"),
-      import(T.base + "face-liveness.js?v=20261206-sface-01"),
+      import(T.base + "face-liveness.js?v=20261206-sface-02"),
     ]);
     S.mods = { config: config.FACE_CONFIG, matching, pipeline, liveness };
   }
