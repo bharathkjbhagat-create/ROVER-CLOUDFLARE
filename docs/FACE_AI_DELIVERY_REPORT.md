@@ -60,3 +60,16 @@ This is an explicit conformance gap, not a hidden implementation detail. The exi
 6. Verify the Cloudflare preview in supported browsers, then obtain explicit owner approval before any production deployment and verify the live production URL afterward.
 
 The remaining items require rights evidence, authorized biometric test data, physical devices, or deployment-owner approval; they cannot be truthfully closed by code changes or synthetic CI tests alone. Do not mark the PDF's final acceptance criteria complete until the evidence above exists.
+
+## Follow-up verification — 2026-12-06
+
+- Latest branch commit inspected: `9b3f0235a1310e8f22877a3addd6cd75635bcda5` (`ci(face-ai): test pinned MiniFASNet asset provenance`).
+- GitHub Actions run [47631043360](https://github.com/bharathkjbhagat-create/ROVER-CLOUDFLARE/actions/runs/47631043360) completed successfully. Its face pipeline/liveness regression tests, release-evidence gate tests, and MiniFASNet pinned-asset provenance tests all passed.
+- The MiniFASNet downloader pins an upstream revision, expected file size and SHA-256, and checks the downloaded LICENSE text for Apache License wording. Its own module documentation explicitly says it installs an asset only; it does not integrate inference or certify anti-spoof performance.
+- Re-inspection of `public/arcface/face-ai-worker.js` confirms the production worker still initializes `YuNetSFaceEngine`, reports `antispoof: false`, and does not import or invoke `face-ai-runtime.js` or `AntiSpoofEngine`. The current manifest also does not list `minifasnet_v2.onnx`. Therefore the MiniFASNet work is provenance preparation only, not a live production anti-spoof integration.
+- `public/arcface/face-antispoof.js` contains a configurable ONNX inference adapter, but it is not wired into the active worker. The ORT runtime helper and its tests exist, but the active worker does not load ORT or use WebGPU/WASM providers.
+- No claims of CNN spoof detection, live WebGPU inference, calibrated identity accuracy, physical-device acceptance, or production deployment are justified by this CI run. Production liveness remains fail-closed as configured.
+
+### Next code integration boundary
+
+Before enabling anti-spoof acceptance, vendor/pin a browser-compatible ONNX Runtime Web build and its required WASM binaries under the project's static asset constraints; add the MiniFASNet file and exact license/hash metadata to the production manifest; implement the model-specific input normalization and output class mapping in the worker; connect per-face scores to `FacePipeline`; and add real-model worker tests. Until all of those steps and authorized attack-set validation pass, keep `antispoof.required = true` and do not enable identity acceptance or unknown-person alerts.
