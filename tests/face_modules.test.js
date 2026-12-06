@@ -223,7 +223,7 @@ test("anti-spoof output decoding and aggregation", async () => {
   const { interpretAntispoof, softmax } = await esm("face-antispoof.js"), { AntiSpoofAggregator, LIVENESS, fuseLiveness } = await esm("face-liveness.js");
   const { FACE_CONFIG } = await esm("face-model-config.js"), C = FACE_CONFIG.antispoof;
   assert.ok(Math.abs(softmax([1, 2, 3]).reduce((a, b) => a + b) - 1) < 1e-9);
-  assert.ok(interpretAntispoof([0, 8, 0], C) > 0.99); assert.ok(interpretAntispoof([8, 0, 0], C) < 0.01);
+  assert.ok(interpretAntispoof([8, 0, 0], C) > 0.99); assert.ok(interpretAntispoof([0, 8, 0], C) < 0.01); // MiniFASNet class order is [live, print, replay]
   assert.equal(interpretAntispoof([1, 2], C), null); assert.equal(interpretAntispoof([NaN, 1, 2], C), null); assert.equal(interpretAntispoof([], C), null);
   assert.ok(interpretAntispoof([5], { output: "sigmoid1" }) > 0.99);
   const agg = (ps) => { const a = new AntiSpoofAggregator(C); ps.forEach((p, i) => a.push(p, i * 100)); return a.verdict(ps.length * 100).verdict; };
