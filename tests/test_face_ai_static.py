@@ -81,6 +81,18 @@ class FaceAiStaticTests(unittest.TestCase):
         for needle in ("processPipeline", "a.usable()", "a.embedCanvas(canvas)", "/sface"):
             self.assertIn(needle, fr)
 
+    def test_sface_live_challenge_is_wired_to_landmarks_and_mask_pipeline(self):
+        bridge = (PUB / "arcface-bridge.js").read_text(encoding="utf-8")
+        for needle in (
+            "createMediaPipeLandmarker", "landmarksFor(source, sourceBox, now)",
+            "feedLandmarks(track.id, points, now)", "maskAnalysis(framePixels, analysisPoints)",
+            "!!S.landmarker",
+        ):
+            self.assertIn(needle, bridge, needle)
+        self.assertNotIn("S.pipeline.health.kind === \"ok\"", bridge)
+        self.assertIn("this.noteSuccess(now);", (PUB / "arcface" / "face-pipeline.js").read_text(encoding="utf-8"))
+        self.assertIn("policy: 'challenge'", (PUB / "arcface" / "face-model-config.js").read_text(encoding="utf-8"))
+
 
 if __name__ == "__main__":
     unittest.main()

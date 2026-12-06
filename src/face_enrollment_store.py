@@ -78,11 +78,16 @@ class FaceEnrollmentStore:
                 self.broadcast({"type": "face_profiles_changed", "operation": "added", "profile_id": ident})
                 return {"ok": True, "id": ident}
 
-            if operation == "replace":
+            if operation in {"replace", "update"}:
+                # Both the current app adapter (id/blob) and the store's
+                # enrollment-shaped API are supported during the migration.
                 enrollment = request.get("enrollment")
-                if not isinstance(enrollment, dict):
-                    return {"ok": False, "error": "bad_request"}
-                ident, blob = str(enrollment.get("id") or ""), enrollment.get("blob")
+                if isinstance(enrollment, dict):
+                    ident = str(enrollment.get("id") or "")
+                    blob = enrollment.get("blob")
+                else:
+                    ident = str(request.get("id") or "")
+                    blob = request.get("blob")
                 if not self._valid(ident, blob):
                     return {"ok": False, "error": "bad_request"}
                 if not any(row.get("id") == ident for row in rows):
@@ -90,6 +95,12 @@ class FaceEnrollmentStore:
                 await self.storage.put(self.PROFILE_PREFIX + ident, blob)
                 if await self.storage.get(self.PROFILE_PREFIX + ident) != blob:
                     return {"ok": False, "error": "storage_write_failed"}
+                if request.get("created_at"):
+                    for row in rows:
+                        if row.get("id") == ident:
+                            row["created_at"] = str(request["created_at"])[:40]
+                            break
+                    await self.storage.put(self.INDEX_KEY, rows)
                 self.broadcast({"type": "face_profiles_changed", "operation": "updated", "profile_id": ident})
                 return {"ok": True, "id": ident}
 

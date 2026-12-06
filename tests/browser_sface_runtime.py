@@ -44,32 +44,46 @@ def main():
               const aligned = document.createElement('canvas'); aligned.width=112; aligned.height=112;
               const embedding = await engine.embed(aligned);
               const norm = Math.sqrt(embedding.reduce((s,v)=>s+v*v,0));
-              const lm = await import('/arcface/face-liveness.js?v=20261206-sface-01');
-              const landmarker = await lm.createMediaPipeLandmarker(C.liveness.mediapipe);
-              const landmarks = landmarker && landmarker.landmarksFor(canvas, [0,0,320,320], performance.now());
-              landmarker && landmarker.close();
-              const worker = new Worker('/arcface/face-ai-worker.js?v=20261206-sface-01', {type:'module'});
-              const ready = await new Promise((resolve,reject)=>{
-                const timeout=setTimeout(()=>reject(new Error('worker init timeout')),60000);
-                worker.onmessage=e=>{if(e.data.type==='ready'){clearTimeout(timeout);resolve(e.data)}else if(e.data.type==='error'){clearTimeout(timeout);reject(new Error(e.data.message))}};
-                worker.onerror=e=>{clearTimeout(timeout);reject(new Error(e.message||'worker error'))};
-                worker.postMessage({type:'init'});
+              // Load the same classic vision core used by the dashboard before the bridge.
+              const coreScript = document.createElement('script');
+              coreScript.src = '/vision-core.js?v=20261115-face-match-01';
+              document.head.appendChild(coreScript);
+              await new Promise((resolve,reject)=>{coreScript.onload=resolve;coreScript.onerror=()=>reject(new Error('vision core script failed'))});
+              // Exercise the actual page bridge: it must not report READY until
+              // both the SFace worker and the pinned MediaPipe challenge model load.
+              const bridgeScript = document.createElement('script');
+              bridgeScript.src = '/arcface-bridge.js?v=20261206-sface-03';
+              document.head.appendChild(bridgeScript);
+              await new Promise((resolve,reject)=>{bridgeScript.onload=resolve;bridgeScript.onerror=()=>reject(new Error('bridge script failed'))});
+              const bridge = window.DEFENX_ARCFACE;
+              let timeoutHandle;
+              const started = await Promise.race([
+                bridge.start(),
+                new Promise(resolve=>{timeoutHandle=setTimeout(()=>resolve(false),90000)})
+              ]);
+              clearTimeout(timeoutHandle);
+              const usable = bridge.usable();
+              const video = document.createElement('video');
+              video.muted = true;
+              const cameraCanvas = document.createElement('canvas');
+              cameraCanvas.width=320; cameraCanvas.height=320;
+              const stream = cameraCanvas.captureStream(12);
+              video.srcObject = stream;
+              await video.play();
+              if (video.readyState < 2 || !video.videoWidth) await new Promise((resolve,reject)=>{
+                const timeout=setTimeout(()=>reject(new Error('test video did not produce frames')),10000);
+                video.addEventListener('loadeddata',()=>{clearTimeout(timeout);resolve()},{once:true});
               });
-              const blank = document.createElement('canvas'); blank.width=320; blank.height=320;
-              const frame = await createImageBitmap(blank);
-              const analysis = await new Promise((resolve,reject)=>{
-                const timeout=setTimeout(()=>reject(new Error('worker analysis timeout')),15000);
-                worker.onmessage=e=>{if(e.data.type==='analysis'){clearTimeout(timeout);resolve(e.data)}else if(e.data.type==='error'){clearTimeout(timeout);reject(new Error(e.data.message))}};
-                worker.postMessage({type:'analyze',id:1,bitmap:frame,opts:{embed:false,spoof:false,roi:null}},[frame]);
-              });
-              worker.terminate();
-              return {cv:!!engine.cv, detections:detections.length, embeddingLength:embedding.length, norm, mediapipe:!!landmarker, blankLandmarks:landmarks===null, workerModel:ready.model.name, workerDimension:ready.model.dim, workerFaces:analysis.faces.length};
+              const frameResult = await bridge.analyzeFrame(video, performance.now());
+              const tag = bridge.modelTag();
+              stream.getTracks().forEach(track=>track.stop());
+              return {cv:!!engine.cv, detections:detections.length, embeddingLength:embedding.length, norm, bridgeStarted:started, bridgeUsable:usable, bridgeStatus:bridge.state().status, workerModel:tag.name, workerDimension:tag.dim, workerFrame:!!frameResult};
             }""")
             browser.close()
         assert result["cv"] and result["detections"] == 0
         assert result["embeddingLength"] == 128 and 0.98 < result["norm"] < 1.02
-        assert result["mediapipe"] and result["blankLandmarks"]
-        assert result["workerModel"] == "sface" and result["workerDimension"] == 128 and result["workerFaces"] == 0
+        assert result["bridgeStarted"] and result["bridgeUsable"] and result["bridgeStatus"] == "ready"
+        assert result["workerModel"] == "sface" and result["workerDimension"] == 128 and result["workerFrame"]
         assert not external, f"unexpected third-party requests during local inference: {external}"
         print("PASS real browser runtime (no third-party requests):", result)
     finally:

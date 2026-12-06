@@ -9,10 +9,10 @@
  */
 (function (root) {
   "use strict";
-  const T = { workerUrl: "/arcface/face-ai-worker.js?v=20261206-sface-01", base: "/arcface/" };
+  const T = { workerUrl: "/arcface/face-ai-worker.js?v=20261206-sface-02", base: "/arcface/" };
   const S = {
     status: "idle", reason: "", provider: "", model: null, worker: null, pending: new Map(), seq: 0,
-    enrollments: [], waiters: [], mods: null, pipeline: null, busy: false, k: 1,
+    enrollments: [], waiters: [], mods: null, pipeline: null, landmarker: null, busy: false, k: 1,
     started: false, attempt: 0, loadAttempts: 0, retryTimer: null, retryAt: 0, loadMs: null,
     stats: { frames: 0, dropped: 0, stale: 0, errors: 0, roiFrames: 0, detectMs: 0, embedMs: 0, spoofMs: 0, totalMs: 0 },
   };
@@ -26,6 +26,7 @@
 
   function dropWorker() {
     const w = S.worker; S.worker = null;
+    if (S.landmarker) { try { S.landmarker.close(); } catch (_) {} S.landmarker = null; }
     if (w) { try { w.terminate(); } catch (_) {} }
   }
   function fail(reason) {
@@ -46,10 +47,13 @@
   }
 
   async function loadModules() {
-    const [config, matching, pipeline] = await Promise.all([
-      import(T.base + "face-model-config.js?v=20261206-sface-01"), import(T.base + "face-matching.js?v=20261206-sface-01"), import(T.base + "face-pipeline.js?v=20261206-sface-01"),
+    const [config, matching, pipeline, liveness] = await Promise.all([
+      import(T.base + "face-model-config.js?v=20261206-sface-01"),
+      import(T.base + "face-matching.js?v=20261206-sface-01"),
+      import(T.base + "face-pipeline.js?v=20261206-sface-01"),
+      import(T.base + "face-liveness.js?v=20261206-sface-01"),
     ]);
-    S.mods = { config: config.FACE_CONFIG, matching, pipeline };
+    S.mods = { config: config.FACE_CONFIG, matching, pipeline, liveness };
   }
   function rebuildGallery() {
     if (!S.mods || !S.pipeline) return 0;
@@ -74,12 +78,22 @@
         if (S.worker !== w) return; // a replaced / terminated worker must never touch the current state
         const m = ev.data || {};
         if (m.type === "ready") {
-          S.provider = m.provider; S.model = m.model; S.attempt = 0;
+          S.provider = m.provider; S.model = m.model;
           S.loadMs = Object.assign({ readyMs: performance.now() - t0 }, m.loadMs || {});
           S.pipeline = new S.mods.pipeline.FacePipeline({ config: S.mods.config, core: root.DEFENX_VISION_CORE });
           S.pipeline.setAntispoofActive(!!m.model.antispoof);
           rebuildGallery();
-          S.status = "ready"; S.reason = ""; emit(); settle(true); return;
+          // The SFace embedding alone does not prove that a face is live. Load the
+          // pinned local landmark model before enabling recognition so the existing
+          // blink / mouth / head-turn challenge can actually be evaluated.
+          S.mods.liveness.createMediaPipeLandmarker(S.mods.config.liveness.mediapipe).then((landmarker) => {
+            if (S.worker !== w) { if (landmarker) landmarker.close(); return; }
+            if (!landmarker) { fail("liveness_model_unavailable"); return; }
+            S.landmarker = landmarker;
+            S.attempt = 0;
+            S.status = "ready"; S.reason = ""; emit(); settle(true);
+          }).catch(() => fail("liveness_model_unavailable"));
+          return;
         }
         const p = S.pending.get(m.id);
         if (m.type === "error" && !p) { fail(m.message || "init_failed"); return; }
@@ -119,8 +133,10 @@
     });
   }
 
-  // True while the licensed SFace model should drive live recognition: models loaded AND not currently failing.
-  const usable = () => S.status === "ready" && !!S.pipeline && S.pipeline.health.kind === "ok";
+  // "Usable" means the worker + required landmark model are loaded. Do NOT gate
+  // scheduling on FacePipeline.health: after a transient inference error the next
+  // good frame must still run so noteSuccess() can recover the health monitor.
+  const usable = () => S.status === "ready" && !!S.pipeline && !!S.landmarker;
 
   /* Live frame. Resolves {k} (analysis px -> source px = 1/k) after the pipeline absorbed it, or null (dropped / failed). */
   async function analyzeFrame(source, now) {
@@ -143,10 +159,44 @@
       Object.assign(S.stats, { detectMs: res.timing.detectMs, embedMs: res.timing.embedMs, spoofMs: res.timing.spoofMs, totalMs: res.timing.totalMs });
       S.pipeline.ingest(res, now);
       S.k = k;
+      await updateLandmarksAndMask(source, now, k, w, h);
       return { k };
     } catch (_) {
       S.stats.errors++; S.pipeline.noteFailure("model_failure", now); return null;
     } finally { S.busy = false; }
+  }
+
+  // MediaPipe runs on the same live camera source. Track boxes are converted from
+  // analysis-frame pixels back to camera pixels before IoU association. Returned
+  // landmarks are converted to analysis-frame pixels for mask statistics.
+  async function updateLandmarksAndMask(source, now, k, width, height) {
+    if (!S.landmarker || !S.pipeline || !root.DEFENX_VISION_CORE) return;
+    let framePixels = null;
+    for (const track of S.pipeline.active) {
+      if (!S.pipeline.needsLandmarks(track, now)) continue;
+      const b = track.det && track.det.box;
+      if (!b || !Array.isArray(b) || b.length !== 4) continue;
+      const sourceBox = [b[0] / k, b[1] / k, b[2] / k, b[3] / k];
+      const points = S.landmarker.landmarksFor(source, sourceBox, now);
+      if (!points || points.length !== 68) continue;
+      S.pipeline.feedLandmarks(track.id, points, now);
+      // Mask classification uses the exact downscaled frame coordinate system
+      // used by YuNet/SFace. It is smoothed by FacePipeline before being shown.
+      if (!framePixels && root.DEFENX_VISION_CORE.maskAnalysis) {
+        try {
+          const pixels = grabCtx.getImageData(0, 0, width, height);
+          framePixels = { data: pixels.data, width, height };
+        } catch (_) { framePixels = null; }
+      }
+      if (framePixels) {
+        const analysisPoints = points.map((p) => [p[0] * k, p[1] * k]);
+        try {
+          S.pipeline.setMask(track.id, root.DEFENX_VISION_CORE.maskAnalysis(framePixels, analysisPoints));
+        } catch (_) {
+          // A mask-quality calculation failure must not fabricate a mask verdict.
+        }
+      }
+    }
   }
 
   // Enrollment: strict single-face SFace embedding -> {ok, quant:int[128]} | {ok:false, status, reasons}

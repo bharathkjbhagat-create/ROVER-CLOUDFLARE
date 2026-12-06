@@ -23,6 +23,7 @@
   const LABELS = {
     unknown_person: "UNKNOWN PERSON", registered_no_mask: "REGISTERED PERSON WITHOUT MASK",
     unknown_no_mask: "UNKNOWN PERSON WITHOUT MASK", spoof_suspected: "SPOOF SUSPECTED",
+    model_failure: "FACE AI UNAVAILABLE", camera_failure: "CAMERA FAILURE",
     vehicle_detected: "VEHICLE DETECTED", object_detected: "OBJECT DETECTED"
   };
 
