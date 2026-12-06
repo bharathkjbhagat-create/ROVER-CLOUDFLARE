@@ -29,7 +29,8 @@ class MiniFASNetAssetTests(unittest.TestCase):
     def test_production_manifest_pins_candidate_and_correct_live_index(self):
         import json
         manifest = json.loads((ROOT / "public" / "models" / "face" / "manifest.json").read_text(encoding="utf-8"))
-        entry = manifest["files"]["minifasnet_v2.onnx"]
+        entry = manifest["candidates"]["minifasnet_v2_onnx"]
+        self.assertNotIn("minifasnet_v2.onnx", manifest["files"])
         self.assertEqual(entry["sha256"], MODULE.EXPECTED_SHA256)
         self.assertEqual(entry["bytes"], MODULE.EXPECTED_BYTES)
         self.assertEqual(entry["output"]["classes"], ["live", "print-attack", "replay-attack"])
