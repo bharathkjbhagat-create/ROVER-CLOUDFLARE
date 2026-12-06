@@ -2680,7 +2680,8 @@ def face_enrollments_list():
                     "id": enrollment_id, "profileId": enrollment_id, "name": name,
                     "model": "sface", "sface": {"model": sf.get("model") or {}, "descriptors": sface_descriptors},
                     "descriptors": legacy_descriptors, "legacy_removed": bool(payload.get("legacy_removed")),
-                    "arcface": arcface_block,
+                    "arcface": arcface_block, "photo_count": len(photos),
+                    "requiresReenrollment": len(photos) == 0,
                     "retention_expired": retention_expired, "created_at": row.get("created_at"),
                 })
             elif is_v2:
