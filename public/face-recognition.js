@@ -159,7 +159,7 @@
 
   // Called only by ai-vision.js' single sequential scheduler. Never return a
   // previous frame as a fresh detection: a dropped/stale worker frame is ignored.
-  async function process(ctx) {
+  async function processPipeline(ctx) {
     if (!active() || working) return lastFaces;
     const source = ctx && ctx.source;
     const node = $("roverRealCamera");
@@ -417,7 +417,8 @@
             image.onload = resolve;
             image.onerror = () => reject(new Error("Could not decode a reference photograph."));
           });
-          const result = await a.embedCanvas(canvasFromImage(image));
+          const canvas = canvasFromImage(image);
+          const result = await a.embedCanvas(canvas);
           if (!result.ok) throw new Error("SFace could not verify a clear single face in every reference photograph.");
           descriptors.push(result.quant);
         } finally {
@@ -534,7 +535,7 @@
   });
 
   window.DEFENX_FACE = {
-    active, process, reset, liveFaceInside, ensureModels, boot: bootModels,
+    active, process: processPipeline, reset, liveFaceInside, ensureModels, boot: bootModels,
     refresh: refreshBar, stats, runtime: null,
     enrolledCount: () => enrolled.length,
     reloadEnrollments: async () => {
