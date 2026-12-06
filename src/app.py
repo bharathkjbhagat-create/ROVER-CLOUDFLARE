@@ -2490,6 +2490,18 @@ def _face_store(operation):
         if not row:
             raise RuntimeError("not_found")
         return {"ok": True, "enrollment": dict(row)}
+    if op in {"replace", "update"}:
+        ident = str(operation.get("id") or "")
+        row = _LOCAL_FACE_ENROLLMENTS.get(ident)
+        if not row:
+            raise RuntimeError("not_found")
+        blob = operation.get("blob")
+        if not isinstance(blob, str) or not blob.startswith(BIOMETRIC_CIPHER_PREFIX):
+            raise RuntimeError("bad_request")
+        row["blob"] = blob
+        if operation.get("created_at"):
+            row["created_at"] = str(operation["created_at"])[:40]
+        return {"ok": True, "id": ident}
     if op == "delete":
         ident = str(operation.get("id") or "")
         if ident not in _LOCAL_FACE_ENROLLMENTS:
