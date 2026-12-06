@@ -2640,11 +2640,21 @@ def face_enrollments_list():
                 sface_descriptors = [_valid_sface_embedding(item) for item in raw_sface]
                 if any(item is None for item in sface_descriptors):
                     raise BiometricCryptoError("biometric_record_invalid")
+                raw_legacy = payload.get("descriptors") if isinstance(payload.get("descriptors"), list) else ([payload.get("descriptor")] if payload.get("descriptor") is not None else [])
+                legacy_descriptors = [_valid_descriptor(item) for item in raw_legacy]
+                if any(item is None for item in legacy_descriptors):
+                    raise BiometricCryptoError("biometric_record_invalid")
+                arcface_block = None
+                if payload.get("model") == "arcface":
+                    raw_arc = [_valid_arcface_embedding(item) for item in (payload.get("embeddings") or [])]
+                    if not raw_arc or any(item is None for item in raw_arc):
+                        raise BiometricCryptoError("biometric_record_invalid")
+                    arcface_block = {"model": {"name": "arcface", "version": payload.get("modelVersion"), "dim": 512}, "descriptors": raw_arc}
                 items.append({
                     "id": enrollment_id, "profileId": enrollment_id, "name": name,
                     "model": "sface", "sface": {"model": sf.get("model") or {}, "descriptors": sface_descriptors},
-                    "descriptors": [], "legacy_removed": bool(payload.get("legacy_removed")),
-                    "arcface": payload.get("arcface_summary"),
+                    "descriptors": legacy_descriptors, "legacy_removed": bool(payload.get("legacy_removed")),
+                    "arcface": arcface_block,
                     "retention_expired": retention_expired, "created_at": row.get("created_at"),
                 })
             elif is_v2:
@@ -2811,7 +2821,7 @@ def face_enrollment_migrate(enrollment_id):
             "createdAt": existing.get("createdAt") or row.get("created_at"), "migratedAt": now_iso,
         }
         blob = encrypt_biometric_bytes(key, json.dumps(upgraded, separators=(",", ":")).encode("utf-8"), _face_aad(enrollment_id))
-        _face_store({"op": "update", "id": enrollment_id, "blob": blob})
+        _face_store({"op": "update", "id": enrollment_id, "blob": blob, "created_at": now_iso})
     except BiometricCryptoError:
         return _face_storage_unavailable("AES-GCM authentication failed.")
     except RuntimeError as exc:
