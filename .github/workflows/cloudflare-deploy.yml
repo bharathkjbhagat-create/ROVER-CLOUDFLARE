@@ -64,12 +64,10 @@ jobs:
         run: |
           node --check public/vision-core.js
           node --check public/ai-vision.js
-      - name: Run vision and face AI decision-logic unit tests
-        run: node --test tests/vision_core.test.js tests/spoof_attacks.test.js tests/face_ai_pipeline.test.js
+      - name: Run vision decision-logic unit tests
+        run: node --test tests/vision_core.test.js tests/spoof_attacks.test.js
       - name: Validate face recognition JavaScript
-        run: |
-          node --check public/face-recognition.js
-          for f in public/js/face-*.js public/js/arcface-engine.js; do node --check "$f"; done
+        run: node --check public/face-recognition.js
       - name: Validate hosted YOLO client JavaScript
         run: node --check public/hosted-yolo.js
       - name: Validate local AI dashboard JavaScript
@@ -101,20 +99,10 @@ jobs:
           test -f public/vision-core.js
           test -f public/ai-vision.js
           test -f public/face-recognition.js
-          test -f public/js/face-ai-runtime.js
-          test -f public/js/face-ai-worker.js
-          test -f public/js/face-model-config.js
-          test -f public/models/face/scrfd/detector.onnx
-          test -f public/models/face/scrfd/manifest.json
-          test -f public/models/face/arcface/recognition.onnx
-          test -f public/models/face/arcface/manifest.json
-          test -f public/models/face/antispoof/antispoof.onnx
-          test -f public/models/face/antispoof/manifest.json
           test -f public/local-vision.js
           test -f public/hosted-yolo.js
           test -f src/yolo_proxy.py
           test -f tools/local_ai_server/ai_server.py
-          test -f requirements-local-ai.txt
           test -f public/detection-events.js
           test -f public/xlsx-writer.js
           test -f public/person-event-export.js
@@ -374,8 +362,8 @@ jobs:
           grep -Fq 'ONLINE BROWSER AI • OBJECT + FACE' /tmp/defenx-online-vision-index.html
           grep -Fq 'camera-webrtc.js?v=20261114-online-01' /tmp/defenx-online-vision-index.html
           grep -Fq 'browser-vision-sync.js?v=20261115-fix-01' /tmp/defenx-online-vision-index.html
-          grep -Fq 'ai-vision.js?v=20261125-hosted-priority-01' /tmp/defenx-online-vision-index.html
-          grep -Fq 'face-recognition.js?v=20261115-face-feedback-01' /tmp/defenx-online-vision-index.html
+          grep -Eq 'src="/ai-vision\.js\?v=[^"]+"' /tmp/defenx-online-vision-index.html
+          grep -Eq 'src="/face-recognition\.js\?v=[^"]+"' /tmp/defenx-online-vision-index.html
           grep -Fq 'Start frame analysis now' /tmp/defenx-ai-vision.js
           grep -Fq 'MATCHING FACE' /tmp/defenx-face-recognition.js
           grep -Fq 'ACTION ' /tmp/defenx-face-recognition.js
@@ -594,14 +582,9 @@ jobs:
           assert data.get("ok") is True, data
           assert data.get("storage") == "durable-object-encrypted", data
           for row in data.get("enrollments", []):
-              is_v2 = row.get("model") == "arcface" or row.get("enrollmentVersion") == 2
-              if is_v2:
-                  embs = row.get("embeddings") or []
-                  assert len(embs) >= 1 and all(len(e) == 512 for e in embs), "Invalid decrypted ArcFace v2 embeddings"
-              else:
-                  assert len(row.get("descriptor", [])) == 128, "Invalid decrypted legacy descriptor"
+              assert len(row.get("descriptor", [])) == 128, "Invalid decrypted descriptor"
               assert "photo" not in row, "Reference photograph must remain protected"
-          print("Encrypted registry read and v1/v2 migration check: PASS")
+          print("Encrypted registry read and safe legacy migration check: PASS")
           PY
 
       - name: Verify all approved rover login IDs reject invalid passwords

@@ -22,8 +22,8 @@
   const demoMode = location.pathname === "/demo" || new URLSearchParams(location.search).get("demo") === "1";
   const LABELS = {
     unknown_person: "UNKNOWN PERSON", registered_no_mask: "REGISTERED PERSON WITHOUT MASK",
-    unknown_no_mask: "UNKNOWN PERSON WITHOUT MASK", spoof_suspected: "SPOOF SUSPECTED",
-    vehicle_detected: "VEHICLE DETECTED", object_detected: "OBJECT DETECTED"
+    unknown_no_mask: "UNKNOWN PERSON WITHOUT MASK", vehicle_detected: "VEHICLE DETECTED", object_detected: "OBJECT DETECTED",
+    spoof_suspected: "SPOOF SUSPECTED", model_failure: "FACE AI UNAVAILABLE", camera_failure: "CAMERA FAILURE"
   };
 
   const gpsText = g => {

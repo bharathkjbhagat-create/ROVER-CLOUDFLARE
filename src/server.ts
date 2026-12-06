@@ -1306,6 +1306,8 @@ const ALERT_CATEGORIES: Record<string, string> = {
   unknown_person: "UNKNOWN PERSON",
   unknown_no_mask: "UNKNOWN PERSON WITHOUT MASK",
   spoof_suspected: "SPOOF SUSPECTED",
+  model_failure: "FACE AI UNAVAILABLE",
+  camera_failure: "CAMERA FAILURE",
   vehicle_detected: "VEHICLE DETECTED",
   object_detected: "OBJECT DETECTED",
 };
@@ -1394,7 +1396,7 @@ app.get("/api/face-enrollments", requireAdmin, (_req: Request, res: Response) =>
       const { publicRecord } = decryptAndValidateEnrollment(key, row.id, row.blob, row.created_at);
       items.push(publicRecord as unknown as Record<string, unknown>);
     }
-    res.json({ ok: true, storage: "server-encrypted", enrollments: items });
+    res.json({ ok: true, storage: "durable-object-encrypted", enrollments: items });
   } catch {
     res.status(503).json({
       ok: false,
