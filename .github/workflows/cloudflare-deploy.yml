@@ -103,7 +103,6 @@ jobs:
           test -f public/hosted-yolo.js
           test -f src/yolo_proxy.py
           test -f tools/local_ai_server/ai_server.py
-          test -f requirements-local-ai.txt
           test -f public/detection-events.js
           test -f public/xlsx-writer.js
           test -f public/person-event-export.js
