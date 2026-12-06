@@ -2683,7 +2683,7 @@ def face_enrollments_list():
                     raise BiometricCryptoError("biometric_record_invalid")
                 items.append({
                     "id": enrollment_id, "profileId": enrollment_id, "name": name,
-                    "model": "arcface",
+                    "model": "arcface", "sface": None,
                     "modelVersion": str(payload.get("modelVersion") or "arcface-w600k-mbf-v2"),
                     "enrollmentVersion": 2,
                     "embeddings": embeddings,
@@ -2838,6 +2838,7 @@ def face_enrollment_migrate(enrollment_id):
             "name": existing.get("name"), "model": "arcface", "modelVersion": model_version, "enrollmentVersion": 2,
             "embeddings": embeddings, "photo": photos[0], "photos": photos, "legacy_backup": legacy_backup,
             "createdAt": existing.get("createdAt") or row.get("created_at"), "migratedAt": now_iso,
+            "legacy_removed": bool(existing.get("legacy_removed")),
         }
         blob = encrypt_biometric_bytes(key, json.dumps(upgraded, separators=(",", ":")).encode("utf-8"), _face_aad(enrollment_id))
         _face_store({"op": "update", "id": enrollment_id, "blob": blob, "created_at": now_iso})
