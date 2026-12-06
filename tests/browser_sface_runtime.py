@@ -44,6 +44,11 @@ def main():
               const aligned = document.createElement('canvas'); aligned.width=112; aligned.height=112;
               const embedding = await engine.embed(aligned);
               const norm = Math.sqrt(embedding.reduce((s,v)=>s+v*v,0));
+              // Load the same classic vision core used by the dashboard before the bridge.
+              const coreScript = document.createElement('script');
+              coreScript.src = '/vision-core.js?v=20261115-face-match-01';
+              document.head.appendChild(coreScript);
+              await new Promise((resolve,reject)=>{coreScript.onload=resolve;coreScript.onerror=()=>reject(new Error('vision core script failed'))});
               // Exercise the actual page bridge: it must not report READY until
               // both the SFace worker and the pinned MediaPipe challenge model load.
               const bridgeScript = document.createElement('script');
