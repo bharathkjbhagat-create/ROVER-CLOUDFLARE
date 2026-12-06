@@ -26,5 +26,20 @@ class MiniFASNetAssetTests(unittest.TestCase):
         self.assertIn('"live", "print-attack", "replay-attack"', source)
 
 
+    def test_production_manifest_pins_candidate_and_correct_live_index(self):
+        import json
+        manifest = json.loads((ROOT / "public" / "models" / "face" / "manifest.json").read_text(encoding="utf-8"))
+        entry = manifest["files"]["minifasnet_v2.onnx"]
+        self.assertEqual(entry["sha256"], MODULE.EXPECTED_SHA256)
+        self.assertEqual(entry["bytes"], MODULE.EXPECTED_BYTES)
+        self.assertEqual(entry["output"]["classes"], ["live", "print-attack", "replay-attack"])
+        self.assertEqual(entry["output"]["liveIndex"], 0)
+        config = (ROOT / "public" / "arcface" / "face-model-config.js").read_text(encoding="utf-8")
+        self.assertIn("output: 'softmax3', liveIndex: 0", config)
+        # Provenance metadata is not evidence of active inference wiring.
+        worker = (ROOT / "public" / "arcface" / "face-ai-worker.js").read_text(encoding="utf-8")
+        self.assertNotIn("AntiSpoofEngine", worker)
+
+
 if __name__ == "__main__":
     unittest.main()
