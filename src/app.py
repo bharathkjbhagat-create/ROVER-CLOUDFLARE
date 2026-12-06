@@ -2356,6 +2356,8 @@ ALERT_CATEGORIES = {
     "unknown_person": "UNKNOWN PERSON",
     "unknown_no_mask": "UNKNOWN PERSON WITHOUT MASK",
     "spoof_suspected": "SPOOF SUSPECTED",
+    "model_failure": "FACE AI UNAVAILABLE",
+    "camera_failure": "CAMERA FAILURE",
     "vehicle_detected": "VEHICLE DETECTED",
     "object_detected": "OBJECT DETECTED",
 }
@@ -2848,14 +2850,17 @@ def face_enrollment_migrate(enrollment_id):
         if not photos:
             return _biometric_json({"ok": False, "error": "Original reference images unavailable; re-enrollment required.", "requiresReenrollment": True}, 400)
         now_iso = datetime.now(timezone.utc).isoformat()
+        legacy_descriptors = existing.get("descriptors") if isinstance(existing.get("descriptors"), list) else ([existing.get("descriptor")] if existing.get("descriptor") is not None else [])
         legacy_backup = existing.get("legacy_backup")
-        if existing.get("enrollmentVersion", 1) == 1:
-            descs = existing.get("descriptors") if isinstance(existing.get("descriptors"), list) else [existing.get("descriptor")]
-            legacy_backup = {"model": "face-api", "modelVersion": existing.get("modelVersion", "face-api-1.7.15-v1"), "enrollmentVersion": 1, "descriptors": descs, "migratedAt": now_iso}
+        if existing.get("enrollmentVersion", 1) == 1 and legacy_backup is None:
+            legacy_backup = {"model": "face-api", "modelVersion": existing.get("modelVersion", "face-api-1.7.15-v1"), "enrollmentVersion": 1, "descriptors": legacy_descriptors, "migratedAt": now_iso}
         model_version = str(data.get("modelVersion") or "arcface-w600k-mbf-v2").strip()[:64] or "arcface-w600k-mbf-v2"
         upgraded = {
             "name": existing.get("name"), "model": "arcface", "modelVersion": model_version, "enrollmentVersion": 2,
             "embeddings": embeddings, "photo": photos[0], "photos": photos, "legacy_backup": legacy_backup,
+            # Keep legacy templates available to existing readers until an explicit, confirmed purge.
+            "descriptor": legacy_descriptors[0] if legacy_descriptors else None,
+            "descriptors": legacy_descriptors,
             "createdAt": existing.get("createdAt") or row.get("created_at"), "migratedAt": now_iso,
             "legacy_removed": bool(existing.get("legacy_removed")),
         }
