@@ -2652,6 +2652,9 @@ def face_enrollments_list():
                 raw_photos = [payload.get("photo")]
             photos = [_valid_jpeg_b64(item) for item in raw_photos]
             name = " ".join(str(payload.get("name") or "").split())[:80]
+            is_v2 = (str(payload.get("model", "")).strip().lower() == "arcface"
+                     or payload.get("enrollmentVersion") == 2
+                     or isinstance(payload.get("embeddings"), list))
             retention_days = _face_retention_days()
             created = _parse_iso_datetime(row.get("created_at") or payload.get("createdAt"))
             retention_expired = bool(retention_days and created and created <= datetime.now(timezone.utc) - timedelta(days=retention_days))
@@ -2758,7 +2761,8 @@ def face_enrollments_create():
                 or any(item is None for item in vectors) or any(item is None for item in photos)):
             return _biometric_json({"ok": False, "error": "Provide a valid SFace model, 1-3 128-dim templates and matching JPEG photographs"}, 400)
         record_obj = {
-            "name": name, "model": "sface", "sface": {"model": model, "descriptors": vectors},
+            "name": name, "model": "sface", "enrollmentVersion": 2,
+            "sface": {"model": model, "descriptors": vectors},
             "photo": photos[0], "photos": photos, "createdAt": now_iso,
             "legacy_removed": True,
         }
@@ -2870,6 +2874,7 @@ def face_enrollment_migrate(enrollment_id):
 
 
 @app.post("/api/face-enrollments/<enrollment_id>/rollback")
+@app.delete("/api/face-enrollments/<enrollment_id>/arcface")
 @require_admin
 def face_enrollment_rollback(enrollment_id):
     try:
