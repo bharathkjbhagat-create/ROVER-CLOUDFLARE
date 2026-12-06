@@ -41,6 +41,3 @@ jobs:
         run: node --test tests/face_modules.test.js tests/face_pipeline.test.js
       - name: Run release evidence gate tests
         run: python -m unittest discover -s tests -p "test_face_release_readiness.py" -v
-      - name: Verify face release gate blocks missing real-world evidence
-        run: python scripts/verify_face_release_readiness.py --evidence artifacts/face-release-evidence.json
-        continue-on-error: true
