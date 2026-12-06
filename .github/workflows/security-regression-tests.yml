@@ -49,6 +49,8 @@ jobs:
         run: node --check tests/face-dashboard-browser.mjs
       - name: Validate dashboard refinement browser test
         run: node --check tests/dashboard-refinement-browser.mjs
+      - name: Run SFace module, pipeline, runtime and geometry unit tests
+        run: node --test tests/face_modules.test.js tests/face_pipeline.test.js tests/face_runtime.test.js tests/arcface.test.js
       - name: Check frontend performance budget
         run: python scripts/check_performance_budget.py
       - name: Install PlatformIO for firmware compile check
