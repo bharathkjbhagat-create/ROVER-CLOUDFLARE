@@ -2,14 +2,14 @@
 //   worker result -> tracking -> quality -> cosine matching -> temporal verification
 //                 -> liveness / anti-spoof -> decision engine -> results for the existing DEFENX UI + AlertGate
 // No DOM and no models in here, so the whole flow is unit-tested with synthetic worker output.
-import { FACE_CONFIG } from './face-model-config.js';
-import { FaceTracker } from './face-tracking.js';
-import { TemporalVerifier, TEMPORAL } from './face-temporal.js';
-import { assessQuality } from './face-quality.js';
-import { computeRoi } from './face-preprocessing.js';
-import { identify, cosine, l2 } from './face-matching.js';
-import { AntiSpoofAggregator, fuseLiveness } from './face-liveness.js';
-import { decideFace, FACE_STATE, HealthMonitor, multipleFacesEvent } from './face-alert-engine.js';
+import { FACE_CONFIG } from './face-model-config.js?v=20261206-sface-01';
+import { FaceTracker } from './face-tracking.js?v=20261206-sface-01';
+import { TemporalVerifier, TEMPORAL } from './face-temporal.js?v=20261206-sface-01';
+import { assessQuality } from './face-quality.js?v=20261206-sface-01';
+import { computeRoi } from './face-preprocessing.js?v=20261206-sface-01';
+import { identify, cosine, l2 } from './face-matching.js?v=20261206-sface-01';
+import { AntiSpoofAggregator, fuseLiveness } from './face-liveness.js?v=20261206-sface-01';
+import { decideFace, FACE_STATE, HealthMonitor, multipleFacesEvent } from './face-alert-engine.js?v=20261206-sface-01';
 
 export class FacePipeline {
   // core: window.DEFENX_VISION_CORE (STATUS, Liveness, ...). Injected so this file stays free of globals.
@@ -24,11 +24,11 @@ export class FacePipeline {
 
   // orphans: enrolled profiles that NEITHER model can match (legacy data purged AND the ArcFace model version changed).
   // The person in front of the camera may be one of them, so while any exist nobody can be confirmed UNKNOWN.
-  setGallery(arcfaceGallery, legacyProfiles = [], orphans = 0) { this.gallery = arcfaceGallery || []; this.legacy = legacyProfiles || []; this.orphans = orphans | 0; }
+  setGallery(sfaceGallery, legacyProfiles = [], orphans = 0) { this.gallery = sfaceGallery || []; this.legacy = legacyProfiles || []; this.orphans = orphans | 0; }
   setAntispoofActive(on) { this.antispoofActive = !!on; }
   reset() { this.tracker.reset(); this.active = []; this.byId.clear(); this.multi = false; this.lastFullAt = -Infinity; }
   drainEvents() { const e = this.events; this.events = []; return e; }
-  sources() { const s = []; if (this.gallery.length || !this.legacy.length) s.push('arcface'); if (this.legacy.length) s.push('legacy'); return s; }
+  sources() { const s = []; if (this.gallery.length || !this.legacy.length) s.push('arcface'); if (this.legacy.length) s.push('legacy'); return s; } // 'arcface' is the historic in-memory channel name; vectors are SFace.
 
   /* ---------------- health (Case E) ---------------- */
   noteSuccess(now) { this._health(this.health.success(), now); }
@@ -111,7 +111,7 @@ export class FacePipeline {
     } else d.centroid = Float32Array.from(emb);
     let verdict = identify(emb, this.gallery, this.cfg.matching);
     // Nobody enrolled at all: every clear face is a stranger (same as the legacy behaviour).
-    if (verdict && verdict.state === 'UNKNOWN' && this.orphans > 0) verdict = { state: 'UNVERIFIED', name: null, confidence: 0, model: 'arcface' };
+    if (verdict && verdict.state === 'UNKNOWN' && this.orphans > 0) verdict = { state: 'UNVERIFIED', name: null, confidence: 0, model: 'sface' };
     if (!verdict && !this.gallery.length && !this.legacy.length && !this.orphans) verdict = { state: 'UNKNOWN', name: null, confidence: 0.6, model: 'none' };
     if (verdict) { d.temporal.arcface.add(verdict, now); d.votes = (d.votes || 0) + 1; }
     const I = this.cfg.identity;

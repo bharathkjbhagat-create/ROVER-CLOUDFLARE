@@ -1,15 +1,15 @@
-/* DEFENX ArcFace bridge (classic script): window.DEFENX_ARCFACE.
- *  - Starts the face-AI worker (SCRFD + ArcFace [+ optional anti-spoof] on ONNX Runtime Web, WebGPU -> WASM).
+/* DEFENX face-AI bridge (classic script): window.DEFENX_ARCFACE (legacy public name kept for compatibility).
+ *  - Starts the face-AI worker (YuNet + SFace on local OpenCV.js/WASM).
  *  - analyzeFrame(): one downscaled frame -> worker -> FacePipeline (tracking, quality, matching, temporal evidence).
  *    Only ONE frame is in flight; frames that arrive while the worker is busy are dropped, never queued, so the
  *    pipeline always works on fresh frames and the dashboard never freezes.
- *  - If the models cannot load the site silently stays on the existing face-api path. A failure is never "unknown".
+ *  - If the models cannot load, face recognition reports unavailable/unverified. A failure is never "unknown".
  *  - Recovery: a transient failure (network drop while the models download, worker crash) is retried with back-off and
  *    when the browser comes back online; permanent ones (not deployed, licence, integrity, unsupported, insecure) are not.
  */
 (function (root) {
   "use strict";
-  const T = { workerUrl: "/arcface/face-ai-worker.js", base: "/arcface/" };
+  const T = { workerUrl: "/arcface/face-ai-worker.js?v=20261206-sface-01", base: "/arcface/" };
   const S = {
     status: "idle", reason: "", provider: "", model: null, worker: null, pending: new Map(), seq: 0,
     enrollments: [], waiters: [], mods: null, pipeline: null, busy: false, k: 1,
@@ -19,8 +19,8 @@
   const grab = document.createElement("canvas"), grabCtx = grab.getContext("2d", { willReadFrequently: false });
   const emit = () => { try { root.dispatchEvent(new CustomEvent("defenx-arcface-state", { detail: { status: S.status, reason: S.reason } })); } catch (_) {} };
   const settle = (ok) => S.waiters.splice(0).forEach((r) => r(ok));
-  // Reasons that retrying cannot fix. Everything else (fetch/network errors, worker crash, ORT CDN down) is transient.
-  const PERMANENT = /^(unsupported_browser|insecure_context|worker_failed|manifest_missing|manifest_incomplete|license_not_acknowledged|model_integrity_failed|ort_integrity_failed|model_missing|session_failed|not_initialised)/;
+  // Reasons that retrying cannot fix. Everything else (fetch/network errors, worker crash) is transient.
+  const PERMANENT = /^(unsupported_browser|insecure_context|worker_failed|manifest_missing|manifest_incomplete|license_not_acknowledged|model_integrity_failed|model_missing|opencv_load_failed|opencv_api_unavailable|model_session_failed|not_initialised)/;
   const retryable = (reason) => !PERMANENT.test(String(reason || ""));
   const RETRY_DEFAULT = [5000, 15000, 45000, 120000];
 
@@ -47,7 +47,7 @@
 
   async function loadModules() {
     const [config, matching, pipeline] = await Promise.all([
-      import(T.base + "face-model-config.js"), import(T.base + "face-matching.js"), import(T.base + "face-pipeline.js"),
+      import(T.base + "face-model-config.js?v=20261206-sface-01"), import(T.base + "face-matching.js?v=20261206-sface-01"), import(T.base + "face-pipeline.js?v=20261206-sface-01"),
     ]);
     S.mods = { config: config.FACE_CONFIG, matching, pipeline };
   }
@@ -55,11 +55,10 @@
     if (!S.mods || !S.pipeline) return 0;
     const gallery = S.mods.matching.buildGallery(S.enrollments, S.model && S.model.version);
     const ids = new Set(gallery.map((g) => g.id));
-    // Profiles without usable ArcFace data stay on the legacy face-api model: the two feature spaces are never mixed.
-    // A profile whose legacy descriptors were purged (after a verified ArcFace upgrade) has nothing to match legacy-side.
-    const legacy = S.enrollments.filter((e) => !ids.has(e.id) && (!e.model || e.model.name === "face-api") && Array.isArray(e.descriptors) && e.descriptors.length);
-    const orphans = S.enrollments.filter((e) => !ids.has(e.id) && !legacy.includes(e)).length;
-    S.pipeline.setGallery(gallery, legacy, orphans);
+    // Historic descriptors remain encrypted and attached to their IDs, but the retired, unlicensed face-api
+    // model is never loaded to compare them with SFace. Profiles need fresh consented SFace templates to match.
+    const orphans = S.enrollments.filter((e) => !ids.has(e.id)).length;
+    S.pipeline.setGallery(gallery, [], orphans);
     S.galleryIds = ids;
     return gallery.length;
   }
@@ -95,7 +94,7 @@
   function start() {
     if (S.status !== "idle") return whenReady();
     if (typeof Worker === "undefined" || typeof OffscreenCanvas === "undefined" || typeof createImageBitmap === "undefined") { fail("unsupported_browser"); return Promise.resolve(false); }
-    // Camera access, SubtleCrypto (model integrity) and WebGPU all need HTTPS (localhost counts as secure).
+  // Camera access and SubtleCrypto (model integrity) need HTTPS (localhost counts as secure).
     if (root.isSecureContext === false) { fail("insecure_context"); return Promise.resolve(false); }
     S.started = true;
     boot();
@@ -120,7 +119,7 @@
     });
   }
 
-  // True while ArcFace should drive live recognition: models loaded AND not currently failing.
+  // True while the licensed SFace model should drive live recognition: models loaded AND not currently failing.
   const usable = () => S.status === "ready" && !!S.pipeline && S.pipeline.health.kind === "ok";
 
   /* Live frame. Resolves {k} (analysis px -> source px = 1/k) after the pipeline absorbed it, or null (dropped / failed). */
@@ -150,11 +149,11 @@
     } finally { S.busy = false; }
   }
 
-  // Enrollment: strict single-face embedding of a canvas -> {ok, quant:int[512]} | {ok:false, status, reasons}
+  // Enrollment: strict single-face SFace embedding -> {ok, quant:int[128]} | {ok:false, status, reasons}
   async function embedCanvas(canvas) {
     if (S.status !== "ready") return { ok: false, status: "MODEL_UNAVAILABLE", reasons: [] };
     const r = await call("embedImage", await createImageBitmap(canvas));
-    return r.status === "OK" && r.embedding ? { ok: true, quant: S.mods.matching.quantize(r.embedding) } : { ok: false, status: r.status || r.message || "FAILED", reasons: r.reasons || [] };
+    return r.status === "OK" && r.embedding ? { ok: true, quant: S.mods.matching.quantize(r.embedding), box: r.box } : { ok: false, status: r.status || r.message || "FAILED", reasons: r.reasons || [] };
   }
 
   function setGallery(enrollments) { S.enrollments = enrollments || []; return rebuildGallery(); }
@@ -173,7 +172,7 @@
       jsHeapMb: root.performance && root.performance.memory ? Math.round(root.performance.memory.usedJSHeapSize / 1048576) : null,
     }),
     galleryCount: () => (S.galleryIds ? S.galleryIds.size : 0), hasProfile: (id) => !!(S.galleryIds && S.galleryIds.has(id)),
-    modelTag: () => S.model && { name: "arcface", version: S.model.version, dim: S.model.dim },
+    modelTag: () => S.model && { name: "sface", version: S.model.version, dim: S.model.dim },
     scale: () => S.k,
   };
 })(typeof self !== "undefined" ? self : globalThis);

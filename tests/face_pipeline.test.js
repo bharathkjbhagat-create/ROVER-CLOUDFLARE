@@ -8,7 +8,7 @@ const { esm } = require("./arcface_loader.js");
 const core = require("../public/vision-core.js");
 
 function rng(seed) { let s = seed; return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296) - 0.5; }
-function unit(seed, n = 512) { const r = rng(seed), v = Float32Array.from({ length: n }, r); let s = 0; v.forEach(x => (s += x * x)); return v.map(x => x / Math.sqrt(s)); }
+function unit(seed, n = 128) { const r = rng(seed), v = Float32Array.from({ length: n }, r); let s = 0; v.forEach(x => (s += x * x)); return v.map(x => x / Math.sqrt(s)); }
 const noisy = (v, amount, seed) => { const r = rng(seed), o = Float32Array.from(v, x => x + r() * amount); let s = 0; o.forEach(x => (s += x * x)); return o.map(x => x / Math.sqrt(s)); };
 
 // 68-point face with controllable eyes / mouth / yaw (same geometry as tests/spoof_attacks.test.js)
@@ -22,13 +22,13 @@ function landmarks(cx, cy, s, { eye = 1, mouth = 0, yaw = 0 } = {}) {
 }
 
 const CX = 320, CY = 240;
-async function setup(people, { legacy = [], antispoof = false, cfgPatch = null } = {}) {
+async function setup(people, { legacy = [], orphans = 0, antispoof = false, cfgPatch = null } = {}) {
   const m = await esm("face-matching.js"), { FacePipeline } = await esm("face-pipeline.js"), { FACE_CONFIG } = await esm("face-model-config.js"), { ARCFACE_TEMPLATE } = await esm("face-alignment.js");
   const config = JSON.parse(JSON.stringify(FACE_CONFIG)); if (cfgPatch) cfgPatch(config);
-  const model = { name: "arcface", version: "v1", dim: 512 };
-  const gallery = m.buildGallery(Object.entries(people).map(([name, v], i) => ({ id: "id" + i, name, arcface: { model, quant: 127, descriptors: [m.quantize(v)] } })), "v1");
+  const model = { name: "sface", version: "v1", dim: 128 };
+  const gallery = m.buildGallery(Object.entries(people).map(([name, v], i) => ({ id: "id" + i, name, sface: { model, quant: 127, descriptors: [m.quantize(v)] } })), "v1");
   const pipe = new FacePipeline({ config, core });
-  pipe.setGallery(gallery, legacy); pipe.setAntispoofActive(antispoof);
+  pipe.setGallery(gallery, legacy, orphans); pipe.setAntispoofActive(antispoof);
   const kps = (cx, cy, size) => ARCFACE_TEMPLATE.map(([x, y]) => [cx + (x - 56) * size / 112, cy + (y - 56) * size / 112]);
   const face = (emb, o = {}) => ({
     box: o.box || [CX - 64, CY - 70, CX + 64, CY + 70], score: o.score ?? 0.95, kps: o.kps === undefined ? kps(o.cx ?? CX, o.cy ?? CY, 160) : o.kps,
@@ -150,25 +150,13 @@ test("no one enrolled: a clear live stranger is UNKNOWN (legacy behaviour kept)"
   const { out } = run(pipe, (f) => [face(noisy(stranger, 0.02, f + 90))], { frames: 40, t0: w.t });
   assert.equal(out[0].identity, core.STATUS.UNKNOWN);
 });
-test("legacy (not yet migrated) profiles: UNKNOWN needs BOTH the ArcFace and the legacy source to say so", async () => {
-  const stranger = unit(77), legacyProfile = { id: "L", name: "Legacy Lee", descriptors: [new Array(128).fill(0.1)], model: { name: "face-api", dim: 128 } };
-  // legacy source silent (face-api has not answered): never UNKNOWN, no alert
-  let s = await setup({ Alice: unit(1) }, { legacy: [legacyProfile] });
-  let w = warm(s.pipe, (f) => [s.face(noisy(stranger, 0.02, f))]);
-  let r = run(s.pipe, (f) => [s.face(noisy(stranger, 0.02, f + 90))], { frames: 40, t0: w.t });
-  assert.equal(r.out[0].identity, core.STATUS.UNVERIFIED); assert.deepEqual(r.out[0].alerts, []);
-  // both sources agree it is a stranger -> UNKNOWN
-  s = await setup({ Alice: unit(1) }, { legacy: [legacyProfile] });
-  const feed = (t) => { for (const tr of s.pipe.active) if (s.pipe.needsLegacy(tr, t)) s.pipe.addLegacy(tr.id, { state: "UNKNOWN", confidence: 0.7 }, t); };
-  w = run(s.pipe, (f) => [s.face(noisy(stranger, 0.02, f))], { frames: 14, dt: 150, actor: false, onFrame: feed });
-  r = run(s.pipe, (f) => [s.face(noisy(stranger, 0.02, f + 90))], { frames: 60, t0: w.t, onFrame: feed });
-  assert.equal(r.out[0].identity, core.STATUS.UNKNOWN);
-  // legacy source recognises someone the ArcFace gallery does not know -> RECOGNIZED by the legacy model
-  s = await setup({ Alice: unit(1) }, { legacy: [legacyProfile] });
-  const feedHit = (t) => { for (const tr of s.pipe.active) if (s.pipe.needsLegacy(tr, t)) s.pipe.addLegacy(tr.id, { state: "RECOGNIZED", name: "Legacy Lee", id: "L", confidence: 0.8 }, t); };
-  w = run(s.pipe, (f) => [s.face(noisy(stranger, 0.02, f))], { frames: 14, dt: 150, actor: false, onFrame: feedHit });
-  r = run(s.pipe, (f) => [s.face(noisy(stranger, 0.02, f + 90))], { frames: 60, t0: w.t, onFrame: feedHit });
-  assert.equal(r.out[0].identity, core.STATUS.RECOGNIZED); assert.equal(r.out[0].name, "Legacy Lee");
+test("saved profile without SFace stays unverified and suppresses an unsafe unknown-person alert", async () => {
+  const stranger = unit(77);
+  const s = await setup({ Alice: unit(1) }, { orphans: 1 });
+  const w = warm(s.pipe, (f) => [s.face(noisy(stranger, 0.02, f))]);
+  const r = run(s.pipe, (f) => [s.face(noisy(stranger, 0.02, f + 90))], { frames: 40, t0: w.t });
+  assert.equal(r.out[0].identity, core.STATUS.UNVERIFIED);
+  assert.deepEqual(r.out[0].alerts, []);
 });
 test("analysis scheduling: embeddings are requested only when a track is due, and slow down once decisive", async () => {
   const alice = unit(1), { pipe, face } = await setup({ Alice: alice });

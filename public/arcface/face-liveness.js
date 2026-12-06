@@ -79,9 +79,16 @@ const overlap = (a, b) => {
 async function defaultLoader(cfg) {
   const vision = await import(cfg.module);
   const fileset = await vision.FilesetResolver.forVisionTasks(cfg.wasmBase);
-  return vision.FaceLandmarker.createFromOptions(fileset, {
-    baseOptions: { modelAssetPath: cfg.modelUrl, delegate: 'GPU' }, runningMode: 'VIDEO', numFaces: cfg.numFaces,
-  });
+  const response = await fetch(cfg.modelUrl, { cache: 'force-cache' });
+  if (!response.ok) throw new Error('liveness_model_missing');
+  const bytes = await response.arrayBuffer();
+  const digest = await crypto.subtle.digest('SHA-256', bytes);
+  const hash = [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');
+  if (hash !== cfg.modelSha256) throw new Error('liveness_model_integrity_failed');
+  const modelAssetBuffer = new Uint8Array(bytes);
+  const options = { baseOptions: { modelAssetBuffer, delegate: 'GPU' }, runningMode: 'VIDEO', numFaces: cfg.numFaces };
+  try { return await vision.FaceLandmarker.createFromOptions(fileset, options); }
+  catch (_) { return vision.FaceLandmarker.createFromOptions(fileset, { ...options, baseOptions: { modelAssetBuffer, delegate: 'CPU' } }); }
 }
 
 // Returns {landmarksFor(source, trackBoxXYXY, now) -> 68-slot pixel array | null, close()} or null when it cannot load.

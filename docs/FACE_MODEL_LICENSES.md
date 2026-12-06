@@ -1,48 +1,45 @@
-# Face model licence checklist (spec section 12)
+# DEFENX face-model licenses and attribution
 
-**No SCRFD, ArcFace, or anti-spoof model weights are bundled or approved for deployment.** The model files are not bundled; `scripts/fetch_face_models.py`
-writes `licenseAcknowledged=true` only when you pass `--i-have-license`, and the browser refuses to load the models
-otherwise. Every manifest entry carries `licenseStatus: UNVERIFIED` because the script cannot know your rights.
+## Chosen stack
 
-Open-source *code* does not imply that the pretrained *weights* may be used, redistributed or hosted publicly.
-Complete one block per model **before** deploying, keep the evidence (licence text, invoice, e-mail) with your records,
-and re-do it whenever a model file changes.
+The integration uses OpenCV Zoo YuNet for face detection and OpenCV Zoo SFace for identity embeddings. It does not use InsightFace, ArcFace, SCRFD, or the prior face-api models. The selected licenses permit use and redistribution without requesting individual permission. They do not guarantee that a particular use complies with every local privacy, biometric, or consumer law.
 
-| Model file | What it is (default) | Known position (verify, do not rely on this table) |
-|---|---|---|
-| `det_500m.onnx` | SCRFD-500M face detector (InsightFace `buffalo_s`) | InsightFace code is MIT; its pretrained models are restricted to **non-commercial research purposes**. A non-commercial project description alone does not establish that its purpose and distribution qualify. Not approved for this deployment without written rights confirmation or another licensed model. |
-| `w600k_mbf.onnx` | MobileFaceNet ArcFace, 512-d (InsightFace `buffalo_s`) | Same pretrained-model restriction; not approved for public hosting or use here based only on a non-commercial claim. Obtain rights for this exact use or choose suitable licensed weights. |
-| `antispoof.onnx` (optional) | Operator-supplied presentation-attack CNN | No weights selected. Review the chosen model and its training data separately before adding it. |
-| ONNX Runtime Web (`ort.all.min.mjs`) | Inference runtime from jsDelivr (pinned 1.20.1) | [Runtime code is MIT](https://github.com/microsoft/onnxruntime/blob/main/LICENSE). This does not license model weights. The browser supports a SHA-256 pin, but the default is unset; set it before relying on runtime integrity verification. |
-| MediaPipe Face Landmarker (optional, **off**) | Landmark source, loaded from jsDelivr / Google storage | [SDK code is Apache-2.0](https://github.com/google-ai-edge/mediapipe/blob/master/LICENSE). Review the exact [model card](https://storage.googleapis.com/mediapipe-assets/Model%20Card%20MediaPipe%20Face%20Mesh%20V2.pdf) and bundle terms before enabling or redistributing its `.task` model. |
-| `@vladmandic/face-api@1.7.15` fallback | TinyFaceDetector, 68-point landmarks and 128-value face descriptors, loaded from jsDelivr | [Package/repository code declares MIT](https://github.com/vladmandic/face-api/blob/master/LICENSE) and includes pretrained weights, but [upstream documentation](https://github.com/vladmandic/face-api/blob/master/TUTORIAL.md) identifies the weights as trained by davisking and does not clearly document training-data rights. This is an existing fallback; the code licence alone does not prove training-data clearance. |
+| File | Purpose | License and verified source | Pinned SHA-256 |
+|---|---|---|---|
+| `face_detection_yunet_2023mar.onnx` | Face detection | MIT; OpenCV Zoo `models/face_detection_yunet/LICENSE`, commit `48b10fa505aeb51fbd127fc60a5c660040e823b7` | `8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4` |
+| `face_recognition_sface_2021dec_int8.onnx` | 128-value identity embedding (SFace/MobileFaceNet) | Apache License 2.0; OpenCV Zoo `models/face_recognition_sface/LICENSE`, same pinned commit | `2b0e941e6f16cc048c20aee0c8e31f569118f65d702914540f7bfdc14048d78a` |
+| `opencv-5.0.0.js` | Browser inference runtime | Apache License 2.0; `@techstark/opencv-js@5.0.0-release.1` | `b873c8211421da7b9bf41ae157a923f05a46a0b8d3e5904c44c6f3ad6d39a1bd` |
+| `face_landmarker.task` | Face landmarks for blink, mouth, and head-turn cues; not identity or anti-spoof proof | Apache License 2.0; official MediaPipe Face Landmarker model card and MediaPipe notices | `64184e229b263107bc2b804c6625db1341ff2bb731874b0bcc2fe6544e0bc9ff` |
+| MediaPipe Tasks Vision JS/WASM | Landmark runtime | Apache License 2.0; `@mediapipe/tasks-vision@0.10.21` (Apache-2.0; pinned local JS/WASM distribution) | Runtime distribution pinned in repository; model hash checked at load |
 
-## Verified rights decision (2026-12-06)
+The ONNX models are from the same exact OpenCV Zoo commit, and the fetch script rejects a file with any other hash. Their upstream notices are kept beside the model files at `public/models/face/LICENSE-YUNET.txt` and `LICENSE-SFACE.txt`. Apache notices and full licenses are included beside each vendored runtime under `public/vendor/`. `docs/FACE_MODEL_LICENSES.md` and `manifest.json` record source, license, role, and hash.
 
-- The [InsightFace model-zoo licence statement](https://github.com/deepinsight/insightface/blob/master/python-package/docs/model_zoo.md#model-licenses)
-  separates MIT-licensed code from pretrained weights restricted to non-commercial research. A project described as
-  non-commercial is not enough evidence that public website deployment and model redistribution are within that grant.
-- The proposed SCRFD/ArcFace weights therefore remain **not approved** for this repository's public model directory.
-  The fetch script refuses to stage them without an explicit rights attestation; this flag is a user attestation, not
-  an independent licence verification.
-- OpenCV Zoo's [SFace directory](https://github.com/opencv/opencv_zoo/tree/main/models/face_recognition_sface)
-  says all files there use Apache-2.0, but SFace is a different recognition model, not ArcFace. It has not been
-  substituted because that would change the PDF's selected model, feature space, migration and threshold validation.
-- No licence conclusion here is legal advice. Record the rights holder's written confirmation, a suitable grant, or
-  an approved substitute model before adding weights to the served assets.
+## What the licenses mean for this project
 
-## Per-model review (fill in)
+MIT and Apache-2.0 are permissive open-source licenses. Their grants are not restricted to research-only or non-commercial projects, and no individual request or purchase is required to use or redistribute these selected files under the license terms. A non-commercial project is therefore permitted by these licenses, but the permission comes from the licenses themselves, not from the project's non-commercial label.
 
-For each model: **name / version / source URL / date reviewed / reviewer**
+When distributing these files, keep the license and applicable copyright/attribution notices with them. Apache-2.0 additionally requires a copy of the license, preservation of applicable notices, marking modified files, and carrying forward any applicable upstream NOTICE text. The pinned OpenCV.js package did not contain an upstream NOTICE file. The pinned MediaPipe 0.10.21 npm tarball also contained no NOTICE file; its bundled `NOTICE.txt` is a project attribution statement that records this and does not misrepresent it as upstream text. The model files are unmodified. Do not use the upstream project names or marks to imply endorsement.
 
-- [ ] Code licence read and compatible with DEFENX's distribution
-- [ ] **Weights** licence read (separate from the code licence)
-- [ ] Redistribution of the weights allowed
-- [ ] Public hosting on the DEFENX origin allowed
-- [ ] Commercial use allowed (or a commercial licence obtained: reference ______)
-- [ ] Attribution / notice requirements added to the product or documentation
-- [ ] Training-data or privacy conditions reviewed (face datasets often carry their own terms)
-- [ ] Decision recorded: **approved / substitute model / not approved**
+Both licenses include warranty/liability disclaimers. Neither license promises model accuracy, fairness, security, or permission to collect a particular person's face data. This repository requires documented consent before enrollment, encrypts enrollment payloads in admin-only storage, keeps camera inference local to the browser, and preserves existing IDs and historic records during model migration. Deployment owners remain responsible for applicable privacy and biometric rules.
 
-If a model is not approved, replace the file (same name, or edit `public/arcface/face-model-config.js`), re-run
-`fetch_face_models.py`, re-enrol people (embeddings are model-specific) and re-calibrate thresholds.
+## Privacy and network behavior
+
+The browser integration downloads its model/runtime assets from this site and performs detection, embedding, and landmark inference in the browser. A local Chromium test blocks all non-local requests and confirms the actual OpenCV/YuNet/SFace, MediaPipe WASM/task, and worker paths initialize without third-party requests. The selected MediaPipe Tasks Vision Web SDK release is pinned to 0.10.21. Google maintainers stated that the 0.10.x Web SDK did not include the telemetry described for newer SDK releases; the current privacy notice may change with future versions. Do not upgrade this package without reviewing its privacy behavior and repeating the network-blocked test. This does not rule out requests by unrelated site code, hosting/CDN infrastructure, or browser extensions in production.
+
+References: [MediaPipe privacy notice](https://developers.google.com/edge/mediapipe/solutions/privacy), [maintainer discussion of Web SDK telemetry](https://github.com/google-ai-edge/mediapipe/issues/6306), [pinned package release](https://www.npmjs.com/package/@mediapipe/tasks-vision/v/0.10.21).
+
+## Attribution and included notices
+
+- YuNet detector and weights: copyright notice from the MIT license is retained in `public/models/face/LICENSE-YUNET.txt`.
+- SFace model and weights: Apache-2.0 copy is retained in `public/models/face/LICENSE-SFACE.txt`.
+- OpenCV.js runtime: Apache-2.0 copy is retained in `public/vendor/opencv-5.0.0-LICENSE.txt`.
+- MediaPipe runtime: package license and NOTICE are retained in `public/vendor/mediapipe/LICENSE.txt` and `NOTICE.txt`.
+- MediaPipe landmark model: Apache-2.0 model-card attribution is referenced in `public/models/face/manifest.json`; the original model is not modified.
+
+## Excluded model families
+
+InsightFace's pretrained model weights have a separate non-commercial research restriction, even though its code is MIT. Those weights are not used or included. No separate anti-spoof neural-network weights are included; liveness uses a random action challenge with MediaPipe landmarks, which is not a guarantee against presentation attacks. The prior face-api model and weights are no longer loaded. Any old embeddings remain encrypted and attached to the same profile ID, but cannot be compared to SFace because they occupy different feature spaces.
+
+## Reproducibility
+
+Run `python scripts/fetch_face_models.py` to retrieve the two model files from the pinned OpenCV Zoo revision and regenerate `public/models/face/manifest.json`. The script checks the two models, OpenCV.js, and landmark model against fixed SHA-256 values and verifies the 25 MiB per-file static asset limit. The MediaPipe JavaScript/WASM release is separately pinned and vendored; its npm package integrity is recorded in the delivery report. The browser checks the manifest and each model/runtime hash before inference. Review the exact upstream license files again whenever a pinned revision, package, or model hash changes.

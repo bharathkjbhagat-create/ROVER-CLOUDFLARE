@@ -15,6 +15,8 @@ import test_vision_backend as base  # noqa: E402
 
 QUANT = [((i * 7) % 255) - 127 for i in range(512)]
 MODEL = {"name": "arcface", "version": "test-model-1", "dim": 512}
+SFACE_QUANT = [((i * 11) % 255) - 127 for i in range(128)]
+SFACE_MODEL = {"name": "sface", "version": "opencv-sface-test-1", "dim": 128}
 
 
 class _Base(unittest.TestCase):
@@ -45,6 +47,22 @@ class _Base(unittest.TestCase):
 
 
 class LegacyPurgeTests(_Base):
+    def test_new_sface_only_enrollment_creates_encrypted_profile_without_legacy_model(self):
+        photo = "data:image/jpeg;base64," + base.JPEG
+        r = self.client.post("/api/face-enrollments", json={
+            "name": "Asha Rao", "consent": True, "photos": [photo],
+            "sface": {"model": SFACE_MODEL, "quant": 127, "descriptors": [SFACE_QUANT]},
+        })
+        self.assertEqual(r.status_code, 200, r.get_data(as_text=True))
+        ident = r.get_json()["id"]
+        item = self.listing()[ident]
+        self.assertEqual(item["id"], ident)
+        self.assertEqual(item["sface"]["model"], SFACE_MODEL)
+        self.assertEqual(item["sface"]["descriptors"], [SFACE_QUANT])
+        self.assertEqual(item["descriptors"], [])
+        self.assertTrue(item["legacy_removed"])
+        self.assertEqual(self.client.get(f"/api/face-enrollments/{ident}/photo").status_code, 200)
+
     def purge(self, ident, **body):
         return self.client.delete(f"/api/face-enrollments/{ident}/legacy", json=body)
 
@@ -99,6 +117,53 @@ class LegacyPurgeTests(_Base):
         ident = self.new_profile()
         r = self.purge(ident, confirm=True)
         self.assertNotIn(str(QUANT[:6])[1:-1], r.get_data(as_text=True))
+
+    def test_sface_upgrade_preserves_person_id_and_all_older_templates(self):
+        ident = self.new_profile()
+        before = self.listing()[ident]
+        legacy_descriptors = before["descriptors"]
+        arcface_descriptors = before["arcface"]["descriptors"]
+        r = self.client.put(f"/api/face-enrollments/{ident}/sface", json={
+            "consent": True, "model": SFACE_MODEL, "descriptors": [SFACE_QUANT]
+        })
+        self.assertEqual(r.status_code, 200, r.get_data(as_text=True))
+        after = self.listing()[ident]
+        self.assertEqual(after["id"], ident)
+        self.assertEqual(after["descriptors"], legacy_descriptors)
+        self.assertEqual(after["arcface"]["descriptors"], arcface_descriptors)
+        self.assertEqual(after["sface"]["model"], SFACE_MODEL)
+        self.assertEqual(after["sface"]["descriptors"], [SFACE_QUANT])
+        self.assertIn("FACE_SFACE_ENROLLED", self.audits)
+
+    def test_sface_upgrade_appends_more_than_three_templates_without_losing_id_or_old_data(self):
+        ident = self.new_profile()
+        before = self.listing()[ident]
+        expected = []
+        for offset in range(4):
+            vector = [max(-127, min(127, value + offset)) for value in SFACE_QUANT]
+            expected.append(vector)
+            response = self.client.put(f"/api/face-enrollments/{ident}/sface", json={
+                "consent": True, "model": SFACE_MODEL, "descriptors": [vector]
+            })
+            self.assertEqual(response.status_code, 200, response.get_data(as_text=True))
+        after = self.listing()[ident]
+        self.assertEqual(after["id"], ident)
+        self.assertEqual(after["sface"]["descriptors"], expected)
+        self.assertEqual(after["descriptors"], before["descriptors"])
+        self.assertEqual(after["arcface"]["descriptors"], before["arcface"]["descriptors"])
+
+    def test_sface_rollback_removes_only_sface_and_does_not_replace_id(self):
+        ident = self.new_profile()
+        self.client.put(f"/api/face-enrollments/{ident}/sface", json={
+            "consent": True, "model": SFACE_MODEL, "descriptors": [SFACE_QUANT]
+        })
+        r = self.client.delete(f"/api/face-enrollments/{ident}/sface")
+        self.assertEqual(r.status_code, 200, r.get_data(as_text=True))
+        after = self.listing()[ident]
+        self.assertEqual(after["id"], ident)
+        self.assertIsNone(after["sface"])
+        self.assertIsNotNone(after["arcface"])
+        self.assertEqual(len(after["descriptors"]), 1)
 
 
 class RetentionTests(_Base):

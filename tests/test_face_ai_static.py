@@ -27,27 +27,26 @@ class FaceAiStaticTests(unittest.TestCase):
     def test_third_party_runtime_urls_are_version_pinned(self):
         cfg = (PUB / "arcface" / "face-model-config.js").read_text(encoding="utf-8")
         urls = re.findall(r"'(https://[^']+)'", cfg)
-        self.assertTrue(urls)
-        for u in urls:
-            if "storage.googleapis.com" in u:
-                continue  # MediaPipe model file: versioned path (/float16/1/)
-            self.assertRegex(u, r"@\d+\.\d+\.\d+", u)
-            self.assertNotIn("latest", u)
+        self.assertEqual(urls, [], "face inference and model assets are self-hosted")
+        self.assertIn("/vendor/opencv-5.0.0.js", cfg)
+        self.assertIn("/vendor/mediapipe/vision_bundle.mjs", cfg)
 
     def test_risky_features_default_off_or_conservative(self):
         cfg = (PUB / "arcface" / "face-model-config.js").read_text(encoding="utf-8")
         self.assertRegex(cfg, r"policy: 'challenge'")          # live challenge stays the liveness gate
-        self.assertRegex(cfg, r"mediapipe: \{\s*enabled: false")  # unvalidated landmark source is opt-in
+        self.assertRegex(cfg, r"mediapipe: \{\s*enabled: true")  # locally pinned runtime/model tested in real Chromium
         self.assertRegex(cfg, r"roi: \{ enabled: false")           # ROI detection is unmeasured on real models: opt-in
         self.assertIn("UNCALIBRATED", cfg)
         self.assertIn("uncalibrated", cfg)
 
-    def test_no_preacknowledged_model_manifest_is_committed(self):
+    def test_approved_model_manifest_is_committed_with_pinned_licenses(self):
         manifest = PUB / "models" / "face" / "manifest.json"
-        if manifest.exists():
-            import json
-            self.assertIs(json.loads(manifest.read_text()).get("licenseAcknowledged"), False,
-                          "a licence acknowledgement is the operator's decision at deploy time, never committed")
+        import json
+        data = json.loads(manifest.read_text(encoding="utf-8"))
+        self.assertIs(data.get("licenseAcknowledged"), True)
+        self.assertEqual(data.get("licenseId"), "MIT+Apache-2.0")
+        self.assertEqual(data["files"]["face_detection_yunet_2023mar.onnx"]["weightsLicense"], "MIT")
+        self.assertEqual(data["files"]["face_recognition_sface_2021dec_int8.onnx"]["weightsLicense"], "Apache-2.0")
 
     def test_all_spec_modules_exist(self):
         for name in ("face-ai-runtime", "face-detector", "face-preprocessing", "face-alignment", "arcface-engine", "face-matching",
@@ -75,9 +74,11 @@ class FaceAiStaticTests(unittest.TestCase):
             self.assertIn(needle, server, needle)
         self.assertTrue((ROOT / "docs" / "FACE_MODEL_LICENSES.md").is_file())
 
-    def test_old_face_api_path_is_still_present_as_the_fallback(self):
+    def test_sface_is_the_only_live_identity_path(self):
         fr = (PUB / "face-recognition.js").read_text(encoding="utf-8")
-        for needle in ("detectAllFaces", "matchIdentity", "processPipeline", "a.usable()"):
+        self.assertNotIn("faceapi", fr)
+        self.assertNotIn("detectAllFaces", fr)
+        for needle in ("processPipeline", "a.usable()", "a.embedCanvas(canvas)", "/sface"):
             self.assertIn(needle, fr)
 
 

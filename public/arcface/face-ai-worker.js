@@ -4,29 +4,27 @@
 //       {type:'embedImage', id, bitmap}                       enrollment photo: exactly one clear face -> embedding
 //  out: {type:'ready', provider, model, loadMs} | {type:'analysis', id, w, h, faces:[...], timing, provider}
 //       {type:'embedResult', id, status, embedding?, reasons?} | {type:'error', id?, message}
-import { FACE_CONFIG as C } from './face-model-config.js';
-import { initRuntime } from './face-ai-runtime.js';
-import { ScrfdDetector } from './face-detector.js';
-import { ArcFaceEngine } from './arcface-engine.js';
-import { AntiSpoofEngine } from './face-antispoof.js';
-import { alignFace } from './face-alignment.js';
-import { pixelMetrics, assessQuality } from './face-quality.js';
-import { boxArea, sanitizeRoi, shiftDetections } from './face-preprocessing.js';
+import { FACE_CONFIG as C } from './face-model-config.js?v=20261206-sface-01';
+import { YuNetSFaceEngine } from './opencv-face-engine.js?v=20261206-sface-01';
+import { alignFace } from './face-alignment.js?v=20261206-sface-01';
+import { pixelMetrics, assessQuality } from './face-quality.js?v=20261206-sface-01';
+import { boxArea, sanitizeRoi, shiftDetections } from './face-preprocessing.js?v=20261206-sface-01';
 
-let detector, arcface, antispoof, runners, queue = Promise.resolve();
+let engine, queue = Promise.resolve();
 const shared = typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(112, 112) : null;
-const providerLabel = () => `${runners[C.detector.file].provider}/${runners[C.recognizer.file].provider}`;
+const providerLabel = () => 'OpenCV.js/WASM';
 
 async function init() {
-  const rt = await initRuntime(C, [C.detector.file, C.recognizer.file], [C.antispoof.file]);
-  runners = rt.runners;
-  detector = new ScrfdDetector(rt.ort, runners[C.detector.file], C.detector);
-  arcface = new ArcFaceEngine(rt.ort, runners[C.recognizer.file], C.recognizer);
-  antispoof = runners[C.antispoof.file] ? new AntiSpoofEngine(rt.ort, runners[C.antispoof.file], C.antispoof) : null;
+  const startedAt = performance.now();
+  let response;
+  try { response = await fetch(C.manifestUrl, { cache: 'no-cache' }); } catch (_) { throw new Error('manifest_unreachable'); }
+  if (!response.ok) throw new Error(response.status >= 500 ? 'manifest_unreachable' : 'manifest_missing');
+  const manifest = await response.json();
+  engine = await new YuNetSFaceEngine(C).init(manifest);
   postMessage({
     type: 'ready', provider: providerLabel(),
-    model: { name: 'arcface', version: rt.manifest.version || 'arcface-unversioned', dim: C.recognizer.embeddingDim, antispoof: !!antispoof },
-    loadMs: rt.timing, // {ortMs, fetchMs, sessionMs, totalMs}: model-loading time per device (spec section 13)
+    model: { name: 'sface', version: engine.version || 'sface-unversioned', dim: C.recognizer.embeddingDim, antispoof: false },
+    loadMs: { totalMs: performance.now() - startedAt },
   });
 }
 
@@ -38,11 +36,11 @@ const pixels = (canvas) => canvas.getContext('2d').getImageData(0, 0, 112, 112).
 let roiCanvas = null;
 async function detectFaces(bitmap, w, h, roiReq) {
   const roi = sanitizeRoi(roiReq, w, h);
-  if (!roi || !C.frame.roi || !C.frame.roi.enabled || typeof OffscreenCanvas === 'undefined') return { dets: await detector.detect(bitmap, w, h), roi: null };
+  if (!roi || !C.frame.roi || !C.frame.roi.enabled || typeof OffscreenCanvas === 'undefined') return { dets: engine.detect(bitmap, w, h), roi: null };
   if (!roiCanvas) roiCanvas = new OffscreenCanvas(roi.w, roi.h);
   if (roiCanvas.width !== roi.w || roiCanvas.height !== roi.h) { roiCanvas.width = roi.w; roiCanvas.height = roi.h; }
   roiCanvas.getContext('2d').drawImage(bitmap, roi.x, roi.y, roi.w, roi.h, 0, 0, roi.w, roi.h);
-  const local = await detector.detect(roiCanvas, roi.w, roi.h, C.frame.roi.inputSize || undefined);
+  const local = engine.detect(roiCanvas, roi.w, roi.h);
   return { dets: shiftDetections(local, roi.x, roi.y), roi };
 }
 
@@ -62,14 +60,10 @@ async function analyze(bitmap, opts) {
           rec.metrics = pixelMetrics(pixels(crop));
           // only good-quality crops are embedded: a blurred or profile face would just add noise to the vote
           if (opts.embed && embedded < C.frame.maxEmbedPerFrame && assessQuality(rec, { w, h }, C.quality).clear) {
-            const s = performance.now(); rec.embedding = await arcface.embed(crop); embedMs += performance.now() - s; embedded++;
+            const s = performance.now(); rec.embedding = await engine.embed(crop); embedMs += performance.now() - s; embedded++;
             transfer.push(rec.embedding.buffer);
           }
         }
-      }
-      if (opts.spoof && antispoof) {
-        const s = performance.now(); const p = await antispoof.score(bitmap, f.box, w, h); spoofMs += performance.now() - s;
-        if (p !== null) rec.spoof = p;
       }
     }
     out.push(rec);
@@ -80,7 +74,7 @@ async function analyze(bitmap, opts) {
 // Enrollment: strictly ONE face, and it must pass every quality gate.
 async function embedImage(bitmap) {
   const w = bitmap.width, h = bitmap.height;
-  const faces = await detector.detect(bitmap, w, h);
+  const faces = engine.detect(bitmap, w, h);
   if (!faces.length) return { status: 'NO_FACE' };
   if (faces.length !== 1) return { status: 'MULTIPLE_FACES' };
   const f = faces[0];
@@ -90,7 +84,7 @@ async function embedImage(bitmap) {
   const det = { box: f.box, kps: f.kps, score: f.score, metrics: pixelMetrics(pixels(crop)) };
   const q = assessQuality(det, { w, h }, C.quality);
   if (!q.clear) return { status: 'LOW_QUALITY', reasons: q.reasons };
-  return { status: 'OK', embedding: await arcface.embed(crop) };
+  return { status: 'OK', embedding: await engine.embed(crop), box: f.box };
 }
 
 self.onmessage = (e) => {
@@ -99,7 +93,7 @@ self.onmessage = (e) => {
   queue = queue.then(async () => {
     try {
       if (m.type === 'init') return await init();
-      if (!detector) throw new Error('not_initialised');
+      if (!engine) throw new Error('not_initialised');
       if (m.type === 'analyze') {
         const r = await analyze(m.bitmap, m.opts || {});
         const { transfer, ...body } = r;

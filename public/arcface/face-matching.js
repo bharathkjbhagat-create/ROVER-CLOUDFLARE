@@ -1,7 +1,7 @@
-// Identity matching: cosine similarity on L2-normalised ArcFace embeddings. Pure functions (no DOM, no models).
-// ArcFace embeddings and the legacy face-api descriptors are different feature spaces and are NEVER compared with
+// Identity matching: cosine similarity on L2-normalised SFace embeddings. Pure functions (no DOM, no models).
+// SFace embeddings and the legacy face-api or historic ArcFace descriptors are different feature spaces and are NEVER compared with
 // each other: every enrolled profile is matched by exactly one model (see buildGallery / combine).
-export const EMBEDDING_DIM = 512;
+export const EMBEDDING_DIM = 128;
 export const QUANT = 127; // stored as int8 (value * 127) to keep encrypted records small
 
 export const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
@@ -26,12 +26,12 @@ export function cosine(a, b) {
 }
 
 // enrollments: records from GET /api/face-enrollments. version: running model version (null = accept any).
-// Only profiles whose ArcFace block has the SAME model name, dimension and version enter the gallery.
+// Only profiles whose SFace block has the SAME model name, dimension and version enter the gallery.
 export function buildGallery(enrollments, version = null) {
   const out = [];
   for (const e of enrollments || []) {
-    const a = e && e.arcface;
-    if (!a || !a.model || a.model.name !== 'arcface' || a.model.dim !== EMBEDDING_DIM || !Array.isArray(a.descriptors)) continue;
+    const a = e && e.sface;
+    if (!a || !a.model || a.model.name !== 'sface' || a.model.dim !== EMBEDDING_DIM || !Array.isArray(a.descriptors)) continue;
     if (version && a.model.version !== version) continue; // other model version = different feature space
     const samples = a.descriptors.filter((d) => Array.isArray(d) && d.length === EMBEDDING_DIM).map(dequantize);
     if (samples.length) out.push({ id: e.id, name: e.name, samples });
@@ -53,7 +53,7 @@ export function identify(embedding, gallery, T) {
   rows.sort((a, b) => b.s - a.s);
   const best = rows[0], other = rows.find((r) => r.g.name !== best.g.name);
   const margin = other ? best.s - other.s : 1;
-  const base = { similarity: best.s, secondSimilarity: other ? other.s : null, margin, model: 'arcface' };
+  const base = { similarity: best.s, secondSimilarity: other ? other.s : null, margin, model: 'sface' };
   if (best.s >= T.match && margin >= T.margin) {
     return { ...base, state: 'RECOGNIZED', name: best.g.name, id: best.g.id, confidence: clamp((best.s - T.unknown) / (0.8 - T.unknown), 0, 1) };
   }

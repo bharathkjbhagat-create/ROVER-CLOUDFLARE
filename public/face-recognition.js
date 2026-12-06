@@ -12,14 +12,9 @@
   if (!core || !bar || !status || !count || !toggle) return;
 
   const demoMode = location.pathname === "/demo" || new URLSearchParams(location.search).get("demo") === "1";
-  const libraryUrl = "https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.15/dist/face-api.js";
-  const modelUrl = "https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.15/model/";
   const PREF = "defenx_face_id_v1";
   const STATUS = core.STATUS;
-  const small = (navigator.hardwareConcurrency || 4) <= 4 || window.matchMedia("(max-width: 700px)").matches;
-  const detectorSize = small ? 288 : 320;
-
-  let faceapi = null, modelPromise = null, modelReady = false;
+  let modelPromise = null, modelReady = false;
   let wanted = true; // operator preference: scanning is on unless it was switched off
   try { wanted = localStorage.getItem(PREF) !== "off"; } catch (_) {}
   let enrolled = [], storageMode = "none";
@@ -32,28 +27,19 @@
   const esc = v => String(v == null ? "" : v).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
   /* ---------------- models ---------------- */
-  function loadScript() {
-    if (window.faceapi) return Promise.resolve(window.faceapi);
-    return new Promise((resolve, reject) => {
-      const script = document.createElement("script");
-      script.src = libraryUrl; script.async = true; script.crossOrigin = "anonymous";
-      script.onload = () => window.faceapi ? resolve(window.faceapi) : reject(new Error("Face library unavailable"));
-      script.onerror = () => reject(new Error("Could not load face library"));
-      document.head.appendChild(script);
-    });
-  }
   function ensureModels() {
-    if (modelReady) return Promise.resolve(faceapi);
+    if (modelReady) return Promise.resolve(true);
     if (!modelPromise) {
       modelPromise = (async () => {
-        faceapi = await loadScript();
-        await Promise.all([
-          faceapi.nets.tinyFaceDetector.loadFromUri(modelUrl),
-          faceapi.nets.faceLandmark68TinyNet.loadFromUri(modelUrl),
-          faceapi.nets.faceRecognitionNet.loadFromUri(modelUrl)
-        ]);
+        const a = arc();
+        if (!a) throw new Error("The licensed local SFace engine is unavailable");
+        a.start();
+        await a.whenReady(30000);
+        if (!a.ready()) throw new Error("The licensed local SFace model did not become ready");
+        await maybeLoadMediaPipe(a);
+        if (!mediaPipe) throw new Error("The licensed local face landmark model did not become ready");
         modelReady = true;
-        return faceapi;
+        return true;
       })().catch(error => { modelPromise = null; throw error; });
     }
     return modelPromise;
@@ -103,110 +89,35 @@
     cropCtx.drawImage(source, g.x, g.y, g.w, g.h, 0, 0, cropCanvas.width, cropCanvas.height);
     return cropCanvas;
   }
-  async function descriptorFor(source, box) {
-    const started = performance.now();
-    const canvas = cropFace(source, box, 0.35);
-    const result = await faceapi.detectSingleFace(canvas, new faceapi.TinyFaceDetectorOptions({ inputSize: 224, scoreThreshold: 0.4 }))
-      .withFaceLandmarks(true).withFaceDescriptor();
-    stats.descriptorMs = performance.now() - started;
-    return result ? Array.from(result.descriptor) : null;
-  }
 
-  // 68-point landmarks (liveness cues + mask analysis) for one face, in SOURCE pixels. MediaPipe Face Landmarker when it
-  // is enabled and loaded, otherwise the face-api landmark net on a crop. Landmarks never establish identity.
+  // 68-point landmarks (liveness cues + mask analysis) for one face, in SOURCE pixels.
   async function landmarksFor(source, boxXYWH, now) {
     if (mediaPipe) {
       const pts = mediaPipe.landmarksFor(source, [boxXYWH[0], boxXYWH[1], boxXYWH[0] + boxXYWH[2], boxXYWH[1] + boxXYWH[3]], now);
       if (pts) return pts;
     }
-    const g = cropGeo(source, boxXYWH, 0.35), canvas = cropFace(source, boxXYWH, 0.35);
-    const r = await faceapi.detectSingleFace(canvas, new faceapi.TinyFaceDetectorOptions({ inputSize: 224, scoreThreshold: 0.4 })).withFaceLandmarks(true);
-    return r ? r.landmarks.positions.map(p => [g.x + p.x / g.scale, g.y + p.y / g.scale]) : null;
+    return null;
   }
   let mediaPipe = null, mediaPipeTried = false;
   async function maybeLoadMediaPipe(a) {
     const cfg = a && a.config() && a.config().liveness.mediapipe;
     if (mediaPipeTried || !cfg || !cfg.enabled) return;
     mediaPipeTried = true;
-    try { const m = await import("/arcface/face-liveness.js"); mediaPipe = await m.createMediaPipeLandmarker(cfg); } catch (_) { mediaPipe = null; }
+    try { const m = await import("/arcface/face-liveness.js?v=20261206-sface-01"); mediaPipe = await m.createMediaPipeLandmarker(cfg); } catch (_) { mediaPipe = null; }
+    if (!mediaPipe) mediaPipeTried = false;
   }
   const arc = () => window.DEFENX_ARCFACE;
 
   /* ctx: { source, now, frame(): {img, scale}, isSpoofed(box): string|null }  ->  array of face results */
   async function process(ctx) {
     if (!active() || working) return lastFaces;
+    const a = arc();
+    if (!a || !a.usable()) return lastFaces;
     working = true;
-    try {
-      const a = arc();
-      if (a && a.usable()) return await processPipeline(ctx, a); // SCRFD + ArcFace pipeline
-      if (a && a.state().status === "ready" && ctx.now - lastProbe > 10000) {
-        // ArcFace started failing (its MODEL_FAILURE event was already reported once) and matching fell back to face-api.
-        // Probe it now and then: one good frame restores it.
-        lastProbe = ctx.now; await a.analyzeFrame(ctx.source, ctx.now); flushEvents(a.pipeline());
-      }
-
-      const { source, now } = ctx;
-      const started = performance.now();
-      const raw = await faceapi.detectAllFaces(source, new faceapi.TinyFaceDetectorOptions({ inputSize: detectorSize, scoreThreshold: 0.5 })).withFaceLandmarks(true);
-      stats.detectMs = performance.now() - started;
-      if (document.getElementById("roverRealCamera") !== source || !active()) return lastFaces;
-      const faces = raw.map(r => ({
-        bbox: [r.detection.box.x, r.detection.box.y, r.detection.box.width, r.detection.box.height],
-        score: r.detection.score,
-        points: r.landmarks.positions.map(p => [p.x, p.y])
-      }));
-      tracker.update(faces, now, () => "face");
-      let descriptorBudget = 1;
-      const results = [];
-      for (const face of faces) {
-        const tr = face.track, d = tr.data;
-        d.live = d.live || new core.Liveness();
-        d.live.update(face.points, now);
-        d.idHistory = d.idHistory || [];
-        // pixel analysis (clarity, mask) at most every 600 ms per face
-        if (!d.analysisAt || now - d.analysisAt > 600) {
-          const frame = ctx.frame();
-          if (frame) {
-            const s = frame.scale, scaled = { bbox: face.bbox.map(v => v * s), score: face.score, points: face.points.map(p => [p[0] * s, p[1] * s]) };
-            d.clarity = core.faceClarity(scaled, frame.img);
-            const m = d.clarity.clear ? core.maskAnalysis(frame.img, scaled.points) : { state: "UNCLEAR", confidence: 0 };
-            // a mask verdict needs 3 of the last 5 analyses to agree, so one odd frame cannot raise an alert
-            d.maskHist = (d.maskHist || []).concat(m.state).slice(-5);
-            const agree = ["MASK", "NO_MASK"].find(k => d.maskHist.filter(x => x === k).length >= 3);
-            d.mask = agree ? Object.assign({}, m, { state: agree }) : { state: "UNCLEAR", confidence: m.confidence };
-            d.analysisAt = now;
-          }
-        }
-        const clarity = d.clarity || core.faceClarity(face);
-        const mask = d.mask || { state: "UNCLEAR", confidence: 0 };
-        // identity descriptor: refresh quickly until a stable vote exists, then slowly
-        const needs = clarity.clear && descriptorBudget > 0 && (!d.descAt || now - d.descAt > (d.idHistory.length < 3 ? 900 : 6000));
-        if (needs) {
-          descriptorBudget--;
-          try {
-            const descriptor = await descriptorFor(source, face.bbox);
-            d.descAt = now;
-            if (descriptor) { d.idHistory.push(core.matchIdentity(descriptor, enrolled)); if (d.idHistory.length > 8) d.idHistory.shift(); }
-          } catch (_) { d.descAt = now; }
-        }
-        const identity = core.smoothIdentity(d.idHistory);
-        const spoof = ctx.isSpoofed ? ctx.isSpoofed(face.bbox) : null;
-        const live = d.live.verified(now) && !spoof;
-        const resolved = core.resolveFace({ clarity, mask, identity, live });
-        results.push({
-          id: tr.id, bbox: face.bbox, score: face.score, live, spoof, liveChallenge: d.live.prompt(),
-          identity: resolved.identity, mask: resolved.mask, name: resolved.name, alerts: resolved.alerts,
-          identityConfidence: identity.confidence || 0, maskConfidence: mask.confidence || 0,
-          reasons: resolved.reasons, possible: identity.possible || (identity.state === "RECOGNIZED" && !live ? identity.name : null), identityVotes: d.idHistory.length, challengeStep: d.live.challengeIndex, at: now
-        });
-      }
-      lastFaces = results;
-      setCount(results.length);
-      renderList(results);
-      return results;
-    } finally { working = false; }
+    try { return await processPipeline(ctx, a); }
+    finally { working = false; }
   }
-  /* ---------------- SCRFD + ArcFace pipeline (worker) ---------------- */
+  /* ---------------- YuNet + SFace pipeline (worker) ---------------- */
   function offerSystem(category) {
     if (window.DEFENX_ALERTS) window.DEFENX_ALERTS.offer({ category, trackId: "system", status: category === "camera_failure" ? "CAMERA ERROR" : "AI UNAVAILABLE", confidence: 1, subject: "FACE AI" });
   }
@@ -227,7 +138,7 @@
     if (document.getElementById("roverRealCamera") !== source || !active()) return lastFaces;
     if (!r) return lastFaces; // frame dropped / stale / failed: the previous results age out on their own
     const frame = ctx.frame(), scale = 1 / r.k, L = a.config().liveness;
-    let landmarkBudget = 1, legacyBudget = 1;
+    let landmarkBudget = 1;
     for (const tr of pipe.active) {
       const d = pipe.data(tr), bb = d.box, xywh = [bb[0] * scale, bb[1] * scale, (bb[2] - bb[0]) * scale, (bb[3] - bb[1]) * scale];
       if (landmarkBudget > 0 && xywh[2] >= a.config().quality.minFaceWidth && pipe.needsLandmarks(tr, now)) {
@@ -244,13 +155,7 @@
           }
         } catch (_) { /* landmarks are supporting evidence only */ }
       }
-      if (legacyBudget > 0 && pipe.needsLegacy(tr, now)) {
-        legacyBudget--; d.nextLegacyAt = now + 400; // retry soon even if the descriptor net finds nothing
-        try {
-          const descriptor = await descriptorFor(source, xywh);
-          if (descriptor) pipe.addLegacy(tr.id, core.matchIdentity(descriptor, pipe.legacy), now);
-        } catch (_) { /* legacy source simply stays silent: never "unknown" */ }
-      }
+
     }
     const results = pipe.results(now, { scale, isSpoofed: ctx.isSpoofed });
     flushEvents(pipe);
@@ -311,8 +216,8 @@
     const where = storageMode === "server" ? "encrypted server storage" : "unavailable";
     const a = arc(), st = a ? a.state() : { status: "idle" };
     const arcText = st.status === "ready"
-      ? (st.health === "ok" ? " • ARCFACE " + a.galleryCount() + "/" + enrolled.length + (st.antispoof ? " • ANTI-SPOOF" : "") : " • AI UNAVAILABLE • FALLBACK MATCHING")
-      : st.status === "loading" ? " • ARCFACE LOADING" : "";
+      ? (st.health === "ok" ? " • SFACE " + a.galleryCount() + "/" + enrolled.filter(e => e.sface).length + " • LIVE ACTION CHECK" : " • AI UNAVAILABLE")
+      : st.status === "loading" ? " • SFACE LOADING" : "";
     setState("active", "FACE ID LIVE • " + enrolled.length + " ENROLLED (" + where + ")" + arcText);
   }
   async function bootModels() {
@@ -320,14 +225,14 @@
     setState("loading", "PRELOADING FACE MODELS • FIRST USE");
     if (arc()) arc().start();
     try { await ensureModels(); refreshBar(); }
-    catch (_) { setState("error", "FACE MODELS COULD NOT LOAD • CHECK INTERNET"); }
+    catch (_) { modelReady = false; setState("error", "LOCAL FACE MODELS COULD NOT LOAD"); }
   }
   toggle.addEventListener("click", () => {
     wanted = !wanted;
     try { localStorage.setItem(PREF, wanted ? "on" : "off"); } catch (_) {}
     if (!wanted) { reset(); refreshBar(); } else { bootModels(); refreshBar(); }
   });
-  window.addEventListener("defenx-arcface-state", () => { loadEnrollments().then(refreshBar); });
+  window.addEventListener("defenx-arcface-state", () => { loadEnrollments().then(() => { if (arc() && arc().ready() && !modelReady) bootModels(); refreshBar(); }); });
   window.DEFENX_FACE = {
     active, process, reset, liveFaceInside, ensureModels, boot: bootModels,
     refresh: refreshBar, stats, enrolledCount: () => enrolled.length,
@@ -346,7 +251,7 @@
       ? "Stored encrypted in the administrator-only Cloudflare Durable Object. Photographs and face data are never shown to other users."
       : "Encrypted server storage unavailable. Face enrollment is disabled until AES-GCM storage is configured.";
     if (!enrolled.length) { box.innerHTML = '<div class="empty">No registered users enrolled.</div>'; return; }
-    box.innerHTML = enrolled.map(e => '<div class="faceEnrollRow" data-id="' + esc(e.id) + '"><span class="faceThumbs" aria-label="Reference photographs"></span><b>' + esc(e.name) + '</b><small style="opacity:.7;margin-right:8px">' + (e.arcface ? "ARCFACE" : "LEGACY: ENROLL AGAIN TO UPGRADE") + '</small><button type="button" class="mini" data-del="' + esc(e.id) + '">REMOVE</button></div>').join("");
+    box.innerHTML = enrolled.map(e => '<div class="faceEnrollRow" data-id="' + esc(e.id) + '"><span class="faceThumbs" aria-label="Reference photographs"></span><b>' + esc(e.name) + '</b><small style="opacity:.7;margin-right:8px">' + (e.sface ? "SFACE • ID PRESERVED" : (e.arcface ? "ARCFACE SAVED • RE-ENROLL FOR SFACE" : "LEGACY SAVED • RE-ENROLL FOR SFACE")) + '</small><button type="button" class="mini" data-del="' + esc(e.id) + '">REMOVE</button></div>').join("");
     for (const e of enrolled) {
       const thumbs = box.querySelector('[data-id="' + CSS.escape(e.id) + '"] .faceThumbs');
       try {
@@ -391,13 +296,14 @@
     if (storageMode !== "server") return enrollMsg("Encrypted server storage is unavailable. No biometric data was saved.", true);
     const button = $(liveCanvas ? "faceEnrollLiveBtn" : "faceEnrollBtn"); button.disabled = true;
     try {
-      enrollMsg("Loading face models…");
+      enrollMsg("Loading local licensed face models…");
       await ensureModels();
-      const a = arc(); if (a) { a.start(); await a.whenReady(20000); }
-      const arcOn = !!(a && a.ready()), arcQuant = [];
-      const same = enrolled.find(e => e.name.toLowerCase() === name.toLowerCase() && !e.arcface && (!e.model || e.model.name === "face-api"));
-      const upgrade = !!(arcOn && same);
-      const descriptors = [], photos = [], sources = liveCanvas ? [liveCanvas] : files;
+      const a = arc();
+      if (!a || !a.ready()) throw new Error("The local SFace model is unavailable. No enrollment was saved.");
+      const matches = enrolled.filter(e => e.name.toLowerCase() === name.toLowerCase());
+      if (matches.length > 1) throw new Error("More than one saved profile has this name. Use a unique name to avoid changing the wrong ID.");
+      const same = matches[0] || null;
+      const templates = [], photos = [], sources = liveCanvas ? [liveCanvas] : files;
       for (let index = 0; index < sources.length; index++) {
         const item = sources[index];
         let canvas = item;
@@ -408,46 +314,38 @@
           canvas.getContext("2d").drawImage(source, 0, 0, canvas.width, canvas.height);
         }
         enrollMsg("Analysing reference " + (index + 1) + " of " + sources.length + "…");
-        const found = await faceapi.detectAllFaces(canvas, new faceapi.TinyFaceDetectorOptions({ inputSize: 416, scoreThreshold: 0.6 })).withFaceLandmarks(true).withFaceDescriptors();
-        if (found.length !== 1) throw new Error(found.length ? "Each photograph must contain exactly one face." : "No clear face found. Use a well-lit, front-facing photograph.");
-        const face = found[0], points = face.landmarks.positions.map(p => [p.x, p.y]);
-        const pixels = canvas.getContext("2d").getImageData(0, 0, canvas.width, canvas.height);
-        const clarity = core.faceClarity({
-          bbox: [face.detection.box.x, face.detection.box.y, face.detection.box.width, face.detection.box.height],
-          score: face.detection.score, points
-        }, { data: pixels.data, width: pixels.width, height: pixels.height });
-        if (!clarity.clear) throw new Error("Photograph " + (index + 1) + " not suitable: " + clarity.reasons.join(", ") + ".");
-        if (arcOn) {
-          const r = await a.embedCanvas(canvas);
-          if (!r.ok) throw new Error("Photograph " + (index + 1) + " not suitable for ArcFace: " + [r.status].concat(r.reasons).join(", ") + ".");
-          arcQuant.push(r.quant);
-        }
-        const photo = thumbnail(canvas, face.detection.box);
-        if (!photo && !upgrade) throw new Error("Could not prepare reference photograph " + (index + 1) + ".");
-        descriptors.push(Array.from(face.descriptor)); photos.push(photo);
+        const result = await a.embedCanvas(canvas);
+        if (!result.ok) throw new Error("Photograph " + (index + 1) + " not suitable for SFace: " + [result.status].concat(result.reasons || []).join(", ") + ".");
+        templates.push(result.quant);
+        const box = result.box && { x: result.box[0], y: result.box[1], width: result.box[2] - result.box[0], height: result.box[3] - result.box[1] };
+        const photo = box && thumbnail(canvas, box);
+        if (!photo) throw new Error("Could not prepare reference photograph " + (index + 1) + ".");
+        photos.push(photo);
       }
-      let targetId = upgrade ? same.id : null;
-      if (!upgrade) {
+      const sface = { model: a.modelTag(), quant: 127, descriptors: templates };
+      let targetId;
+      if (same) {
+        targetId = same.id;
+        const up = await fetchJson("/api/face-enrollments/" + encodeURIComponent(targetId) + "/sface", {
+          method: "PUT", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ consent: true, model: sface.model, descriptors: templates })
+        });
+        if (!up.response.ok || !up.data.ok) throw new Error("Existing record and all older face data are preserved; adding SFace failed: " + (up.data.error || "error"));
+      } else {
         const { response, data } = await fetchJson("/api/face-enrollments", {
           method: "POST", headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ name, consent: true, descriptors, photos })
+          body: JSON.stringify({ name, consent: true, photos, sface })
         });
-        if (!response.ok || !data.ok) throw new Error(data.error || "Could not save the enrolment.");
+        if (!response.ok || !data.ok) throw new Error(data.error || "Could not save the enrollment.");
         targetId = data.id;
-      }
-      if (arcOn) {
-        const up = await fetchJson("/api/face-enrollments/" + encodeURIComponent(targetId) + "/arcface", {
-          method: "PUT", headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ consent: true, model: a.modelTag(), descriptors: arcQuant })
-        });
-        if (!up.response.ok || !up.data.ok) throw new Error("Saved with legacy face data only; ArcFace upload failed: " + (up.data.error || "error"));
       }
       $("faceEnrollName").value = ""; $("faceEnrollFile").value = ""; $("faceEnrollConsent").checked = false;
       await loadEnrollments(); refreshBar(); await renderEnrollList();
-      enrollMsg((upgrade ? "Upgraded " : "Enrolled ") + name + (arcOn ? " with ArcFace" : " (ArcFace unavailable: legacy only)") + " • " + descriptors.length + " encrypted reference photograph(s).");
-    } catch (error) { enrollMsg(error.message || "Enrolment failed.", true); }
+      enrollMsg((same ? "Updated existing ID " + targetId : "Enrolled " + name) + " with SFace; prior ID and stored data preserved • " + templates.length + " encrypted face template(s).");
+    } catch (error) { enrollMsg(error.message || "Enrollment failed.", true); }
     finally { button.disabled = false; }
   }
+
   async function removeEnrollment(id) {
     const entry = enrolled.find(e => e.id === id);
     if (storageMode !== "server" || !entry || !confirm("Remove " + entry.name + " and delete their stored photograph and face data?")) return;

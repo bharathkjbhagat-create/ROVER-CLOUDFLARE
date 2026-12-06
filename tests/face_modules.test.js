@@ -7,7 +7,7 @@ const { esm } = require("./arcface_loader.js");
 const core = require("../public/vision-core.js");
 
 function rng(seed) { let s = seed; return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296) - 0.5; }
-function unit(seed, n = 512) { const r = rng(seed), v = Float32Array.from({ length: n }, r); let s = 0; v.forEach(x => (s += x * x)); return v.map(x => x / Math.sqrt(s)); }
+function unit(seed, n = 128) { const r = rng(seed), v = Float32Array.from({ length: n }, r); let s = 0; v.forEach(x => (s += x * x)); return v.map(x => x / Math.sqrt(s)); }
 const noisy = (v, amount, seed) => { const r = rng(seed), o = Float32Array.from(v, x => x + r() * amount); let s = 0; o.forEach(x => (s += x * x)); return o.map(x => x / Math.sqrt(s)); };
 // 5 landmarks of a frontal face = the ArcFace template scaled by size/112 and placed around (cx, cy)
 async function kpsAt(cx, cy, size, extra = {}) {
@@ -100,11 +100,11 @@ test("quality assessment names every failing reason", async () => {
 });
 
 /* ---------------- matching ---------------- */
-const model = { name: "arcface", version: "v1", dim: 512 };
-const enroll = (m, id, name, vec) => ({ id, name, arcface: { model, quant: 127, descriptors: [m.quantize(vec)] } });
+const model = { name: "sface", version: "v1", dim: 128 };
+const enroll = (m, id, name, vec) => ({ id, name, sface: { model, quant: 127, descriptors: [m.quantize(vec)] } });
 test("matching: recognised / unknown / uncertain / margin rule / quantisation", async () => {
   const m = await esm("face-matching.js"), { FACE_CONFIG } = await esm("face-model-config.js"), T = FACE_CONFIG.matching;
-  const alice = unit(1), bob = unit(2), g = m.buildGallery([enroll(m, "a", "Alice", alice), enroll(m, "b", "Bob", bob)], "v1");
+  const alice = unit(1, 128), bob = unit(2, 128), g = m.buildGallery([enroll(m, "a", "Alice", alice), enroll(m, "b", "Bob", bob)], "v1");
   assert.ok(m.cosine(alice, m.dequantize(m.quantize(alice))) > 0.995);
   const hit = m.identify(noisy(alice, 0.02, 9), g, T);
   assert.equal(hit.state, "RECOGNIZED"); assert.equal(hit.name, "Alice"); assert.ok(hit.margin > T.margin && hit.secondSimilarity != null);
@@ -117,8 +117,8 @@ test("matching: recognised / unknown / uncertain / margin rule / quantisation", 
 });
 test("matching: a different model version, dimension or legacy descriptor never enters the gallery", async () => {
   const m = await esm("face-matching.js");
-  const good = enroll(m, "a", "Alice", unit(1)), other = JSON.parse(JSON.stringify(good)); other.id = "o"; other.arcface.model.version = "v0";
-  const bad = { id: "x", name: "Bad", arcface: { model, descriptors: [[1, 2, 3]] } };
+  const good = enroll(m, "a", "Alice", unit(1, 128)), other = JSON.parse(JSON.stringify(good)); other.id = "o"; other.sface.model.version = "v0";
+  const bad = { id: "x", name: "Bad", sface: { model, descriptors: [[1, 2, 3]] } };
   const legacy = { id: "l", name: "Legacy", descriptors: [new Array(128).fill(0.1)], model: { name: "face-api", dim: 128 } };
   assert.deepEqual(m.buildGallery([good, other, bad, legacy], "v1").map((x) => x.id), ["a"]);
 });
