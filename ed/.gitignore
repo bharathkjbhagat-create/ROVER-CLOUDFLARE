@@ -1,0 +1,18 @@
+__pycache__/
+*.pyc
+.venv/
+.env
+.env.*
+!.env.example
+!.env.local.example
+.wrangler/
+node_modules/
+.DS_Store
+
+# Local model weights and private face templates
+/.venv-local-ai/
+/data/face_gallery.json
+/data/face_gallery.tmp
+/models/*.onnx
+/yolov8n.pt
+

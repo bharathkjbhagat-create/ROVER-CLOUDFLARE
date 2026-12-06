@@ -1,0 +1,8 @@
+{
+  "name": "DEFENX Rover & Face Lab",
+  "description": "DEFENX Rover dashboard and standalone YuNet + SFace + MediaPipe face recognition sandbox.",
+  "requestFramePermissions": [
+    "camera",
+    "geolocation"
+  ]
+}

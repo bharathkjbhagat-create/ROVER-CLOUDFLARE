@@ -1,0 +1,14 @@
+/* Keep the Face ID status and operator control visible in the camera panel.
+ * Hide the separate AI and event panels here; their runtime bindings remain active.
+ */
+#liveCamera .visionToolsFold,
+#liveCamera #aiVisionBar,
+#liveCamera #detectionEventsPanel {
+  display: none !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  border: 0 !important;
+  min-height: 0 !important;
+  height: 0 !important;
+  overflow: hidden !important;
+}

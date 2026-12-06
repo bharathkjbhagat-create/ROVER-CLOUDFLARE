@@ -1,0 +1,40 @@
+{
+  "name": "arcface_mobilefacenet_w600k_mbf",
+  "task": "face_recognition",
+  "model": "arcface",
+  "version": "arcface-w600k-mbf-v2",
+  "architecture": "MobileFaceNet / ResNet-ArcFace (512-dim L2-normalized embedding)",
+  "modelFile": "/models/face/arcface/recognition.onnx",
+  "assetStatus": "hosted_verified",
+  "sizeBytes": 13616099,
+  "license": {
+    "code": "MIT (InsightFace)",
+    "weights": "Non-commercial research license (InsightFace buffalo_s / w600k_mbf) — suitable for academic/college research; obtain commercial license before commercial deployment",
+    "verifiedForCommercialUse": false
+  },
+  "input": {
+    "name": "input.1",
+    "shape": [1, 3, 112, 112],
+    "colorOrder": "RGB",
+    "layout": "NCHW",
+    "mean": [127.5, 127.5, 127.5],
+    "std": [127.5, 127.5, 127.5],
+    "alignmentTemplate": "arcface_5pt_112x112"
+  },
+  "output": {
+    "embeddingDim": 512,
+    "l2Normalized": true,
+    "distanceMetric": "cosine_similarity"
+  },
+  "calibration": {
+    "matchThreshold": 0.42,
+    "unknownThreshold": 0.28,
+    "marginThreshold": 0.06,
+    "note": "Initial conservative cosine thresholds for 512-dim ArcFace; recalibrate against representative validation dataset before production deployment."
+  },
+  "integrity": {
+    "algorithm": "SHA-256",
+    "sha256": "9cc6e4a75f0e2bf0b1aed94578f144d15175f357bdc05e815e5c4a02b319eb4f",
+    "requireVerificationWhenSet": true
+  }
+}

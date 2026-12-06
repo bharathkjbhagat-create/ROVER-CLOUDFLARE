@@ -1,0 +1,774 @@
+/* DEFENX interface refinement — visual-only layer; preserves existing behaviour. */
+:root {
+  --bg: #070d13;
+  --card: #0d1720;
+  --line: #243744;
+  --text: #e8eef2;
+  --muted: #91a0aa;
+  --accent: #a8bd8c;
+  --danger: #d66d68;
+  --defenx-brass: #b8a477;
+  --defenx-panel: rgba(13, 23, 32, .96);
+}
+
+html { scroll-behavior: smooth; }
+body {
+  background:
+    radial-gradient(ellipse at 82% 0%, rgba(121, 143, 111, .10), transparent 32rem),
+    radial-gradient(ellipse at 5% 38%, rgba(66, 91, 105, .12), transparent 35rem),
+    #070d13;
+  color: var(--text);
+  letter-spacing: .01em;
+}
+
+.topbar {
+  background: rgba(7, 13, 19, .96) !important;
+  border-bottom: 1px solid rgba(184, 164, 119, .26) !important;
+  box-shadow: 0 8px 28px rgba(0,0,0,.22);
+  backdrop-filter: blur(18px);
+}
+.brandName, .defenxBrandName {
+  color: #f0f2ed;
+  letter-spacing: .18em !important;
+  text-shadow: 0 0 22px rgba(184,164,119,.13);
+}
+.brandSub { color: #9ba79d !important; letter-spacing: .07em; }
+.topStatus .statusBlock { border-left-color: rgba(184,164,119,.18) !important; }
+.topStatus .statusBlock b { color: #cbd3d4 !important; letter-spacing: .09em; }
+.topStatus .statusBlock small { color: #93a2a8 !important; }
+.statusDot, .livePulse { background: #a8bd8c !important; box-shadow: 0 0 12px rgba(168,189,140,.45) !important; }
+
+.sidebar {
+  background: linear-gradient(180deg, #0b141c, #080f15) !important;
+  border-right: 1px solid rgba(184,164,119,.20) !important;
+}
+.sideTitle, .eyebrow { color: #b8a477 !important; letter-spacing: .16em !important; }
+.navItem {
+  color: #aeb9bd !important;
+  border: 1px solid transparent !important;
+  border-radius: 9px !important;
+  transition: background .18s ease, border-color .18s ease, color .18s ease;
+}
+.navItem:hover, .navItem.active {
+  color: #f0f2ed !important;
+  background: linear-gradient(100deg, rgba(168,189,140,.15), rgba(168,189,140,.035)) !important;
+  border-color: rgba(168,189,140,.23) !important;
+}
+.navItem.active span { color: #c6d4aa !important; }
+.sidePromo {
+  border-color: rgba(184,164,119,.25) !important;
+  background: linear-gradient(145deg, #111e27, #0a1219) !important;
+}
+.sidePromo b { color: #e8ece7 !important; letter-spacing: .18em; }
+.sidePromo span { color: #91a09f !important; }
+
+.dashboard { background: transparent !important; }
+.missionBar {
+  border-bottom: 1px solid rgba(184,164,119,.18) !important;
+  padding-bottom: 16px !important;
+}
+.missionBar h1 { color: #f0f2ed !important; letter-spacing: -.035em; }
+.missionLive {
+  border: 1px solid rgba(168,189,140,.24) !important;
+  background: rgba(13,23,32,.78) !important;
+  border-radius: 10px !important;
+}
+.card {
+  background: linear-gradient(155deg, rgba(16,27,37,.98), var(--defenx-panel)) !important;
+  border: 1px solid rgba(107,130,139,.27) !important;
+  border-radius: 13px !important;
+  box-shadow: 0 12px 32px rgba(0,0,0,.22), inset 0 1px 0 rgba(255,255,255,.025) !important;
+  backdrop-filter: blur(12px);
+  transition: border-color .18s ease, box-shadow .18s ease;
+}
+.card:hover {
+  border-color: rgba(168,189,140,.34) !important;
+  box-shadow: 0 14px 36px rgba(0,0,0,.27), inset 0 1px 0 rgba(255,255,255,.035) !important;
+}
+.cardHeader {
+  background: linear-gradient(90deg, rgba(184,164,119,.065), transparent 72%) !important;
+  border-bottom: 1px solid rgba(107,130,139,.20) !important;
+}
+.cardHeader > b { color: #e3e9e8 !important; letter-spacing: .105em; }
+.cardHeader > span { color: #96a5a9 !important; }
+
+.mapArea { border-color: rgba(107,130,139,.22) !important; }
+.mapCoordsHud, .mapTargetHud, .mapCompass, .mapToolRail {
+  border-color: rgba(184,164,119,.28) !important;
+  box-shadow: 0 8px 24px rgba(0,0,0,.24);
+}
+.mapCoordsHud span, .mapPathLabel { color: #c2b48e !important; }
+.mapReadout { background: #0a141c !important; border-top-color: rgba(184,164,119,.2) !important; }
+.mapReadout > div { border-right-color: rgba(107,130,139,.2) !important; }
+.mapReadout span, .deviceMetrics span, .targetData span { color: #91a0a8 !important; }
+.mapReadout b, .deviceMetrics b, .targetData b { color: #e6ece9 !important; }
+
+.cameraViewport { background: #080f15 !important; border-color: rgba(107,130,139,.22) !important; }
+.cameraOverlayTop, .cameraOverlayBottom { color: #c8d1cb !important; }
+.cameraFooter { border-top-color: rgba(107,130,139,.2) !important; }
+.cameraFooter > span { color: #94a1a5 !important; }
+.aiVisionBar { background: #0a141b !important; border-top-color: rgba(168,189,140,.2) !important; }
+.aiVisionLead b { color: #e1e8e3 !important; }
+.aiVisionNote { color: #89999d !important; }
+
+button, .mapTab {
+  border-color: rgba(117,139,145,.34) !important;
+  background-color: #15232c;
+  color: #e4ebe8;
+  border-radius: 8px;
+  transition: background .16s ease, border-color .16s ease, transform .16s ease;
+}
+button:hover:not(:disabled) {
+  border-color: rgba(168,189,140,.68) !important;
+  background-color: #1a2b33;
+}
+button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible {
+  outline: 2px solid #c0d39d !important;
+  outline-offset: 3px;
+}
+.mapTab.active, .modeBtn.active {
+  background: rgba(168,189,140,.16) !important;
+  border-color: rgba(168,189,140,.56) !important;
+  color: #eaf1df !important;
+}
+.control.stop { background: #382126 !important; border-color: #88515a !important; }
+.control.forward, .control.reverse, .control.left, .control.right {
+  background: #14232a !important;
+  border-color: rgba(168,189,140,.3) !important;
+}
+.commandChip, .greenPill, .onlineLabel { letter-spacing: .08em; }
+
+.statusBlocks > div, .coordsTiny > span, .deviceChips span,
+.permissionNotice, .returnBaseControls {
+  background: rgba(7,15,21,.62) !important;
+  border-color: rgba(107,130,139,.24) !important;
+}
+.statusBlocks small, .coordsTiny small, .returnBaseControls small { color: #8f9fa4 !important; }
+.statusBlocks b, .coordsTiny b, .deviceChips b { color: #dfe7e3 !important; }
+.targetTrackLine { opacity: .48; }
+.recentItem { border-bottom-color: rgba(107,130,139,.18) !important; }
+.adminLogTable th { background: #111f28 !important; color: #b7c1bd !important; }
+.adminLogTable td { color: #d2dcda !important; }
+.safetyStrip { border-color: rgba(107,130,139,.24) !important; }
+.safetyStrip > div { border-color: rgba(107,130,139,.18) !important; }
+.safetyStrip b { color: #dce5e0 !important; }
+.safetyStrip small { color: #94a39f !important; }
+
+/* The toggle duplicated the adjacent explicit ON and OFF controls. */
+#warningToggleBtn { display: none !important; }
+/* Keep secondary shortcuts available, but collapsed until the operator needs them. */
+.foldCard { border-color: rgba(107,130,139,.2) !important; }
+.foldCard > summary { color: #aab8b3 !important; letter-spacing: .12em; }
+
+.modalbox {
+  background: #0d1821 !important;
+  border-color: rgba(184,164,119,.3) !important;
+  box-shadow: 0 24px 70px rgba(0,0,0,.5) !important;
+}
+.modalhead { border-bottom-color: rgba(107,130,139,.2) !important; }
+.modalbox input, .modalbox select, .modalbox textarea {
+  background: #081119 !important;
+  border-color: rgba(107,130,139,.35) !important;
+  color: #e5ece8 !important;
+}
+footer { color: #788b91 !important; }
+
+@media (max-width: 700px) {
+  .topbar { backdrop-filter: blur(14px); }
+  .dashboard { padding-left: 12px !important; padding-right: 12px !important; }
+  .missionBar { align-items: flex-start; gap: 10px; }
+  .missionBar h1 { font-size: clamp(23px, 6vw, 30px); }
+  .card { border-radius: 11px !important; }
+  .mapReadout { grid-template-columns: repeat(2, minmax(0,1fr)); }
+  .mapReadout > div:nth-child(2) { border-right: 0; }
+  .mapReadout > div:nth-child(-n+2) { border-bottom: 1px solid rgba(107,130,139,.18); }
+}
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
+}
+
+/* DEFENX approved dashboard layout — compact device/control, dominant camera, clean surfaces */
+@media (min-width:1100px) {
+  .dashboardGrid {
+    grid-template-columns:minmax(0,1.45fr) minmax(390px,.9fr) !important;
+    grid-template-areas:"map camera" "control device" !important;
+    gap:12px !important;
+  }
+  .dashboardGrid .cameraCard { min-height:560px !important; }
+  .dashboardGrid .cameraCard .cameraViewport {
+    min-height:390px !important;
+    height:390px !important;
+    flex:1 1 390px !important;
+  }
+  .dashboardGrid .controlCard { min-height:0 !important; }
+  .dashboardGrid .deviceCard { min-height:0 !important; }
+}
+@media (min-width:901px) and (max-width:1099px) {
+  .dashboardGrid { grid-template-areas:"map map" "camera device" "control control" !important; }
+  .dashboardGrid .cameraCard .cameraViewport { min-height:340px !important; }
+}
+.cameraCard, .controlCard, .deviceCard, .statusCard {
+  background:#0c151d !important;
+  background-image:none !important;
+  backdrop-filter:none !important;
+}
+.cameraCard::before,.cameraCard::after,.controlCard::before,.controlCard::after,
+.cameraViewport::before,.cameraViewport::after {
+  background-image:none !important;
+  animation:none !important;
+}
+.cameraViewport { background:#05090d !important; }
+.camera3DScene { background:#080e13 !important; }
+.camera3DRoom { filter:none !important; }
+.controlCard .cardHeader,.cameraCard .cardHeader {
+  background:#0c151d !important;
+}
+.controlCard .drivePad { gap:5px !important; padding:8px 10px 5px !important; }
+.controlCard .drivePad button { height:48px !important; box-shadow:none !important; }
+.controlCard .modeRow { padding:6px 10px !important; gap:5px !important; }
+.controlCard .returnBaseControls { margin:7px 10px !important; padding:8px !important; }
+.controlCard .returnBaseControls small { line-height:1.35 !important; }
+.controlCard .permissionNotice { margin:0 10px 10px !important; padding:7px !important; }
+.deviceCard .cardHeader > b { font-size:11px !important; letter-spacing:.08em !important; }
+.deviceCard .deviceView { height:112px !important; min-height:112px !important; flex:none !important; }
+.deviceCard .deviceView img { height:100% !important; object-fit:contain !important; }
+.deviceCard .deviceMetrics { padding:6px 10px !important; gap:6px !important; }
+.deviceCard .deviceChips { padding:0 10px 8px !important; gap:5px !important; }
+.deviceCard .deviceChips span { padding:6px 7px !important; font-size:8px !important; }
+.deviceCard .statusCard {
+  margin:0 8px 8px !important;
+  min-height:0 !important;
+  border:1px solid rgba(107,130,139,.22) !important;
+  border-radius:9px !important;
+  box-shadow:none !important;
+}
+.deviceCard .statusCard .cardHeader { min-height:30px !important; padding:6px 9px !important; }
+.deviceCard .statusCard .cardHeader > b { font-size:9px !important; }
+.deviceCard .statusBlocks { display:grid !important; grid-template-columns:repeat(4,minmax(0,1fr)) !important; gap:4px !important; padding:6px !important; }
+.deviceCard .statusBlocks > div { min-height:0 !important; padding:5px !important; display:grid !important; grid-template-columns:auto 1fr !important; gap:2px 4px !important; }
+.deviceCard .statusBlocks .statusGlyph { display:none !important; }
+.deviceCard .statusBlocks small { font-size:7px !important; }
+.deviceCard .statusBlocks b { font-size:10px !important; }
+.deviceCard .storageBar { margin:0 8px 6px !important; }
+.deviceCard .coordsTiny { padding:0 8px 7px !important; gap:4px !important; }
+.deviceCard .coordsTiny > span { padding:4px 5px !important; font-size:7px !important; }
+.deviceCard .coordsTiny small { font-size:7px !important; }
+#onlineUsers { display:none !important; }
+@media (max-width:900px) {
+  .cameraCard .cameraViewport { height:58vw !important; min-height:260px !important; max-height:440px !important; }
+  .controlCard .drivePad { max-width:310px !important; margin:auto !important; }
+  .controlCard .drivePad button { height:46px !important; }
+  .deviceCard .deviceView { height:105px !important; min-height:105px !important; }
+  .deviceCard .statusBlocks { grid-template-columns:repeat(4,minmax(0,1fr)) !important; }
+}
+@media (max-width:520px) {
+  .deviceCard .statusBlocks { grid-template-columns:repeat(2,minmax(0,1fr)) !important; }
+}
+
+/* CAMERA-FIRST DASHBOARD: make the camera the dominant workspace panel. */
+@media (min-width: 901px) {
+  .dashboardGrid {
+    display: grid !important;
+    grid-template-columns: minmax(0, 1.35fr) minmax(340px, .9fr) !important;
+    grid-template-areas:
+      "camera camera"
+      "map control"
+      "map device" !important;
+    align-items: start !important;
+    gap: 14px !important;
+  }
+  .dashboardGrid > .mapCard { grid-area: map !important; }
+  .dashboardGrid > .rightStack { display: contents !important; }
+  .dashboardGrid .cameraCard { grid-area: camera !important; min-height: 0 !important; }
+  .dashboardGrid .controlCard { grid-area: control !important; }
+  .dashboardGrid .deviceCard { grid-area: device !important; }
+  .dashboardGrid .cameraCard .cameraViewport {
+    height: min(68vh, 720px) !important;
+    min-height: 520px !important;
+    max-height: 720px !important;
+    flex: none !important;
+    margin: 12px !important;
+  }
+  .dashboardGrid .cameraCard .camera3DScene,
+  .dashboardGrid .cameraCard .streetViewFeed {
+    position: absolute !important;
+    inset: 0 !important;
+    width: 100% !important;
+    height: 100% !important;
+  }
+}
+@media (max-width: 900px) {
+  .dashboardGrid { display: flex !important; flex-direction: column !important; }
+  .dashboardGrid > .mapCard,
+  .dashboardGrid > .rightStack { width: 100% !important; }
+  .dashboardGrid > .rightStack { display: flex !important; flex-direction: column !important; }
+  .dashboardGrid .cameraCard { order: -1 !important; width: 100% !important; }
+  .dashboardGrid .cameraCard .cameraViewport {
+    height: clamp(340px, 68vw, 560px) !important;
+    min-height: 340px !important;
+    max-height: 560px !important;
+  }
+  .dashboardGrid .cameraCard .camera3DScene,
+  .dashboardGrid .cameraCard .streetViewFeed {
+    position: absolute !important;
+    inset: 0 !important;
+    width: 100% !important;
+    height: 100% !important;
+  }
+}
+@media (max-width: 520px) {
+  .dashboardGrid .cameraCard .cameraViewport {
+    height: 72vw !important;
+    min-height: 300px !important;
+    max-height: 430px !important;
+  }
+}
+
+/* DEFENX RESPONSIVE COMMAND-CENTRE PASS — 2026-11-03
+   Rebuilds the tablet/phone flow from the real dashboard DOM.
+   Existing telemetry IDs and control handlers remain untouched. */
+:root {
+  --dfx-ink: #07111a;
+  --dfx-panel: #0d1b26;
+  --dfx-line: rgba(113, 155, 174, .28);
+  --dfx-cyan: #6bd8e8;
+  --dfx-teal: #43d7b5;
+  --dfx-amber: #d7bd84;
+  --dfx-red: #ff7180;
+}
+
+/* A consistent, premium touch target system across the main dashboard. */
+.controlCard .drivePad .control,
+.controlCard .drivePad .modeOpen,
+.controlCard .modeRow .modeBtn,
+.controlCard .returnBaseActions button,
+.cameraFooter button,
+.camera360Controls button,
+.mapTabs .mapTab,
+.mvViewFull {
+  min-height: 42px;
+  border-radius: 11px !important;
+  font-weight: 800 !important;
+  letter-spacing: .035em;
+  transition: transform .16s ease, box-shadow .16s ease, border-color .16s ease, filter .16s ease, background .16s ease !important;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+
+.controlCard .drivePad .control {
+  height: 58px !important;
+  min-height: 58px !important;
+  border: 1px solid rgba(111, 174, 195, .42) !important;
+  background: linear-gradient(180deg, #1a3a4a, #102735) !important;
+  color: #e7f5f8 !important;
+  border-radius: 13px !important;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.07), 0 8px 18px rgba(0,0,0,.22) !important;
+}
+.controlCard .drivePad .forward {
+  background: linear-gradient(180deg, #4ce0bd, #159c83) !important;
+  border-color: rgba(116,255,222,.72) !important;
+  color: #031b18 !important;
+  box-shadow: 0 9px 22px rgba(35,208,169,.19), inset 0 1px 0 rgba(255,255,255,.28) !important;
+}
+.controlCard .drivePad .stop {
+  background: linear-gradient(180deg, #a83247, #641d2c) !important;
+  border-color: rgba(255,126,143,.72) !important;
+  color: #fff2f3 !important;
+  box-shadow: 0 8px 20px rgba(188,44,67,.2), inset 0 1px 0 rgba(255,255,255,.12) !important;
+}
+.controlCard .drivePad .left,
+.controlCard .drivePad .right,
+.controlCard .drivePad .reverse {
+  background: linear-gradient(180deg, #24485c, #142d3d) !important;
+  border-color: rgba(111,174,195,.48) !important;
+  color: #e8f7fb !important;
+}
+.controlCard .drivePad .control small {
+  color: currentColor !important;
+  font-size: 10px !important;
+  font-weight: 800 !important;
+  letter-spacing: .07em !important;
+  opacity: .9;
+}
+.controlCard .drivePad .modeOpen {
+  height: 42px !important;
+  min-height: 42px !important;
+  background: linear-gradient(180deg, #1b2d3b, #101e2a) !important;
+  border: 1px solid rgba(113,155,174,.34) !important;
+  color: #c7d9df !important;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.04) !important;
+}
+.controlCard .modeRow {
+  gap: 8px !important;
+}
+.controlCard .modeRow .modeBtn {
+  min-height: 44px !important;
+  height: 44px !important;
+  border: 1px solid rgba(113,155,174,.34) !important;
+  background: linear-gradient(180deg, #132733, #0d1c26) !important;
+  color: #b9cbd1 !important;
+  font-size: 10px !important;
+  letter-spacing: .08em !important;
+}
+.controlCard .modeRow .modeBtn.active {
+  border-color: rgba(67,215,181,.7) !important;
+  background: linear-gradient(180deg, rgba(31,117,100,.48), rgba(11,57,51,.78)) !important;
+  color: #caffef !important;
+  box-shadow: inset 0 0 0 1px rgba(67,215,181,.12), 0 0 18px rgba(67,215,181,.1) !important;
+}
+.controlCard .returnBaseActions button {
+  min-height: 44px !important;
+  padding: 9px 12px !important;
+  border-radius: 10px !important;
+  font-size: 10px !important;
+  line-height: 1.25 !important;
+  background: linear-gradient(180deg, #183647, #102532) !important;
+  border: 1px solid rgba(107,174,198,.48) !important;
+  color: #d9f3fb !important;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.05) !important;
+}
+.controlCard .returnBaseActions .returnBaseBtn {
+  background: linear-gradient(180deg, #17604f, #104334) !important;
+  border-color: rgba(67,215,181,.64) !important;
+  color: #d7fff2 !important;
+}
+.cameraFooter button {
+  min-width: 42px !important;
+  min-height: 40px !important;
+  width: 42px !important;
+  height: 40px !important;
+  border: 1px solid rgba(113,155,174,.38) !important;
+  background: linear-gradient(180deg, #193242, #0e202b) !important;
+  color: #d9edf2 !important;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.05), 0 4px 12px rgba(0,0,0,.18) !important;
+}
+.cameraFooter button:nth-child(2) {
+  border-color: rgba(255,113,128,.5) !important;
+  color: #ff9aa5 !important;
+}
+.mapTabs .mapTab {
+  min-height: 38px;
+  padding: 7px 12px !important;
+  background: #10222d !important;
+  color: #b9cbd1 !important;
+  border: 1px solid rgba(113,155,174,.28) !important;
+}
+.mapTabs .mapTab.active {
+  background: linear-gradient(180deg, #1b6359, #103b37) !important;
+  border-color: rgba(67,215,181,.62) !important;
+  color: #d9fff3 !important;
+}
+button:disabled {
+  cursor: not-allowed !important;
+  filter: saturate(.45);
+  opacity: .52;
+}
+@media (hover: hover) and (pointer: fine) {
+  .controlCard .drivePad button:hover:not(:disabled),
+  .controlCard .modeRow button:hover:not(:disabled),
+  .controlCard .returnBaseActions button:hover:not(:disabled),
+  .cameraFooter button:hover:not(:disabled),
+  .camera360Controls button:hover:not(:disabled),
+  .mapTabs .mapTab:hover:not(:disabled) {
+    transform: translateY(-2px);
+    filter: brightness(1.1);
+    box-shadow: 0 10px 22px rgba(0,0,0,.24) !important;
+  }
+}
+.controlCard button:focus-visible,
+.cameraCard button:focus-visible,
+.mapCard button:focus-visible {
+  outline: 2px solid var(--dfx-cyan) !important;
+  outline-offset: 3px !important;
+}
+
+/* Tablet: camera gets the full first row; map and working panels align below. */
+@media (min-width: 651px) and (max-width: 900px) {
+  .dashboardGrid {
+    display: grid !important;
+    grid-template-columns: minmax(0, 1.1fr) minmax(280px, .9fr) !important;
+    grid-template-areas:
+      "camera camera"
+      "map map"
+      "device control" !important;
+    align-items: stretch !important;
+    gap: 14px !important;
+  }
+  .dashboardGrid > .rightStack { display: contents !important; }
+  .dashboardGrid > .mapCard { grid-area: map !important; }
+  .dashboardGrid .cameraCard { grid-area: camera !important; min-width: 0 !important; }
+  .dashboardGrid .deviceCard { grid-area: device !important; min-width: 0 !important; }
+  .dashboardGrid .controlCard { grid-area: control !important; min-width: 0 !important; }
+  .dashboardGrid .cameraCard .cameraViewport {
+    width: calc(100% - 20px) !important;
+    height: clamp(380px, 49vw, 540px) !important;
+    min-height: 380px !important;
+    max-height: 540px !important;
+    margin: 10px !important;
+  }
+  .dashboardGrid > .mapCard > .mapArea {
+    height: clamp(320px, 43vw, 440px) !important;
+    min-height: 320px !important;
+  }
+}
+
+/* Phone: correct visual order and remove the old map-before-camera stacking bug. */
+@media (max-width: 650px) {
+  html, body {
+    width: 100% !important;
+    max-width: 100% !important;
+    overflow-x: hidden !important;
+  }
+  .dashboard {
+    width: 100% !important;
+    max-width: 100% !important;
+    padding: 0 12px 22px !important;
+  }
+  .missionBar {
+    min-height: 66px !important;
+    align-items: center !important;
+    gap: 10px !important;
+    padding: 11px 2px 13px !important;
+    margin-bottom: 2px !important;
+  }
+  .missionBar h1 {
+    font-size: clamp(22px, 6vw, 27px) !important;
+    line-height: 1.1 !important;
+  }
+  .missionBar .eyebrow {
+    max-width: 74vw;
+    font-size: 9px !important;
+    letter-spacing: .11em !important;
+  }
+  .dashboardGrid {
+    display: grid !important;
+    grid-template-columns: minmax(0, 1fr) !important;
+    grid-template-areas:
+      "camera"
+      "map"
+      "control"
+      "device" !important;
+    align-items: start !important;
+    gap: 13px !important;
+  }
+  .dashboardGrid > .rightStack { display: contents !important; }
+  .dashboardGrid > .mapCard { grid-area: map !important; }
+  .dashboardGrid .cameraCard { grid-area: camera !important; }
+  .dashboardGrid .controlCard { grid-area: control !important; }
+  .dashboardGrid .deviceCard { grid-area: device !important; }
+  .dashboardGrid > .mapCard,
+  .dashboardGrid .cameraCard,
+  .dashboardGrid .controlCard,
+  .dashboardGrid .deviceCard {
+    width: 100% !important;
+    max-width: 100% !important;
+    min-width: 0 !important;
+    margin: 0 !important;
+    border-radius: 14px !important;
+  }
+  .dashboardGrid .cameraCard {
+    overflow: hidden !important;
+    border-color: rgba(107,216,232,.42) !important;
+    box-shadow: 0 14px 34px rgba(0,0,0,.28), inset 0 1px 0 rgba(255,255,255,.035) !important;
+  }
+  .dashboardGrid .cameraCard > .cardHeader {
+    min-height: 48px !important;
+    padding: 11px 13px !important;
+    background: linear-gradient(90deg, #122936, #0c1b26) !important;
+  }
+  .dashboardGrid .cameraCard > .cardHeader > b {
+    font-size: 12px !important;
+    letter-spacing: .11em !important;
+  }
+  .dashboardGrid .cameraCard .cameraViewport {
+    display: block !important;
+    width: calc(100% - 20px) !important;
+    height: clamp(330px, 57svh, 460px) !important;
+    min-height: 330px !important;
+    max-height: 460px !important;
+    margin: 10px !important;
+    border-radius: 12px !important;
+    border: 1px solid rgba(107,216,232,.34) !important;
+    background: #03090e !important;
+  }
+  .dashboardGrid .cameraCard .camera3DScene,
+  .dashboardGrid .cameraCard .streetViewFeed {
+    position: absolute !important;
+    inset: 0 !important;
+    width: 100% !important;
+    height: 100% !important;
+  }
+  .camera360Controls {
+    left: 9px !important;
+    right: 9px !important;
+    bottom: 10px !important;
+    width: auto !important;
+    max-width: none !important;
+    transform: none !important;
+    display: flex !important;
+    flex-wrap: wrap !important;
+    justify-content: center !important;
+    gap: 5px !important;
+    padding: 6px !important;
+    border-radius: 10px !important;
+    background: rgba(4,13,20,.9) !important;
+    border-color: rgba(107,216,232,.26) !important;
+  }
+  .camera360Controls button {
+    min-height: 30px !important;
+    height: 30px !important;
+    padding: 0 8px !important;
+    font-size: 9px !important;
+  }
+  .camera360Controls b { display: inline-block !important; }
+  .cameraFooter {
+    min-height: 48px !important;
+    padding: 8px 10px 10px !important;
+    gap: 8px !important;
+    flex-wrap: wrap !important;
+  }
+  .cameraFooter button {
+    flex: 0 0 42px !important;
+  }
+  .cameraFooter > span {
+    flex: 1 1 100% !important;
+    max-width: none !important;
+    margin: 1px 0 0 !important;
+    text-align: left !important;
+    font-size: 9px !important;
+    line-height: 1.4 !important;
+    color: #9ab0b9 !important;
+  }
+  .aiVisionBar {
+    grid-template-columns: minmax(0,1fr) auto !important;
+    gap: 9px !important;
+    padding: 11px 12px !important;
+  }
+  .aiVisionLead b { font-size: 9px !important; }
+  .aiVisionLead small { font-size: 8px !important; }
+  .aiVisionCounts { grid-column: 1 !important; grid-row: 2 !important; }
+  .aiVisionBar > button { grid-column: 2 !important; grid-row: 1 / 3 !important; min-height: 38px !important; }
+  .aiVisionNote { grid-column: 1 / -1 !important; font-size: 8px !important; }
+  .dashboardGrid > .mapCard > .mapArea {
+    width: calc(100% - 2px) !important;
+    height: 78vw !important;
+    min-height: 340px !important;
+    max-height: 480px !important;
+    margin: 0 auto !important;
+    border-radius: 0 !important;
+  }
+  .dashboardGrid > .mapCard > .mapReadout {
+    grid-template-columns: repeat(2, minmax(0,1fr)) !important;
+    min-height: 104px !important;
+  }
+  .dashboardGrid > .mapCard > .mapReadout > div {
+    min-width: 0 !important;
+    min-height: 52px !important;
+    padding: 9px 10px !important;
+  }
+  .dashboardGrid .controlCard .drivePad {
+    width: 100% !important;
+    max-width: 370px !important;
+    margin: 0 auto !important;
+    gap: 8px !important;
+    padding: 13px !important;
+  }
+  .dashboardGrid .controlCard .drivePad .control {
+    min-height: 56px !important;
+    height: 56px !important;
+    border-radius: 12px !important;
+  }
+  .dashboardGrid .controlCard .drivePad .control small {
+    font-size: 9px !important;
+  }
+  .dashboardGrid .controlCard .modeRow {
+    grid-template-columns: repeat(3, minmax(0,1fr)) !important;
+    padding: 3px 12px 11px !important;
+    gap: 7px !important;
+  }
+  .dashboardGrid .controlCard .modeRow .modeBtn {
+    min-width: 0 !important;
+    min-height: 44px !important;
+    padding: 8px 4px !important;
+    font-size: 9px !important;
+  }
+  .dashboardGrid .controlCard .returnBaseControls {
+    margin: 8px 12px 10px !important;
+    padding: 10px !important;
+    gap: 9px !important;
+  }
+  .dashboardGrid .controlCard .returnBaseActions {
+    grid-template-columns: repeat(2, minmax(0,1fr)) !important;
+    gap: 7px !important;
+  }
+  .dashboardGrid .controlCard .returnBaseActions button {
+    min-width: 0 !important;
+    min-height: 42px !important;
+    padding: 8px 6px !important;
+    font-size: 9px !important;
+  }
+  .dashboardGrid .deviceCard .deviceView {
+    height: 108px !important;
+    min-height: 108px !important;
+    margin: 8px 10px !important;
+  }
+  .dashboardGrid .deviceCard .statusCard {
+    margin: 0 9px 9px !important;
+    border-radius: 10px !important;
+  }
+  .dashboardGrid .deviceCard .statusBlocks {
+    grid-template-columns: repeat(2, minmax(0,1fr)) !important;
+    gap: 6px !important;
+    padding: 8px !important;
+  }
+  .dashboardGrid .deviceCard .statusBlocks > div {
+    min-height: 48px !important;
+    padding: 7px 8px !important;
+    border-radius: 8px !important;
+  }
+  .dashboardGrid .deviceCard .statusBlocks small { font-size: 9px !important; }
+  .dashboardGrid .deviceCard .statusBlocks b { font-size: 12px !important; }
+  .dashboardGrid .deviceCard .coordsTiny {
+    display: flex !important;
+    flex-wrap: wrap !important;
+    padding: 0 9px 9px !important;
+  }
+  .lowerGrid {
+    display: grid !important;
+    grid-template-columns: minmax(0,1fr) !important;
+    gap: 12px !important;
+    margin-top: 14px !important;
+  }
+  .lowerGrid > .card {
+    width: 100% !important;
+    min-width: 0 !important;
+    margin: 0 !important;
+  }
+}
+@media (max-width: 390px) {
+  .dashboard { padding-left: 9px !important; padding-right: 9px !important; }
+  .dashboardGrid { gap: 11px !important; }
+  .dashboardGrid .cameraCard .cameraViewport {
+    height: clamp(320px, 55svh, 430px) !important;
+    min-height: 320px !important;
+    max-height: 430px !important;
+  }
+  .dashboardGrid .controlCard .returnBaseActions {
+    grid-template-columns: minmax(0,1fr) !important;
+  }
+}
+@media (max-height: 520px) and (orientation: landscape) and (max-width: 900px) {
+  .dashboardGrid .cameraCard .cameraViewport {
+    height: 68svh !important;
+    min-height: 250px !important;
+    max-height: 360px !important;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .controlCard button,
+  .cameraCard button,
+  .mapCard button {
+    transition: none !important;
+  }
+}

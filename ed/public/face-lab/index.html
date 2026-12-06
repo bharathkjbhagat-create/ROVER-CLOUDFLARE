@@ -1,0 +1,208 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>DEFENX Face Lab — Sandbox</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/face-lab/lab.css?v=20261206-lab-07" />
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="/face-lab">DEFENX Face Lab</a>
+    <nav class="topnav" aria-label="Workspace sections">
+      <a href="#live-stage" aria-current="page">Live Camera</a>
+      <a href="#photo-probe">Photo Probe</a>
+      <a href="#enroll-section">Enroll</a>
+      <a href="#profiles-section">Profiles</a>
+      <a href="/login.html">Main Site</a>
+    </nav>
+    <div class="topbar-cta">
+      <button id="cameraToggleBtn" type="button" class="btn btn-primary">Start Camera</button>
+    </div>
+  </header>
+
+  <main class="workspace">
+    <!-- Left Column: Live Camera & Photo Probe Stage -->
+    <section id="live-stage" class="panel" aria-label="Face recognition camera stage">
+      <div class="panel-head">
+        <h1 class="panel-title">Live Face Recognition Sandbox</h1>
+        <div class="meta-line" id="engineStatusLine">
+          <span id="engineStatusText">Loading YuNet + SFace + MediaPipe…</span>
+          <span class="meta-sep" aria-hidden="true">·</span>
+          <span id="enrolledSummary" class="mono">0 enrolled</span>
+          <span class="meta-sep" aria-hidden="true">·</span>
+          <span id="facesCountText" class="mono">0 faces</span>
+        </div>
+      </div>
+
+      <div class="stage-wrap" id="stageWrap">
+        <video id="liveVideo" autoplay playsinline muted class="mirrored" hidden></video>
+        <img id="probeImage" alt="Uploaded test probe photograph" hidden />
+        <canvas id="overlayCanvas" aria-hidden="true"></canvas>
+
+        <div id="stageEmpty" class="stage-empty">
+          <h2>Test upgraded SFace recognition here first</h2>
+          <p>Start your webcam or upload a test photo below. Enroll yourself on the right, then switch between Instant, 1-Step, and 3-Step liveness modes to see how it performs before we apply it to your main website.</p>
+        </div>
+
+        <div id="stageBanner" class="stage-scrim-prompt hidden" role="status" aria-live="polite">
+          <span id="stageBannerText"></span>
+          <span id="stageBannerSub" class="mono"></span>
+        </div>
+      </div>
+
+      <div class="toolbar">
+        <div class="toolbar-group">
+          <button id="flipCameraBtn" type="button" class="btn btn-sm" disabled>Flip Camera</button>
+          <button id="mirrorBtn" type="button" class="btn btn-sm" aria-pressed="true">Mirror: On</button>
+          <button id="alertSoundBtn" type="button" class="btn btn-sm" aria-pressed="true">Alert Sound: On</button>
+          <button id="testAlarmBtn" type="button" class="btn btn-sm">Test Alarm</button>
+          <button id="resetLivenessBtn" type="button" class="btn btn-sm">Reset Check</button>
+        </div>
+        <div class="toolbar-group" role="group" aria-label="Liveness verification mode">
+          <span class="meta-line">Liveness</span>
+          <div class="segmented">
+            <button type="button" data-liveness="instant" aria-pressed="false">Instant</button>
+            <button type="button" data-liveness="one_step" aria-pressed="true">1-Step</button>
+            <button type="button" data-liveness="three_step" aria-pressed="false">3-Step</button>
+          </div>
+        </div>
+      </div>
+
+      <div id="photo-probe" class="probe-row">
+        <div class="probe-copy">
+          <strong>Test With a Photo Instead of Camera</strong>
+          <span>Upload any portrait to test detection, cosine similarity, quality score, and mask check immediately.</span>
+        </div>
+        <div class="toolbar-group">
+          <input id="probeFileInput" type="file" accept="image/*" class="sr-only" />
+          <button id="probeUploadBtn" type="button" class="btn btn-sm">Upload Test Photo</button>
+          <button id="clearProbeBtn" type="button" class="btn btn-sm" hidden>Clear Photo</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Right Column: Live Readout, Calibration, Enrollment & Profiles -->
+    <aside class="rail">
+      <!-- Live Readout & Calibration -->
+      <section class="panel" aria-label="Live face metrics and calibration">
+        <div class="panel-head">
+          <h2 class="panel-title">Live Readout &amp; Calibration</h2>
+          <span id="latencySummary" class="meta-line mono">Detect -- ms · Embed -- ms</span>
+        </div>
+        <div class="panel-body">
+          <div class="verdict-row">
+            <span id="verdictLabel" class="verdict-label idle">Waiting for face</span>
+            <span id="verdictSub" class="verdict-sub mono">Cosine --</span>
+          </div>
+
+          <dl class="metrics-grid">
+            <div class="metric-item">
+              <dt>Cosine Similarity</dt>
+              <dd id="mCosine" class="mono">--</dd>
+            </div>
+            <div class="metric-item">
+              <dt>Margin vs 2nd</dt>
+              <dd id="mMargin" class="mono">--</dd>
+            </div>
+            <div class="metric-item">
+              <dt>Mask Status</dt>
+              <dd id="mMask" class="mono">--</dd>
+            </div>
+            <div class="metric-item">
+              <dt>Mask ΔE / Lip</dt>
+              <dd id="mMaskFeat" class="mono">--</dd>
+            </div>
+            <div class="metric-item">
+              <dt>Eye Ratio (EAR)</dt>
+              <dd id="mEar" class="mono">--</dd>
+            </div>
+            <div class="metric-item">
+              <dt>Inner Mouth (MAR)</dt>
+              <dd id="mMar" class="mono">--</dd>
+            </div>
+            <div class="metric-item">
+              <dt>Head Yaw</dt>
+              <dd id="mYaw" class="mono">--</dd>
+            </div>
+            <div class="metric-item">
+              <dt>Stale / Frames</dt>
+              <dd id="mFrames" class="mono">0 / 0</dd>
+            </div>
+          </dl>
+
+          <div class="slider-block">
+            <div class="slider-head">
+              <label for="thresholdSlider">SFace Match Threshold</label>
+              <span id="thresholdVal" class="mono">0.363</span>
+            </div>
+            <input id="thresholdSlider" type="range" min="0.25" max="0.65" step="0.001" value="0.363" />
+          </div>
+        </div>
+      </section>
+
+      <!-- Sandbox Enrollment -->
+      <section id="enroll-section" class="panel" aria-label="Enroll test face profile">
+        <div class="panel-head">
+          <h2 class="panel-title">Enroll Test Profile</h2>
+          <span class="meta-line">128-dim SFace · Sandbox only</span>
+        </div>
+        <div class="panel-body">
+          <div class="field">
+            <label for="enrollName">Person Name</label>
+            <input id="enrollName" type="text" class="text-input" placeholder="e.g. Bharath" maxlength="60" autocomplete="off" />
+          </div>
+          <div class="field">
+            <label for="enrollFiles">Reference Photos (1 to 3 clear front faces)</label>
+            <input id="enrollFiles" type="file" accept="image/*" multiple class="file-input" />
+          </div>
+          <div class="enroll-actions">
+            <button id="enrollPhotoBtn" type="button" class="btn btn-primary btn-sm">Enroll From Photos</button>
+            <button id="enrollCameraBtn" type="button" class="btn btn-sm" disabled>Capture From Camera</button>
+          </div>
+          <div id="enrollFeedback" class="feedback" role="status" aria-live="polite"></div>
+        </div>
+      </section>
+
+      <!-- Enrolled Profiles -->
+      <section id="profiles-section" class="panel" aria-label="Enrolled sandbox profiles">
+        <div class="panel-head">
+          <h2 class="panel-title">Enrolled Sandbox Profiles</h2>
+          <button id="clearAllProfilesBtn" type="button" class="btn btn-sm" hidden>Clear All</button>
+        </div>
+        <div class="panel-body">
+          <div id="profileList" class="profile-list">
+            <div class="empty-state">No profiles enrolled yet. Add a photo or capture from your live camera above.</div>
+          </div>
+        </div>
+      </section>
+    </aside>
+  </main>
+
+  <aside id="unknownAlertPopup" class="unknown-alert-popup" role="alertdialog" aria-labelledby="unknownAlertTitle" aria-describedby="unknownAlertDetail" hidden>
+    <div class="unknown-alert-head">
+      <div class="unknown-alert-title-wrap">
+        <span class="unknown-alert-dot" aria-hidden="true"></span>
+        <strong id="unknownAlertTitle">Unknown Person Detected</strong>
+      </div>
+      <span id="unknownAlertTime" class="mono unknown-alert-time">--:--:--</span>
+    </div>
+    <div class="unknown-alert-body">
+      <img id="unknownAlertThumb" class="unknown-alert-thumb" alt="Detected unknown person snapshot" hidden />
+      <div class="unknown-alert-copy">
+        <p id="unknownAlertDetail">Face does not match any enrolled profile.</p>
+        <div class="unknown-alert-meta mono" id="unknownAlertMeta">Best cosine --</div>
+      </div>
+    </div>
+    <div class="unknown-alert-actions">
+      <button id="unknownAlertMuteBtn" type="button" class="btn btn-sm">Mute Sound</button>
+      <button id="unknownAlertDismissBtn" type="button" class="btn btn-danger btn-sm">Dismiss</button>
+    </div>
+  </aside>
+
+  <script type="module" src="/face-lab/lab-app.js?v=20261206-lab-07"></script>
+</body>
+</html>

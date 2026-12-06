@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#030914"><title>DEFENX | Login</title>
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;min-height:100%;width:100%;font-family:Inter,"Segoe UI",Arial,sans-serif;background:#030914;color:#f4f7ff}
+body{min-height:100vh;min-height:100dvh;display:flex;align-items:center;justify-content:center;overflow-x:hidden}
+.scene{position:relative;flex:0 0 auto;width:min(100vw,177.683vh);aspect-ratio:1672/941;height:auto;max-height:100dvh;margin:0;top:auto;transform:none;background:#030914 url("/defenx-login-bg.png") center/100% 100% no-repeat;overflow:hidden}
+.scene:after{content:none}
+.login-form{position:absolute;inset:0;margin:0}
+.field{position:absolute;margin:0}
+.field{z-index:10;box-sizing:border-box;border:1px solid rgba(125,177,235,.9);border-radius:10px;background:linear-gradient(110deg,#081327 0%,#050e1e 100%);box-shadow:inset 0 1px 0 rgba(255,255,255,.07),0 0 10px rgba(37,145,255,.12);overflow:hidden}
+.field input{display:block;box-sizing:border-box;width:100%;height:100%;padding:0 15% 0 17%;border:0;border-radius:10px;outline:none;background:transparent;color:#fff;font-size:clamp(12px,1.04vw,16px);font-family:inherit;box-shadow:none;position:relative;z-index:2}
+.field:before{content:"";position:absolute;z-index:1;left:4%;top:50%;width:18px;height:20px;transform:translateY(-50%);background-repeat:no-repeat;background-position:center;background-size:contain;pointer-events:none;opacity:.96}
+.username:before{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='%23eaf3ff'%3E%3Cpath d='M12 12a4.5 4.5 0 1 0 0-9 4.5 4.5 0 0 0 0 9Zm0 2c-4.4 0-8 2.2-8 5v2h16v-2c0-2.8-3.6-5-8-5Z'/%3E%3C/svg%3E")}
+.password:before{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='%23eaf3ff'%3E%3Cpath d='M17 9h-1V7a4 4 0 0 0-8 0v2H7a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-9a2 2 0 0 0-2-2ZM10 7a2 2 0 1 1 4 0v2h-4V7Zm2 11a2 2 0 1 1 0-4 2 2 0 0 1 0 4Z'/%3E%3C/svg%3E")}
+.field input::placeholder{color:#d8e1f1;opacity:1}
+.field input:focus{outline:2px solid rgba(68,184,255,.95);outline-offset:1px;border-radius:9px;background:rgba(10,28,52,.12)}
+.username{left:57.35%;top:39.0%;width:26.45%;height:6.15%}
+.password{left:57.35%;top:47.55%;width:26.45%;height:6.15%}
+.eye{position:absolute;z-index:4;right:1.5%;top:0;width:13%;height:100%;border:0;border-radius:8px;background:transparent;color:#eaf3ff;cursor:pointer;font-size:clamp(16px,1.35vw,21px);line-height:1;pointer-events:auto}
+.eye:focus-visible{outline:2px solid #55c5ff;border-radius:8px}
+.submit{position:absolute;left:57.35%;top:57.35%;width:26.45%;height:7.15%;border:0;border-radius:12px;background:transparent;color:transparent;font-size:0;cursor:pointer}
+.submit:focus-visible{outline:3px solid #fff;outline-offset:2px}
+.error{position:absolute;left:57.35%;top:65%;width:26.45%;min-height:18px;color:#ff9aa5;text-align:center;font-size:12px;text-shadow:0 1px 3px #000;pointer-events:none}
+.mobile-login{display:none}
+@media(max-width:760px){
+ body{display:block;min-height:100dvh;overflow-x:hidden}
+ .scene{top:auto;transform:none;width:100vw;height:auto;max-height:none;aspect-ratio:1672/941;margin:0 auto;background-size:100% 100%}
+ .login-form{display:none}
+ .mobile-login{display:block;width:min(440px,calc(100% - 32px));margin:18px auto 28px;padding:28px 22px 24px;border:1px solid rgba(91,174,238,.72);border-radius:16px;background:linear-gradient(145deg,#071326,#030a18);box-shadow:0 0 22px rgba(0,156,255,.2),0 0 18px rgba(255,30,55,.12)}
+ h1{margin:0;text-align:center;font-size:34px}
+ .rule{height:3px;width:82%;margin:12px auto 26px;background:linear-gradient(90deg,transparent,#ff2539 15%,#ff2539 85%,transparent);box-shadow:0 0 12px #ff2438}
+ .mobile-field{position:relative;margin:0 0 15px}
+ .mobile-field input{width:100%;height:54px;padding:0 48px 0 48px;border:1px solid #536987;border-radius:10px;background:#0c1a30;color:#fff;font-size:16px;outline:none}
+ .mobile-field input::placeholder{color:#d0d8e7;opacity:1}
+ .mobile-field input:focus{border-color:#48baff;box-shadow:0 0 0 3px #1688d233}
+ .mobile-field .field-icon{position:absolute;left:15px;top:50%;transform:translateY(-50%);font-size:19px;pointer-events:none}
+ .mobile-eye{position:absolute;right:5px;top:5px;width:42px;height:44px;border:0;background:transparent;color:#e3efff;font-size:20px}
+ .mobile-submit{width:100%;height:56px;margin-top:4px;border:1px solid #ff6b70;border-radius:10px;background:linear-gradient(180deg,#ff312d,#e10d16);color:#fff;font-size:19px;font-weight:800;box-shadow:0 0 18px #ff201f55;cursor:pointer}
+ .mobile-error{min-height:18px;margin:8px 0 0;color:#ff9aa5;text-align:center;font-size:12px}
+ .mobile-foot{margin-top:15px;text-align:center;color:#d4dfef;font-size:10px;letter-spacing:.6px}
+}
+@media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important;transition:none!important}}
+</style>
+<link rel="stylesheet" href="/unslop-refinement.css?v=20261201-01">
+</head>
+<body>
+<main class="scene" aria-label="DEFENX security login artwork">
+<form class="login-form" id="desktop-form" novalidate>
+<div class="field username"><input id="desktop-username" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="Username or Email" aria-label="Username or Email" required></div>
+<div class="field password"><input id="desktop-password" name="password" type="password" autocomplete="current-password" placeholder="Password" aria-label="Password" required><button class="eye" id="desktop-eye" type="button" aria-label="Show password" title="Show password">◌</button></div>
+<button class="submit" id="desktop-submit" type="submit" aria-label="Login">Login</button>
+<div class="error" id="desktop-error" role="alert" aria-live="polite"></div>
+</form>
+</main>
+<section class="mobile-login" aria-label="DEFENX login">
+<h1>Login</h1><div class="rule"></div>
+<form id="mobile-form" novalidate>
+<div class="mobile-field"><span class="field-icon" aria-hidden="true">👤</span><input id="mobile-username" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="Username or Email" aria-label="Username or Email" required></div>
+<div class="mobile-field"><span class="field-icon" aria-hidden="true">🔒</span><input id="mobile-password" name="password" type="password" autocomplete="current-password" placeholder="Password" aria-label="Password" required><button class="mobile-eye" id="mobile-eye" type="button" aria-label="Show password">◉</button></div>
+<button class="mobile-submit" id="mobile-submit" type="submit">Login →</button><div class="mobile-error" id="mobile-error" role="alert" aria-live="polite"></div>
+</form>
+<div class="mobile-foot">DEFENX v2.0&nbsp; | &nbsp;SECURE • INTELLIGENT • CONNECTED</div>
+</section>
+<script>
+(()=>{"use strict";
+const setupEye=(inputId,buttonId)=>{const input=document.getElementById(inputId),button=document.getElementById(buttonId);button.addEventListener("click",()=>{const show=input.type==="password";input.type=show?"text":"password";button.setAttribute("aria-label",show?"Hide password":"Show password");button.title=show?"Hide password":"Show password";button.textContent=show?"◉":"◌";input.focus({preventScroll:true})})};
+setupEye("desktop-password","desktop-eye");setupEye("mobile-password","mobile-eye");
+const submitLogin=async(formId,userId,passId,buttonId,errorId)=>{const form=document.getElementById(formId),button=document.getElementById(buttonId),error=document.getElementById(errorId);form.addEventListener("submit",async event=>{event.preventDefault();error.textContent="";
+const username=document.getElementById(userId).value.trim(),password=document.getElementById(passId).value;
+if(!username||!password){error.textContent="Enter username and password.";return}
+button.disabled=true;const original=button.textContent;button.textContent="AUTHENTICATING…";
+const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),15000);
+try{const response=await fetch("/api/login",{method:"POST",credentials:"include",cache:"no-store",signal:controller.signal,headers:{"Content-Type":"application/json","Accept":"application/json"},body:JSON.stringify({username,password})});clearTimeout(timeout);
+const raw=await response.text();let data={};try{data=raw?JSON.parse(raw):{}}catch(_){}
+if(!response.ok){error.textContent=data.error||("Login failed ("+response.status+").");button.disabled=false;button.textContent=original;return}
+sessionStorage.removeItem("rover_user");window.location.replace("/index.html");
+}catch(err){clearTimeout(timeout);error.textContent=err&&err.name==="AbortError"?"Login request timed out. Try again.":"Unable to contact the control centre. Check your connection.";button.disabled=false;button.textContent=original}
+})};
+submitLogin("desktop-form","desktop-username","desktop-password","desktop-submit","desktop-error");
+submitLogin("mobile-form","mobile-username","mobile-password","mobile-submit","mobile-error");
+fetch("/api/ping",{method:"GET",cache:"no-store",credentials:"same-origin"}).catch(()=>{});
+})();
+</script>
+</body></html>

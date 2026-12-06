@@ -1,0 +1,324 @@
+/* DEFENX dashboard refinement — structural layout only; colours remain controlled by existing theme styles. */
+.appShell {
+  display: block !important;
+  grid-template-columns: none !important;
+}
+.dashboard {
+  width: 100% !important;
+  max-width: 1680px !important;
+  margin: 0 auto !important;
+  padding: 18px clamp(12px, 2vw, 30px) 28px !important;
+  min-width: 0 !important;
+}
+.brandWords {
+  display: grid !important;
+  grid-template-columns: minmax(0, 1fr) 34px;
+  grid-template-rows: auto auto;
+  align-items: center;
+  column-gap: 8px;
+}
+.brandWords > .brandName { grid-column: 1; grid-row: 1; }
+.brandWords > .brandSub { grid-column: 1; grid-row: 2; }
+.brandWords > #mobileMenuBtn {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  margin: 0 !important;
+}
+.mobileMenuBtn {
+  display: inline-flex !important;
+  align-items: center;
+  justify-content: center;
+  flex-direction: column;
+}
+.brandWords > #mobileMenuBtn {
+  width: 34px;
+  min-width: 34px;
+  height: 34px;
+  padding: 0;
+}
+.mobileMenuBtn span {
+  display: block;
+  width: 17px;
+  height: 2px;
+  border-radius: 2px;
+  background: currentColor;
+}
+.sidebar {
+  position: fixed !important;
+  inset: 0 auto 0 0 !important;
+  width: min(292px, 86vw) !important;
+  height: 100dvh !important;
+  z-index: 3200 !important;
+  display: flex !important;
+  flex-direction: column !important;
+  overflow-y: auto !important;
+  overflow-x: hidden !important;
+  transform: translateX(-105%) !important;
+  transition: transform .26s cubic-bezier(.2, .75, .25, 1) !important;
+  visibility: hidden !important;
+}
+body.defenx-drawer-open { overflow: hidden !important; }
+body.defenx-drawer-open .sidebar {
+  transform: translateX(0) !important;
+  visibility: visible !important;
+}
+.sidebar .sideNav {
+  display: grid !important;
+  grid-template-columns: 1fr !important;
+  gap: 5px !important;
+}
+.sidebar .navItem {
+  width: 100% !important;
+  min-width: 0 !important;
+  height: 44px !important;
+  justify-content: flex-start !important;
+  flex-direction: row !important;
+  gap: 12px !important;
+  padding: 0 12px !important;
+}
+.sidebar .sideNav .navItem span { width: 22px !important; }
+.sidebar .sideLogout {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 9px !important;
+  min-height: 42px !important;
+}
+.defenx-drawer-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 3100;
+  background: rgba(0, 0, 0, .48);
+  backdrop-filter: blur(3px);
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity .22s ease;
+}
+body.defenx-drawer-open .defenx-drawer-backdrop {
+  opacity: 1;
+  visibility: visible;
+}
+.mobileNavPanel { display: none !important; }
+.topbar { z-index: 1000 !important; }
+.dashboardGrid { gap: 16px !important; }
+.inlineFold {
+  margin-left: auto;
+  position: relative;
+  min-width: 0;
+}
+.inlineFold > summary,
+.controlSubFold > summary,
+.detectionSettingsFold > summary {
+  list-style: none;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 34px;
+  padding: 7px 11px;
+  border: 1px solid var(--line, currentColor);
+  border-radius: 9px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: .85em;
+}
+.inlineFold > summary::-webkit-details-marker,
+.controlSubFold > summary::-webkit-details-marker,
+.detectionSettingsFold > summary::-webkit-details-marker { display: none; }
+.inlineFold > summary::after,
+.controlSubFold > summary::after,
+.detectionSettingsFold > summary::after {
+  content: "⌄";
+  font-size: 1.2em;
+}
+.inlineFold[open] > summary::after,
+.controlSubFold[open] > summary::after,
+.detectionSettingsFold[open] > summary::after { content: "⌃"; }
+.inlineFold[open] > .mapControls {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 8px);
+  z-index: 30;
+  min-width: min(470px, calc(100vw - 34px));
+  padding: 12px;
+  border: 1px solid var(--line, currentColor);
+  border-radius: 12px;
+  background: var(--card, transparent);
+  display: grid !important;
+  gap: 9px;
+}
+.inlineFold .mapControls { display: none; }
+.inlineFold[open] .mapControls { display: grid !important; }
+.controlSubFold { margin: 8px 12px 10px; }
+.controlSubFold > summary { justify-content: flex-start; }
+.controlSubFold .routePreviewBtn { margin-top: 8px; }
+.detectionSettingsFold { margin: 8px 0; }
+.detectionSettingsFold .detectionEventsActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  padding: 10px 0 2px;
+}
+.cameraCard .faceScanBar,
+.cameraCard .aiVisionBar { margin-top: 8px; }
+
+@media (min-width: 651px) {
+  .dashboard { padding-top: 20px !important; }
+  .missionBar { margin-bottom: 15px !important; }
+  .dashboardGrid {
+    grid-template-columns: minmax(0, 1.55fr) minmax(330px, .85fr) !important;
+  }
+  .dashboardGrid > .rightStack { gap: 14px !important; }
+}
+@media (max-width: 900px) {
+  .appShell { grid-template-columns: 1fr !important; }
+  .dashboard { padding: 12px !important; }
+  .sidebar { width: min(310px, 88vw) !important; }
+}
+@media (max-width: 650px) {
+  .topbar { position: sticky !important; top: 0 !important; }
+  .dashboard { padding: 10px 11px 22px !important; }
+  .missionBar { gap: 8px !important; }
+  .missionLive { flex-shrink: 0; }
+  .inlineFold[open] > .mapControls {
+    right: -6px;
+    min-width: min(340px, calc(100vw - 28px));
+  }
+  .mapHeader { flex-wrap: wrap !important; }
+  .inlineFold { margin-left: auto; }
+  .controlSubFold { margin-left: 10px; margin-right: 10px; }
+  .sidebar { padding: 18px 14px !important; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sidebar, .defenx-drawer-backdrop { transition: none !important; }
+}
+
+/* Equal-width dashboard card matrix.
+   Each paired row shares one grid track, so a taller card can never squeeze
+   its neighbour into a narrower column. Cards stretch to the same row height. */
+@media (min-width: 651px) {
+  .dashboardGrid {
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    grid-template-areas:
+      "map camera"
+      "control device"
+      "fleet simulation" !important;
+    grid-auto-flow: row !important;
+    grid-auto-rows: minmax(0, auto) !important;
+    align-items: stretch !important;
+    column-gap: 16px !important;
+    row-gap: 16px !important;
+  }
+  .dashboardGrid > .rightStack { display: contents !important; }
+  .dashboardGrid > .mapCard,
+  .dashboardGrid .cameraCard,
+  .dashboardGrid .controlCard,
+  .dashboardGrid .deviceCard,
+  .dashboardGrid .fleetCard,
+  .dashboardGrid .simLabCard {
+    width: 100% !important;
+    min-width: 0 !important;
+    max-width: none !important;
+    margin: 0 !important;
+    align-self: stretch !important;
+  }
+  .dashboardGrid > .mapCard { grid-area: map !important; }
+  .dashboardGrid .cameraCard { grid-area: camera !important; }
+  .dashboardGrid .controlCard { grid-area: control !important; }
+  .dashboardGrid .deviceCard { grid-area: device !important; }
+  .dashboardGrid > .fleetCard { grid-area: fleet !important; }
+  .dashboardGrid .simLabCard { grid-area: simulation !important; }
+
+  .lowerGrid {
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    grid-auto-rows: minmax(0, auto) !important;
+    align-items: stretch !important;
+    gap: 16px !important;
+  }
+  .lowerGrid > .card {
+    width: 100% !important;
+    min-width: 0 !important;
+    max-width: none !important;
+    margin: 0 !important;
+    align-self: stretch !important;
+  }
+  .lowerGrid > .adminLogCard { grid-column: auto !important; }
+}
+
+@media (min-width: 651px) and (max-width: 1099px) {
+  .dashboardGrid,
+  .lowerGrid {
+    column-gap: 14px !important;
+    row-gap: 14px !important;
+  }
+  .dashboardGrid > *,
+  .lowerGrid > .card {
+    min-width: 0 !important;
+    max-width: 100% !important;
+  }
+}
+
+
+/* Separate, sidebar-opened Simulation Lab workspace. */
+.simLabPage[hidden]{display:none!important}
+.simLabPage{position:fixed;inset:0;z-index:1200;overflow:auto;padding:clamp(14px,3vw,32px);background:var(--bg,#04090f)}
+.simLabPageHeader{display:flex;align-items:center;justify-content:space-between;gap:14px;max-width:1100px;margin:0 auto 16px;padding:14px 16px;border:1px solid var(--line);border-radius:12px;background:var(--panel,#09131d)}
+.simLabPageHeader b,.simLabPageHeader small{display:block}.simLabPageHeader small{margin-top:5px;color:var(--muted);font-size:12px}.simLabPageHeader button{min-height:40px;white-space:nowrap}
+.fleetAdvanced{margin:8px 12px 4px;border:1px solid var(--line);border-radius:9px;background:#07111a}
+.fleetAdvanced>summary{cursor:pointer;padding:11px 12px;color:var(--accent);font-size:11px;font-weight:800;letter-spacing:.05em}
+.fleetAdvanced[open]>summary{border-bottom:1px solid var(--line)}
+.fleetAdvanced .fleetGrid{padding-top:10px}.fleetPrimaryGrid>div{min-height:48px}
+@media(max-width:520px){.simLabPageHeader{align-items:flex-start;flex-direction:column}.simLabPageHeader button{width:100%}}
+
+
+/* Compact Fleet & Autonomy summary: only the two requested fields stay visible. */
+.fleetCard { width: min(100%, 430px) !important; max-width: 430px !important; justify-self: start; }
+.fleetPrimaryGrid { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; gap: 7px !important; }
+.fleetPrimaryGrid > div { min-height: 42px !important; padding: 7px 9px !important; }
+@media (max-width: 520px) { .fleetCard { width: 100% !important; max-width: 100% !important; } }
+
+
+/* Desktop dashboard pairing requested:
+   Recent Activity beside Fleet & Autonomy.
+   Event Log beside Target Information, with Device Status above. */
+@media (min-width: 651px) {
+  .dashboardGrid {
+    grid-template-areas:
+      "map camera"
+      "control device"
+      "fleet recent" !important;
+    align-items: stretch !important;
+    row-gap: 14px !important;
+  }
+  .dashboardGrid .fleetCard {
+    grid-area: fleet !important;
+    width: 100% !important;
+    min-width: 0 !important;
+    max-width: none !important;
+    margin: 0 !important;
+    align-self: stretch !important;
+  }
+  .dashboardGrid .recentCard {
+    grid-area: recent !important;
+    width: 100% !important;
+    min-width: 0 !important;
+    max-width: none !important;
+    margin: 0 !important;
+    align-self: stretch !important;
+  }
+  .lowerGrid {
+    grid-template-areas:
+      "status status"
+      "target event" !important;
+    align-items: stretch !important;
+    grid-auto-rows: max-content !important;
+    row-gap: 14px !important;
+  }
+  .lowerGrid > .statusCard { grid-area: status !important; }
+  .lowerGrid > .targetCard { grid-area: target !important; }
+  .lowerGrid > .adminLogCard { grid-area: event !important; }
+}
