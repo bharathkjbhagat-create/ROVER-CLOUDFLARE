@@ -2407,16 +2407,25 @@ def _valid_arcface_embedding(value):
         return None
     raw = []
     norm_sq = 0.0
+    quantized = True
     for item in value:
         if isinstance(item, bool) or not isinstance(item, (int, float)):
             return None
         number = float(item)
-        if not math.isfinite(number) or abs(number) > 5:
+        if not math.isfinite(number) or abs(number) > 127:
             return None
+        if not isinstance(item, int):
+            quantized = False
         raw.append(number)
         norm_sq += number * number
     norm = math.sqrt(norm_sq)
     if not math.isfinite(norm) or norm < 1e-6:
+        return None
+    # Support both normalized float embeddings from the browser pipeline and
+    # signed-int8 quantized descriptors used by the migration/admin API.
+    if quantized and any(abs(v) > 5 for v in raw):
+        return [int(v) for v in raw]
+    if any(abs(v) > 5 for v in raw):
         return None
     return [round(v / norm, 6) for v in raw]
 
@@ -2819,9 +2828,15 @@ def face_enrollment_migrate(enrollment_id):
     if not biometric_key_is_valid(key):
         return _face_storage_unavailable()
     data = request.get_json(silent=True) or {}
-    embeddings = [_valid_arcface_embedding(item) for item in (data.get("embeddings") or [])]
+    model = data.get("model") if isinstance(data.get("model"), dict) else {}
+    raw_vectors = data.get("embeddings")
+    if not isinstance(raw_vectors, list):
+        raw_vectors = data.get("descriptors") if isinstance(data.get("descriptors"), list) else []
+    if model and (str(model.get("name", "")).lower() != "arcface" or model.get("dim") != 512):
+        return _biometric_json({"ok": False, "error": "Provide a valid ArcFace model manifest"}, 400)
+    embeddings = [_valid_arcface_embedding(item) for item in raw_vectors]
     if not 1 <= len(embeddings) <= 3 or any(item is None for item in embeddings):
-        return _biometric_json({"ok": False, "error": "Provide 1-3 valid 512-dim ArcFace embeddings"}, 400)
+        return _biometric_json({"ok": False, "error": "Provide 1-3 valid 512-dim ArcFace embeddings or quantized descriptors"}, 400)
     try:
         row = _face_store({"op": "get", "id": enrollment_id})["enrollment"]
         existing = json.loads(decrypt_biometric_bytes(key, row.get("blob"), _face_aad(enrollment_id)).decode("utf-8"))
