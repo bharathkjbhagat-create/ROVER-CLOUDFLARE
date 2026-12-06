@@ -52,7 +52,7 @@ def main():
               // Exercise the actual page bridge: it must not report READY until
               // both the SFace worker and the pinned MediaPipe challenge model load.
               const bridgeScript = document.createElement('script');
-              bridgeScript.src = '/arcface-bridge.js?v=20261206-sface-02';
+              bridgeScript.src = '/arcface-bridge.js?v=20261206-sface-03';
               document.head.appendChild(bridgeScript);
               await new Promise((resolve,reject)=>{bridgeScript.onload=resolve;bridgeScript.onerror=()=>reject(new Error('bridge script failed'))});
               const bridge = window.DEFENX_ARCFACE;
