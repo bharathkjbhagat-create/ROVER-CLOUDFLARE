@@ -54,6 +54,36 @@ try {
   await page.waitForURL(url => url.pathname === "/index.html", { timeout: 20000 });
   await page.waitForFunction(() => window.DEFENX_FACE && document.getElementById("faceScanToggle"));
 
+  // Diagnose the production storage gate before testing camera/AI startup.
+  // Never print enrollment payloads, names, photographs, or descriptors.
+  const storageDiagnostics = await page.evaluate(async () => {
+    async function probe(path) {
+      try {
+        const response = await fetch(path, { credentials: "same-origin", cache: "no-store" });
+        let body = {};
+        try { body = await response.json(); } catch (_) {}
+        return {
+          status: response.status,
+          ok: response.ok && body.ok === true,
+          storage: body.storage || null,
+          algorithm: body.algorithm || null,
+          error: typeof body.error === "string" ? body.error : null,
+          count: Array.isArray(body.enrollments) ? body.enrollments.length : null
+        };
+      } catch (error) {
+        return { status: 0, ok: false, error: String(error?.message || error) };
+      }
+    }
+    return {
+      crypto: await probe("/api/face-enrollments/crypto-check"),
+      registry: await probe("/api/face-enrollments")
+    };
+  });
+  console.log("FACE_STORAGE_DIAGNOSTICS " + JSON.stringify(storageDiagnostics));
+  if (!storageDiagnostics.crypto.ok || !storageDiagnostics.registry.ok) {
+    throw new Error("Production encrypted face storage check failed: " + JSON.stringify(storageDiagnostics));
+  }
+
   const cameraButton = page.locator("#phoneCameraBtn");
   await cameraButton.click();
   await page.waitForFunction(() => {
