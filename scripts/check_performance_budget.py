@@ -13,10 +13,27 @@ BUDGETS = {
     "public/hosted-yolo.js": 9_000,
     "public/app.js": 94_000,  # map layers, rover tracking, route preview, camera flip; keep a 1 KB maintenance margin
     "public/style.css": 120_000,
-    "public/ai-vision.js": 24_000,  # unified object + face scheduler, verdict rendering
+    "public/ai-vision.js": 25_500,  # unified object + face scheduler, verdict rendering, spoof/camera-failure alerts (was 24_000)
     "public/local-vision.js": 24_000,  # shared loopback scheduler for YOLO and face scanning
-    "public/vision-core.js": 22_000,
-    "public/face-recognition.js": 24_000,
+    "public/vision-core.js": 23_000,  # + legacy matcher never says UNKNOWN for a profile it cannot compare (was 22_000)
+    "public/face-recognition.js": 32_000,  # + SCRFD/ArcFace pipeline routing, landmark/legacy extras, failure events (was 27_000)
+    "public/arcface-bridge.js": 11_500,  # worker lifecycle, backpressure, gallery + load retry/online recovery, load stats (was 8_500)
+    # Face-AI modules: loaded only when the camera/face pipeline starts (ES modules, cached by the browser).
+    "public/arcface/face-model-config.js": 5_200,  # + recovery delays and ROI options, each documented (was 4_000)
+    "public/arcface/face-ai-runtime.js": 6_600,  # + transient/permanent error codes, secure-context check, load timing (was 5_500)
+    "public/arcface/face-ai-worker.js": 6_700,  # + ROI crop + shift back to full-frame pixels, load timing (was 6_000)
+    "public/arcface/face-detector.js": 5_000,
+    "public/arcface/face-preprocessing.js": 5_100,  # + pure ROI helpers (computeRoi / sanitizeRoi / shiftDetections) (was 3_200)
+    "public/arcface/face-alignment.js": 4_500,
+    "public/arcface/arcface-engine.js": 1_500,
+    "public/arcface/face-antispoof.js": 3_000,
+    "public/arcface/face-quality.js": 3_200,
+    "public/arcface/face-matching.js": 5_000,
+    "public/arcface/face-tracking.js": 7_500,
+    "public/arcface/face-temporal.js": 4_500,
+    "public/arcface/face-liveness.js": 7_500,
+    "public/arcface/face-alert-engine.js": 5_500,
+    "public/arcface/face-pipeline.js": 13_300,  # + ROI scheduling and orphaned-profile guard (was 12_500)
     "public/detection-events.js": 16_000,
     "public/index.html": 30_000,
     "public/sim-lab-loader.js": 2_500,  # only file loaded up front; the lab itself loads on demand
