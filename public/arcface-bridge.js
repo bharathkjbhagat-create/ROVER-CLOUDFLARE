@@ -133,8 +133,10 @@
     });
   }
 
-  // True while the licensed SFace model should drive live recognition: models loaded AND not currently failing.
-  const usable = () => S.status === "ready" && !!S.pipeline && !!S.landmarker && S.pipeline.health.kind === "ok";
+  // "Usable" means the worker + required landmark model are loaded. Do NOT gate
+  // scheduling on FacePipeline.health: after a transient inference error the next
+  // good frame must still run so noteSuccess() can recover the health monitor.
+  const usable = () => S.status === "ready" && !!S.pipeline && !!S.landmarker;
 
   /* Live frame. Resolves {k} (analysis px -> source px = 1/k) after the pipeline absorbed it, or null (dropped / failed). */
   async function analyzeFrame(source, now) {
