@@ -27,6 +27,19 @@ The real Chromium smoke test passed on 2026-12-06 with third-party requests bloc
 
 These checks verify software behavior and model loadability, not real-camera detection recall, person-level accuracy, demographic parity, anti-spoof guarantees, device performance, or a production deployment. Matching thresholds remain uncalibrated. There is no CNN anti-spoof model. The feature has not been deployed to production.
 
+
+## Explicit PDF architecture deviations
+
+The current licensed fallback is **not an exact implementation of every named model/runtime in the PDF**:
+
+- Active detector: YuNet, not SCRFD. A SCRFD output decoder exists in the repository, but it is not the active detector and no approved SCRFD weights are bundled.
+- Active recognizer: OpenCV Zoo SFace (128-dimensional), not an ArcFace model. SFace is a face-embedding recognizer, but it is not interchangeable with ArcFace and does not satisfy a requirement that specifically mandates ArcFace.
+- Active inference runtime: OpenCV.js/WASM in a Web Worker. face-ai-runtime.js contains ONNX Runtime Web loading/provider utilities, but the production worker does not use them. Therefore the PDF's ONNX Runtime Web + WebGPU/WASM provider-selection requirement is not yet satisfied; WebGPU inference is not active.
+- These substitutions were selected to avoid distributing InsightFace-derived SCRFD/ArcFace pretrained weights under a research-only/non-commercial restriction without a verified rights basis. The fact that the project is described as non-commercial does not by itself establish that it qualifies as permitted non-commercial research or authorize public redistribution.
+- If exact SCRFD + ArcFace + ONNX Runtime Web conformance is mandatory, the remaining work is to secure weights with rights appropriate to this deployment (or obtain a license), integrate them through ONNX Runtime Web, and pass real browser/device validation. Do not silently label YuNet/SFace as SCRFD/ArcFace.
+
+This is an explicit conformance gap, not a hidden implementation detail. The existing YuNet/SFace code is a functioning browser inference alternative with local assets and integrity checks, but it cannot be reported as a completed implementation of the PDF's specifically named SCRFD/ArcFace/ONNX Runtime stack.
+
 ## Current acceptance status (2026-12-06)
 
 - Active implementation branch: `feature/defenx-face-acceptance-gates`.
