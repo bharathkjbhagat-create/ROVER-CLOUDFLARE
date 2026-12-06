@@ -31,7 +31,7 @@ BUDGETS = {
     "public/arcface/face-matching.js": 5_000,
     "public/arcface/face-tracking.js": 7_500,
     "public/arcface/face-temporal.js": 4_500,
-    "public/arcface/face-liveness.js": 7_500,
+    "public/arcface/face-liveness.js": 7_900,  # + fail-closed production anti-spoof fusion and explicit unavailable-model reasons
     "public/arcface/face-alert-engine.js": 5_500,
     "public/arcface/face-pipeline.js": 13_300,  # + ROI scheduling and orphaned-profile guard (was 12_500)
     "public/detection-events.js": 16_000,
