@@ -2421,6 +2421,20 @@ def _valid_arcface_embedding(value):
     return [round(v / norm, 6) for v in raw]
 
 
+def _valid_sface_embedding(value):
+    if not isinstance(value, list) or len(value) != 128:
+        return None
+    out = []
+    for item in value:
+        if isinstance(item, bool) or not isinstance(item, (int, float)):
+            return None
+        number = float(item)
+        if not math.isfinite(number) or abs(number) > 127:
+            return None
+        out.append(int(round(number)))
+    return out
+
+
 def _valid_jpeg_b64(value):
     if not isinstance(value, str):
         return None
@@ -2617,8 +2631,23 @@ def face_enrollments_list():
                 raw_photos = [payload.get("photo")]
             photos = [_valid_jpeg_b64(item) for item in raw_photos]
             name = " ".join(str(payload.get("name") or "").split())[:80]
-            is_v2 = payload.get("enrollmentVersion") == 2 or payload.get("model") == "arcface"
-            if is_v2:
+            retention_days = _face_retention_days()
+            created = _parse_iso_datetime(row.get("created_at") or payload.get("createdAt"))
+            retention_expired = bool(retention_days and created and created <= datetime.now(timezone.utc) - timedelta(days=retention_days))
+            if isinstance(payload.get("sface"), dict):
+                sf = payload["sface"]
+                raw_sface = sf.get("descriptors") if isinstance(sf.get("descriptors"), list) else []
+                sface_descriptors = [_valid_sface_embedding(item) for item in raw_sface]
+                if any(item is None for item in sface_descriptors):
+                    raise BiometricCryptoError("biometric_record_invalid")
+                items.append({
+                    "id": enrollment_id, "profileId": enrollment_id, "name": name,
+                    "model": "sface", "sface": {"model": sf.get("model") or {}, "descriptors": sface_descriptors},
+                    "descriptors": [], "legacy_removed": bool(payload.get("legacy_removed")),
+                    "arcface": payload.get("arcface_summary"),
+                    "retention_expired": retention_expired, "created_at": row.get("created_at"),
+                })
+            elif is_v2:
                 raw_emb = payload.get("embeddings") or []
                 embeddings = [_valid_arcface_embedding(item) for item in raw_emb]
                 if (not name or not 1 <= len(embeddings) <= 3
@@ -2634,7 +2663,8 @@ def face_enrollments_list():
                     "photo_count": len(photos),
                     "hasLegacyBackup": bool(payload.get("legacy_backup")),
                     "requiresReenrollment": len(photos) == 0,
-                    "created_at": row.get("created_at"),
+                    "created_at": row.get("created_at"), "retention_expired": retention_expired,
+                    "legacy_removed": bool(payload.get("legacy_removed")),
                 })
             else:
                 raw_descriptors = payload.get("descriptors")
@@ -2650,7 +2680,8 @@ def face_enrollments_list():
                     "descriptor": descriptors[0], "descriptors": descriptors,
                     "photo_count": len(photos), "hasLegacyBackup": False,
                     "requiresReenrollment": len(photos) == 0,
-                    "created_at": row.get("created_at"),
+                    "created_at": row.get("created_at"), "retention_expired": retention_expired,
+                    "legacy_removed": False,
                 })
         return _biometric_json({"ok": True, "storage": "durable-object-encrypted", "enrollments": items})
     except BiometricCryptoError:
@@ -2676,10 +2707,24 @@ def face_enrollments_create():
     if not isinstance(raw_photos, list):
         raw_photos = [data.get("photo")]
     photos = [_valid_jpeg_b64(item) for item in raw_photos]
+    is_sface = isinstance(data.get("sface"), dict)
     is_v2 = (str(data.get("model", "")).strip().lower() == "arcface"
              or data.get("enrollmentVersion") == 2 or isinstance(data.get("embeddings"), list))
     now_iso = datetime.now(timezone.utc).isoformat()
-    if is_v2:
+    if is_sface:
+        sf = data["sface"]
+        model = sf.get("model") if isinstance(sf.get("model"), dict) else {}
+        vectors = [_valid_sface_embedding(item) for item in (sf.get("descriptors") or [])]
+        if (not model or str(model.get("name", "")).lower() != "sface"
+                or model.get("dim") != 128 or not 1 <= len(vectors) <= 3
+                or any(item is None for item in vectors) or any(item is None for item in photos)):
+            return _biometric_json({"ok": False, "error": "Provide a valid SFace model, 1-3 128-dim templates and matching JPEG photographs"}, 400)
+        record_obj = {
+            "name": name, "model": "sface", "sface": {"model": model, "descriptors": vectors},
+            "photo": photos[0], "photos": photos, "createdAt": now_iso,
+            "legacy_removed": True,
+        }
+    elif is_v2:
         if "descriptors" in data or "descriptor" in data:
             return _biometric_json({"ok": False, "error": "Cannot mix legacy descriptors with ArcFace embeddings"}, 400)
         embeddings = [_valid_arcface_embedding(item) for item in (data.get("embeddings") or [])]
@@ -2734,6 +2779,7 @@ def face_enrollments_create():
 
 
 @app.post("/api/face-enrollments/<enrollment_id>/migrate")
+@app.put("/api/face-enrollments/<enrollment_id>/arcface")
 @require_admin
 def face_enrollment_migrate(enrollment_id):
     try:
@@ -2791,6 +2837,8 @@ def face_enrollment_rollback(enrollment_id):
     try:
         row = _face_store({"op": "get", "id": enrollment_id})["enrollment"]
         existing = json.loads(decrypt_biometric_bytes(key, row.get("blob"), _face_aad(enrollment_id)).decode("utf-8"))
+        if existing.get("legacy_removed"):
+            return _biometric_json({"ok": False, "error": "Legacy data was securely purged; rollback is permanently disabled"}, 409)
         backup = existing.get("legacy_backup") or {}
         descs = backup.get("descriptors") if isinstance(backup.get("descriptors"), list) else []
         if not descs or any(_valid_descriptor(d) is None for d in descs):
@@ -2813,6 +2861,144 @@ def face_enrollment_rollback(enrollment_id):
         return _face_storage_unavailable("Encrypted Durable Object storage is unavailable.")
     audit("FACE_ENROLLMENT_ROLLBACK", f"Rolled back profile (id {enrollment_id}) to legacy v1 face-api descriptors", current_user())
     return _biometric_json({"ok": True, "id": enrollment_id, "model": "face-api", "enrollmentVersion": 1})
+
+
+@app.put("/api/face-enrollments/<enrollment_id>/sface")
+@require_admin
+def face_enrollment_sface(enrollment_id):
+    try:
+        uuid.UUID(str(enrollment_id))
+    except ValueError:
+        return _biometric_json({"ok": False, "error": "Not found"}, 404)
+    data = request.get_json(silent=True) or {}
+    if data.get("consent") is not True:
+        return _biometric_json({"ok": False, "error": "Documented consent is required"}, 400)
+    model = data.get("model") if isinstance(data.get("model"), dict) else {}
+    vectors = [_valid_sface_embedding(item) for item in (data.get("descriptors") or [])]
+    if (str(model.get("name", "")).lower() != "sface" or model.get("dim") != 128
+            or not vectors or any(item is None for item in vectors)):
+        return _biometric_json({"ok": False, "error": "Provide a valid SFace model and 128-dim descriptors"}, 400)
+    key = _face_data_key()
+    if not biometric_key_is_valid(key):
+        return _face_storage_unavailable()
+    try:
+        row = _face_store({"op": "get", "id": enrollment_id})["enrollment"]
+        payload = json.loads(decrypt_biometric_bytes(key, row.get("blob"), _face_aad(enrollment_id)).decode("utf-8"))
+        existing = payload.get("sface") or {"model": model, "descriptors": []}
+        previous = existing.get("descriptors") if isinstance(existing.get("descriptors"), list) else []
+        # Preserve all prior SFace templates and all other model data.
+        combined = previous + vectors
+        payload["sface"] = {"model": model, "descriptors": combined}
+        blob = encrypt_biometric_bytes(key, json.dumps(payload, separators=(",", ":")).encode("utf-8"), _face_aad(enrollment_id))
+        _face_store({"op": "update", "id": enrollment_id, "blob": blob})
+    except RuntimeError as exc:
+        if str(exc) == "not_found":
+            return _biometric_json({"ok": False, "error": "Not found"}, 404)
+        return _face_storage_unavailable()
+    except Exception:
+        return _face_storage_unavailable()
+    audit("FACE_SFACE_ENROLLED", f"Added SFace template(s) to profile {enrollment_id}", current_user())
+    return _biometric_json({"ok": True, "id": enrollment_id, "model": "sface"})
+
+
+@app.delete("/api/face-enrollments/<enrollment_id>/sface")
+@require_admin
+def face_enrollment_sface_delete(enrollment_id):
+    try:
+        uuid.UUID(str(enrollment_id))
+    except ValueError:
+        return _biometric_json({"ok": False, "error": "Not found"}, 404)
+    key = _face_data_key()
+    if not biometric_key_is_valid(key):
+        return _face_storage_unavailable()
+    try:
+        row = _face_store({"op": "get", "id": enrollment_id})["enrollment"]
+        payload = json.loads(decrypt_biometric_bytes(key, row.get("blob"), _face_aad(enrollment_id)).decode("utf-8"))
+        payload.pop("sface", None)
+        blob = encrypt_biometric_bytes(key, json.dumps(payload, separators=(",", ":")).encode("utf-8"), _face_aad(enrollment_id))
+        _face_store({"op": "update", "id": enrollment_id, "blob": blob})
+    except RuntimeError as exc:
+        if str(exc) == "not_found":
+            return _biometric_json({"ok": False, "error": "Not found"}, 404)
+        return _face_storage_unavailable()
+    except Exception:
+        return _face_storage_unavailable()
+    return _biometric_json({"ok": True, "id": enrollment_id})
+
+
+@app.delete("/api/face-enrollments/<enrollment_id>/legacy")
+@require_admin
+def face_enrollment_legacy_purge(enrollment_id):
+    try:
+        uuid.UUID(str(enrollment_id))
+    except ValueError:
+        return _biometric_json({"ok": False, "error": "Not found"}, 404)
+    if (request.get_json(silent=True) or {}).get("confirm") is not True:
+        return _biometric_json({"ok": False, "error": "Explicit confirmation is required"}, 400)
+    key = _face_data_key()
+    if not biometric_key_is_valid(key):
+        return _face_storage_unavailable()
+    try:
+        row = _face_store({"op": "get", "id": enrollment_id})["enrollment"]
+        payload = json.loads(decrypt_biometric_bytes(key, row.get("blob"), _face_aad(enrollment_id)).decode("utf-8"))
+        if payload.get("legacy_removed"):
+            return _biometric_json({"ok": True, "id": enrollment_id, "legacy_removed": True})
+        if payload.get("model") != "arcface" or not payload.get("embeddings"):
+            return _biometric_json({"ok": False, "error": "A verified ArcFace replacement is required before legacy purge"}, 409)
+        payload.pop("legacy_backup", None)
+        payload.pop("descriptor", None)
+        payload.pop("descriptors", None)
+        payload["legacy_removed"] = True
+        blob = encrypt_biometric_bytes(key, json.dumps(payload, separators=(",", ":")).encode("utf-8"), _face_aad(enrollment_id))
+        _face_store({"op": "update", "id": enrollment_id, "blob": blob})
+    except RuntimeError as exc:
+        if str(exc) == "not_found":
+            return _biometric_json({"ok": False, "error": "Not found"}, 404)
+        return _face_storage_unavailable()
+    except Exception:
+        return _face_storage_unavailable()
+    audit("FACE_LEGACY_DATA_REMOVED", f"Securely removed legacy biometric templates for profile {enrollment_id}", current_user())
+    return _biometric_json({"ok": True, "id": enrollment_id, "legacy_removed": True})
+
+
+def _face_retention_days():
+    raw = str(_config("FACE_RETENTION_DAYS", "") or "").strip()
+    if not raw:
+        return None
+    try:
+        days = int(raw)
+    except (TypeError, ValueError):
+        return None
+    return days if 1 <= days <= 3650 else None
+
+
+@app.post("/api/face-enrollments/purge-expired")
+@require_admin
+def face_enrollment_purge_expired():
+    days = _face_retention_days()
+    if days is None:
+        return _biometric_json({"ok": False, "error": "FACE_RETENTION_DAYS must be configured between 1 and 3650"}, 400)
+    key = _face_data_key()
+    if not biometric_key_is_valid(key):
+        return _face_storage_unavailable()
+    cutoff = datetime.now(timezone.utc) - timedelta(days=days)
+    confirm = (request.get_json(silent=True) or {}).get("confirm") is True
+    expired, deleted = [], []
+    try:
+        rows = _face_store({"op": "list"})["enrollments"]
+        for row in rows:
+            stamp = _parse_iso_datetime(row.get("created_at"))
+            if stamp is None or stamp > cutoff:
+                continue
+            ident = str(row.get("id") or "")
+            expired.append({"id": ident})
+            if confirm:
+                _face_store({"op": "delete", "id": ident})
+                deleted.append(ident)
+                audit("FACE_ENROLLMENT_RETENTION_PURGED", f"Expired biometric profile purged (id {ident})", current_user())
+        return _biometric_json({"ok": True, "dry_run": not confirm, "expired": expired, "deleted": deleted})
+    except Exception:
+        return _face_storage_unavailable("Encrypted Durable Object storage is unavailable.")
 
 
 @app.get("/api/face-enrollments/<enrollment_id>/photo")
