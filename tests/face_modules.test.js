@@ -266,9 +266,18 @@ test("MediaPipe adapter: mapped landmarks drive the existing blink / mouth / tur
   const still = new core.Liveness(rng2); for (let i = 0; i < 300; i++) still.update(mediapipeTo68(mpFace()), i * 100);
   assert.equal(still.verified(30000), false);                                 // a motionless face is never live
   const lm = await createMediaPipeLandmarker({}, async () => ({ detectForVideo: () => ({ faceLandmarks: [mpFace().map((p) => ({ x: p.x / 640, y: p.y / 480 }))] }), close() {} }));
-  const src = { videoWidth: 640, videoHeight: 480 };
+  const src = { tagName: "VIDEO", videoWidth: 640, videoHeight: 480 };
   assert.ok(lm.landmarksFor(src, [250, 150, 350, 330], 1000));                // track box overlaps the face
   assert.equal(lm.landmarksFor(src, [0, 0, 40, 40], 1100), null);             // a different place: no match
+  let stillImageCalls = 0;
+  const imageLandmarker = await createMediaPipeLandmarker({}, async () => ({
+    detect: () => { stillImageCalls++; return { faceLandmarks: [mpFace().map((p) => ({ x: p.x / 640, y: p.y / 480 }))] }; },
+    detectForVideo: () => { throw new Error("IMG feeds must not be passed to detectForVideo"); },
+    close() {}
+  }));
+  const img = { tagName: "IMG", naturalWidth: 640, naturalHeight: 480 };
+  assert.ok(imageLandmarker.landmarksFor(img, [250, 150, 350, 330], 1200));
+  assert.equal(stillImageCalls, 1, "MJPEG/image feeds use MediaPipe detect(image)");
   assert.equal(await createMediaPipeLandmarker({}, async () => { throw new Error("offline"); }), null); // load failure -> null, never a crash
 });
 
