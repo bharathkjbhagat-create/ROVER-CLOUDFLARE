@@ -102,9 +102,20 @@ export async function createMediaPipeLandmarker(cfg, loader = defaultLoader) {
       const W = source.videoWidth || source.naturalWidth || source.width, H = source.videoHeight || source.naturalHeight || source.height;
       if (!W || !H) return null;
       if (cache.now !== now) {
-        const ts = Math.max(lastTs + 1, Math.round(now)); lastTs = ts; // MediaPipe needs strictly increasing timestamps
         let res;
-        try { res = lm.detectForVideo(source, ts); } catch (_) { return null; }
+        try {
+          // Remote rover feeds can be represented by either VIDEO (WebRTC) or IMG
+          // (MJPEG). FaceLandmarker requires detectForVideo for video elements,
+          // but detect(image) for still/image elements. Treating IMG as video
+          // silently disabled blink/head-turn verification on MJPEG cameras.
+          if (String(source.tagName || "").toUpperCase() === "VIDEO") {
+            const ts = Math.max(lastTs + 1, Math.round(now));
+            lastTs = ts; // MediaPipe video timestamps must be strictly increasing.
+            res = lm.detectForVideo(source, ts);
+          } else {
+            res = lm.detect(source);
+          }
+        } catch (_) { return null; }
         cache = { now, faces: ((res && res.faceLandmarks) || []).map((f) => f.map((p) => [p.x * W, p.y * H])) };
       }
       let best = null, bestIou = 0.3;
