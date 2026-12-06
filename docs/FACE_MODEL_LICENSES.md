@@ -38,7 +38,7 @@ References: [Google MediaPipe terms and privacy details](https://developers.goog
 
 ## Excluded model families
 
-InsightFace's pretrained model weights have a separate non-commercial research restriction, even though its code is MIT. Those weights are not used or included. No separate anti-spoof neural-network weights are included; liveness uses a random action challenge with MediaPipe landmarks, which is not a guarantee against presentation attacks. The prior face-api model and weights are no longer loaded. Any old embeddings remain encrypted and attached to the same profile ID, but cannot be compared to SFace because they occupy different feature spaces.
+InsightFace's pretrained model weights have a separate non-commercial research restriction, even though its code is MIT. Those weights are not used or included. No separate anti-spoof neural-network weights are included; liveness uses a random action challenge with MediaPipe landmarks, which is not a guarantee against presentation attacks. The production face-decision configuration now requires a validated CNN live-candidate result in addition to the challenge. Since no approved CNN is bundled, production recognition and confirmed unknown-person alerts remain UNVERIFIED until an appropriately licensed model is integrated and validated. This is an intentional fail-closed release gate, not a claim that CNN anti-spoofing is already implemented. The prior face-api model and weights are no longer loaded. Any old embeddings remain encrypted and attached to the same profile ID, but cannot be compared to SFace because they occupy different feature spaces.
 
 ## Reproducibility
 
