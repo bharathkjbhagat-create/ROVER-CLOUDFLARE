@@ -27,6 +27,21 @@ The real Chromium smoke test passed on 2026-12-06 with third-party requests bloc
 
 These checks verify software behavior and model loadability, not real-camera detection recall, person-level accuracy, demographic parity, anti-spoof guarantees, device performance, or a production deployment. Matching thresholds remain uncalibrated. There is no CNN anti-spoof model. The feature has not been deployed to production.
 
-## Branch and release boundary
+## Current acceptance status (2026-12-06)
 
-Implementation is on `feature/defenx-face-recognition-pdf-spec`. Commit and push destination are recorded in the final handoff. Production deployment and secrets were not changed.
+- Active implementation branch: `feature/defenx-face-acceptance-gates`.
+- Latest reviewed commit: `d6f45f6f2751692b1ddf94b7b48ea0bf0f238b65`.
+- Draft pull request: [#116](https://github.com/bharathkjbhagat-create/ROVER-CLOUDFLARE/pull/116); it is open and not merged.
+- GitHub checks on the reviewed commit: `browser-audit`, `software-tests`, `frontend-performance`, and `face-ai-tests` all completed successfully. Cloudflare also built and deployed the PR preview.
+- The preview is not a production deployment. No production deployment or production secret change was made.
+- The production liveness gate is intentionally fail-closed because no approved CNN anti-spoof weights are bundled. Consequently, real identity acceptance and confirmed unknown-person alerts remain unavailable until the required model is licensed, integrated, and validated.
+
+## Remaining acceptance work
+
+1. Obtain and review redistribution rights for a suitable anti-spoof model and its training data; integrate and evaluate it against authorized print, display, replay, and other presentation-attack samples.
+2. Collect representative, explicitly consented camera data and calibrate FAR, FRR, TPR, match/unknown thresholds, and best-versus-second-best margin. Do not treat synthetic tests or published reference thresholds as accuracy evidence.
+3. Run physical-device tests on Android Chrome, compatible iPhone browsers, desktop Chrome/Edge, WebGPU, and WASM fallback; record frame rate, latency, memory, and recovery measurements.
+4. Execute and document a real enrollment migration/rollback against a controlled copy of the existing Durable Object data, including profile-ID and legacy-record preservation.
+5. Verify the Cloudflare preview in supported browsers, then obtain explicit owner approval before any production deployment and verify the live production URL afterward.
+
+The current Chromium smoke test validates local model/runtime initialization and worker execution on a blank frame. It is not a camera-recognition accuracy, demographic-parity, anti-spoof, physical-device, or production-deployment test. Do not mark the PDF's final acceptance criteria complete until the remaining evidence above exists.
