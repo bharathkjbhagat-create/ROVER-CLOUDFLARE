@@ -43,18 +43,20 @@ This is an explicit conformance gap, not a hidden implementation detail. The exi
 ## Current acceptance status (2026-12-06)
 
 - Active implementation branch: `feature/defenx-face-acceptance-gates`.
-- Latest reviewed commit: `d6f45f6f2751692b1ddf94b7b48ea0bf0f238b65`.
-- Draft pull request: [#116](https://github.com/bharathkjbhagat-create/ROVER-CLOUDFLARE/pull/116); it is open and not merged.
-- GitHub checks on the reviewed commit: `browser-audit`, `software-tests`, `frontend-performance`, and `face-ai-tests` all completed successfully. Cloudflare also built and deployed the PR preview.
-- The preview is not a production deployment. No production deployment or production secret change was made.
-- The production liveness gate is intentionally fail-closed because no approved CNN anti-spoof weights are bundled. Consequently, real identity acceptance and confirmed unknown-person alerts remain unavailable until the required model is licensed, integrated, and validated.
+- Latest reviewed commit before this report refresh: `612205516453835fbe6009b24a3abe2ff8131111`.
+- Draft pull request: [#116](https://github.com/bharathkjbhagat-create/ROVER-CLOUDFLARE/pull/116); it is open, unmerged, and not deployed to production.
+- GitHub checks on commit `612205516453835fbe6009b24a3abe2ff8131111` all completed successfully: Cloudflare Workers build, browser audit, software tests, frontend performance, and face-AI tests. The prior full software-test run also passed, including ESP32 compilation, backend smoke tests, Chromium worker/dashboard integration tests, and authentication/security regression tests.
+- Automated tests establish build and regression status only. Browser integration tests use stub models for some flows; the real-model Chromium smoke test verifies local model/runtime initialization and a blank-frame worker pass, not biometric accuracy or anti-spoof effectiveness.
+- The preview build is not a production deployment. No production deployment or production secret change was made.
+- Production liveness is intentionally fail-closed because no approved CNN anti-spoof weights are bundled. Confirmed identity acceptance and confirmed unknown-person alerts remain unavailable until a compatible anti-spoof model is licensed, integrated, and validated.
 
 ## Remaining acceptance work
 
-1. Obtain and review redistribution rights for a suitable anti-spoof model and its training data; integrate and evaluate it against authorized print, display, replay, and other presentation-attack samples.
-2. Collect representative, explicitly consented camera data and calibrate FAR, FRR, TPR, match/unknown thresholds, and best-versus-second-best margin. Do not treat synthetic tests or published reference thresholds as accuracy evidence.
-3. Run physical-device tests on Android Chrome, compatible iPhone browsers, desktop Chrome/Edge, WebGPU, and WASM fallback; record frame rate, latency, memory, and recovery measurements.
-4. Execute and document a real enrollment migration/rollback against a controlled copy of the existing Durable Object data, including profile-ID and legacy-record preservation.
-5. Verify the Cloudflare preview in supported browsers, then obtain explicit owner approval before any production deployment and verify the live production URL afterward.
+1. Obtain a CNN anti-spoof model and training-data rights appropriate for this project's actual deployment and redistribution. Non-commercial status alone does not prove eligibility under a non-commercial-research restriction. Integrate the approved model and evaluate it against authorized print, display, replay, and other presentation-attack samples.
+2. Decide whether the PDF's exact SCRFD + ArcFace + ONNX Runtime Web stack is mandatory. If it is, obtain weights with rights appropriate to deployment (or a license), then replace the current YuNet/SFace/OpenCV.js production path and validate the ONNX Runtime Web worker with WebGPU and WASM fallback. Do not treat SFace as ArcFace or compare embeddings across model spaces.
+3. Collect representative, explicitly consented camera data and calibrate FAR, FRR, TPR, detection recall, match/unknown thresholds, and best-versus-second-best margin. Do not treat synthetic tests or published reference thresholds as accuracy evidence.
+4. Run physical-device tests on Android Chrome, compatible iPhone browsers, desktop Chrome/Edge, WebGPU, and WASM fallback; record frame rate, latency, memory, and recovery measurements.
+5. Execute and document a real enrollment migration/rollback against a controlled copy of the existing Durable Object data, including profile-ID and legacy-record preservation.
+6. Verify the Cloudflare preview in supported browsers, then obtain explicit owner approval before any production deployment and verify the live production URL afterward.
 
-The current Chromium smoke test validates local model/runtime initialization and worker execution on a blank frame. It is not a camera-recognition accuracy, demographic-parity, anti-spoof, physical-device, or production-deployment test. Do not mark the PDF's final acceptance criteria complete until the remaining evidence above exists.
+The remaining items require rights evidence, authorized biometric test data, physical devices, or deployment-owner approval; they cannot be truthfully closed by code changes or synthetic CI tests alone. Do not mark the PDF's final acceptance criteria complete until the evidence above exists.
