@@ -12,7 +12,6 @@ SPEC.loader.exec_module(MODULE)
 
 class MiniFASNetAssetTests(unittest.TestCase):
     def test_pinned_model_metadata_is_exact(self):
-        metadata = MODULE.verify(b"x" * MODULE.EXPECTED_BYTES) if False else None
         self.assertEqual(MODULE.EXPECTED_BYTES, 1_744_116)
         self.assertEqual(len(MODULE.EXPECTED_SHA256), 64)
         self.assertIn("d29c87568ca9b5662da803b10f217c4db20b142b", MODULE.URL)
