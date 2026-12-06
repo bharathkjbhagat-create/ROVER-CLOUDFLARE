@@ -233,5 +233,5 @@ test("production default fails closed without a validated anti-spoof CNN, even a
   assert.equal(out[0].identity, core.STATUS.UNVERIFIED);
   assert.equal(out[0].live, false);
   assert.deepEqual(out[0].alerts, []);
-  assert.ok(out[0].reasons.some((reason) => reason.includes("anti-spoof")));
+  assert.equal(out[0].livenessVerdict, "UNVERIFIED");
 });
