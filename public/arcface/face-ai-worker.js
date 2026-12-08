@@ -4,11 +4,11 @@
 //       {type:'embedImage', id, bitmap}                       enrollment photo: exactly one clear face -> embedding
 //  out: {type:'ready', provider, model, loadMs} | {type:'analysis', id, w, h, faces:[...], timing, provider}
 //       {type:'embedResult', id, status, embedding?, reasons?} | {type:'error', id?, message}
-import { FACE_CONFIG as C } from './face-model-config.js?v=20261206-sface-01';
-import { YuNetSFaceEngine } from './opencv-face-engine.js?v=20261206-sface-01';
-import { alignFace } from './face-alignment.js?v=20261206-sface-01';
-import { pixelMetrics, assessQuality } from './face-quality.js?v=20261206-sface-01';
-import { boxArea, sanitizeRoi, shiftDetections } from './face-preprocessing.js?v=20261206-sface-01';
+import { FACE_CONFIG as C } from './face-model-config.js?v=20261206-sface-02';
+import { YuNetSFaceEngine } from './opencv-face-engine.js?v=20261208-facefix-02';
+import { alignFace } from './face-alignment.js?v=20261206-sface-02';
+import { pixelMetrics, assessQuality } from './face-quality.js?v=20261206-sface-02';
+import { boxArea, sanitizeRoi, shiftDetections } from './face-preprocessing.js?v=20261206-sface-02';
 
 let engine, queue = Promise.resolve();
 const shared = typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(112, 112) : null;

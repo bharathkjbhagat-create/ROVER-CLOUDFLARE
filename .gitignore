@@ -13,6 +13,9 @@ node_modules/
 /.venv-local-ai/
 /data/face_gallery.json
 /data/face_gallery.tmp
+/data/face-enrollments.enc.json
+/data/face-enrollments.enc.tmp
+/data/.face-key
 /models/*.onnx
 /yolov8n.pt
 

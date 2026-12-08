@@ -103,14 +103,30 @@
     }
     return collectSessions(data.logs);
   }
-  button.addEventListener("click", async () => {
+  const formatBar = document.createElement("div");
+  formatBar.id = "loginHistoryExportFormats";
+  formatBar.hidden = true;
+  formatBar.style.cssText = "display:flex;gap:8px;flex-wrap:wrap;margin-top:8px";
+  const excelBtn = document.createElement("button");
+  excelBtn.type = "button";
+  excelBtn.className = "mini";
+  excelBtn.textContent = "Download Excel (.xlsx)";
+  const pdfBtn = document.createElement("button");
+  pdfBtn.type = "button";
+  pdfBtn.className = "mini";
+  pdfBtn.textContent = "Download PDF (.pdf)";
+  formatBar.append(excelBtn, pdfBtn);
+  button.parentElement.insertBefore(formatBar, status);
+
+  async function runExport(format) {
+    excelBtn.disabled = true;
+    pdfBtn.disabled = true;
     button.disabled = true;
     const original = button.textContent;
     button.textContent = "PREPARING LOGIN HISTORY…";
     status.textContent = "";
     try {
       const rows = await fetchRows();
-      const format = window.confirm("Choose OK for Excel (.xlsx), or Cancel for PDF.") ? "excel" : "pdf";
       if (format === "excel") {
         window.DEFENX_XLSX_EXPORT(rows, columns, {
           sheetName: "Login History",
@@ -119,11 +135,21 @@
         });
       } else exportPdf(rows);
       status.textContent = rows.length + " login sessions exported to " + format.toUpperCase() + ".";
+      formatBar.hidden = true;
     } catch (error) {
       status.textContent = error.message || "Login history export failed.";
     } finally {
+      excelBtn.disabled = false;
+      pdfBtn.disabled = false;
       button.disabled = false;
       button.textContent = original;
     }
+  }
+
+  button.addEventListener("click", () => {
+    formatBar.hidden = !formatBar.hidden;
+    if (!formatBar.hidden) status.textContent = "Choose an export format below:";
   });
+  excelBtn.addEventListener("click", () => runExport("excel"));
+  pdfBtn.addEventListener("click", () => runExport("pdf"));
 })();

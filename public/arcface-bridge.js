@@ -9,10 +9,13 @@
  */
 (function (root) {
   "use strict";
-  const T = { workerUrl: "/arcface/face-ai-worker.js?v=20261206-sface-01", base: "/arcface/" };
+  const T = { workerUrl: "/arcface/face-ai-worker.js?v=20261208-facefix-02", base: "/arcface/" };
+  const MODE_KEY = "defenx_face_scan_mode_v1";
+  let savedMode = "instant";
+  try { if (localStorage.getItem(MODE_KEY) === "challenge") savedMode = "challenge"; } catch (_) {}
   const S = {
     status: "idle", reason: "", provider: "", model: null, worker: null, pending: new Map(), seq: 0,
-    enrollments: [], waiters: [], mods: null, pipeline: null, busy: false, k: 1,
+    enrollments: [], waiters: [], mods: null, pipeline: null, busy: false, k: 1, scanMode: savedMode,
     started: false, attempt: 0, loadAttempts: 0, retryTimer: null, retryAt: 0, loadMs: null,
     stats: { frames: 0, dropped: 0, stale: 0, errors: 0, roiFrames: 0, detectMs: 0, embedMs: 0, spoofMs: 0, totalMs: 0 },
   };
@@ -47,7 +50,7 @@
 
   async function loadModules() {
     const [config, matching, pipeline] = await Promise.all([
-      import(T.base + "face-model-config.js?v=20261206-sface-01"), import(T.base + "face-matching.js?v=20261206-sface-01"), import(T.base + "face-pipeline.js?v=20261206-sface-01"),
+      import(T.base + "face-model-config.js?v=20261206-sface-02"), import(T.base + "face-matching.js?v=20261206-sface-02"), import(T.base + "face-pipeline.js?v=20261208-facefix-01"),
     ]);
     S.mods = { config: config.FACE_CONFIG, matching, pipeline };
   }
@@ -77,6 +80,7 @@
           S.provider = m.provider; S.model = m.model; S.attempt = 0;
           S.loadMs = Object.assign({ readyMs: performance.now() - t0 }, m.loadMs || {});
           S.pipeline = new S.mods.pipeline.FacePipeline({ config: S.mods.config, core: root.DEFENX_VISION_CORE });
+          if (typeof S.pipeline.setScanMode === "function") S.pipeline.setScanMode(S.scanMode);
           S.pipeline.setAntispoofActive(!!m.model.antispoof);
           rebuildGallery();
           S.status = "ready"; S.reason = ""; emit(); settle(true); return;
@@ -138,7 +142,7 @@
       const bitmap = await createImageBitmap(grab);
       const res = await call("analyze", bitmap, { opts: S.pipeline.analysisOptions(now) });
       if (res.type !== "analysis") { S.stats.errors++; S.pipeline.noteFailure("model_failure", now); return null; }
-      if (performance.now() - started > S.mods.config.frame.maxAnalysisAgeMs) { S.stats.stale++; return null; } // too old to be a "current" frame
+      if (performance.now() - started > Math.max(S.mods.config.frame.maxAnalysisAgeMs, 6000)) { S.stats.stale++; return null; } // too old to be a "current" frame
       S.provider = res.provider || S.provider; S.stats.frames++; if (res.roi) S.stats.roiFrames++;
       Object.assign(S.stats, { detectMs: res.timing.detectMs, embedMs: res.timing.embedMs, spoofMs: res.timing.spoofMs, totalMs: res.timing.totalMs });
       S.pipeline.ingest(res, now);
@@ -157,12 +161,22 @@
   }
 
   function setGallery(enrollments) { S.enrollments = enrollments || []; return rebuildGallery(); }
+  function setScanMode(mode) {
+    S.scanMode = mode === "challenge" ? "challenge" : "instant";
+    try { localStorage.setItem(MODE_KEY, S.scanMode); } catch (_) {}
+    if (S.pipeline && typeof S.pipeline.setScanMode === "function") {
+      S.pipeline.setScanMode(S.scanMode);
+      rebuildGallery();
+    }
+    emit();
+    return S.scanMode;
+  }
 
   root.DEFENX_ARCFACE = {
-    start, whenReady, analyzeFrame, embedCanvas, setGallery, usable,
+    start, whenReady, analyzeFrame, embedCanvas, setGallery, setScanMode, scanMode: () => S.scanMode, usable,
     ready: () => S.status === "ready",
     state: () => ({
-      status: S.status, reason: S.reason, provider: S.provider, health: S.pipeline ? S.pipeline.health.kind : "ok", antispoof: !!(S.model && S.model.antispoof),
+      status: S.status, reason: S.reason, provider: S.provider, scanMode: S.scanMode, health: S.pipeline ? S.pipeline.health.kind : "ok", antispoof: !!(S.model && S.model.antispoof),
       retrying: !!S.retryTimer, retryInMs: S.retryTimer ? Math.max(0, S.retryAt - Date.now()) : 0, attempts: S.loadAttempts,
     }),
     pipeline: () => S.pipeline, config: () => S.mods && S.mods.config,

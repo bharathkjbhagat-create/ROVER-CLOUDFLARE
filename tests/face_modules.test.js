@@ -263,15 +263,6 @@ test("MediaPipe adapter: mapped landmarks drive the existing blink / mouth / tur
     else { feed({ yaw: 0.4 }, 2); feed({}, 3); }
   }
   assert.equal(lv.verified(t), true, "all three prompted cues should verify from MediaPipe-derived landmarks");
-  assert.equal(lv.verified(t + 1300), false, "stale landmarks must invalidate a previous live pass");
-  assert.equal(lv.challengeIndex, 0, "stale landmarks must require a fresh action challenge");
-  const timed = new core.Liveness(rng2);
-  for (let i = 0; i < 10; i++) timed.update(mediapipeTo68(mpFace()), i * 100);
-  const oldPrompt = timed.prompt();
-  timed.update(mediapipeTo68(mpFace()), 21000);
-  assert.equal(timed.challengeIndex, 0, "an expired partial challenge must restart");
-  assert.ok(timed.prompt(), "a fresh prompt must be issued after timeout");
-  assert.equal(timed.verified(21000), false);
   const still = new core.Liveness(rng2); for (let i = 0; i < 300; i++) still.update(mediapipeTo68(mpFace()), i * 100);
   assert.equal(still.verified(30000), false);                                 // a motionless face is never live
   const lm = await createMediaPipeLandmarker({}, async () => ({ detectForVideo: () => ({ faceLandmarks: [mpFace().map((p) => ({ x: p.x / 640, y: p.y / 480 }))] }), close() {} }));

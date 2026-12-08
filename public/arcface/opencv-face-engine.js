@@ -18,6 +18,7 @@ async function verifiedFetch(url, entry) {
 async function loadOpenCv(url, entry) {
   const bytes = await verifiedFetch(url, entry);
   const blobUrl = URL.createObjectURL(new Blob([bytes], { type: 'text/javascript' }));
+  globalThis.Module = Object.assign(globalThis.Module || {}, { printErr: () => {} });
   try { await import(blobUrl); } catch (_) { throw new Error('opencv_load_failed'); }
   finally { URL.revokeObjectURL(blobUrl); }
   // OpenCV.js' UMD bundle assigns the Emscripten readiness Promise to globalThis.cv;
@@ -30,7 +31,17 @@ async function loadOpenCv(url, entry) {
 }
 
 export class YuNetSFaceEngine {
-  constructor(cfg) { this.cfg = cfg; this.cv = null; this.detector = null; this.recognizer = null; this.version = null; }
+  constructor(cfg) {
+    this.cfg = cfg;
+    this.cv = null;
+    this.detector = null;
+    this.recognizer = null;
+    this.version = null;
+    this.detCanvas = null;
+    this.detCtx = null;
+    this.detW = 0;
+    this.detH = 0;
+  }
 
   async init(manifest) {
     if (manifest.licenseAcknowledged !== true || manifest.licenseId !== 'MIT+Apache-2.0') throw new Error('license_not_acknowledged');
@@ -42,36 +53,56 @@ export class YuNetSFaceEngine {
     this.cv = cv;
     cv.FS_createDataFile('/', this.cfg.detector.file, yunet, true, false, false);
     cv.FS_createDataFile('/', this.cfg.recognizer.file, sface, true, false, false);
-    this.detector = new cv.FaceDetectorYN(this.cfg.detector.file, '', new cv.Size(this.cfg.detector.inputSize, this.cfg.detector.inputSize),
+    this.detW = this.cfg.detector.inputSize || 320;
+    this.detH = this.detW;
+    this.detector = new cv.FaceDetectorYN(this.cfg.detector.file, '', new cv.Size(this.detW, this.detH),
       this.cfg.detector.scoreThreshold, this.cfg.detector.nmsIou, 5000);
     this.recognizer = cv.readNetFromONNX(this.cfg.recognizer.file);
     if (!this.detector || !this.recognizer) throw new Error('model_session_failed');
     this.version = manifest.version;
+    this._warmup();
     return this;
   }
 
+  _warmup() {
+    if (typeof OffscreenCanvas === 'undefined') return;
+    const w = this.cfg.detector.inputSize || 320, h = Math.round(w * 0.75);
+    const blank = new OffscreenCanvas(w, h);
+    try { this.detect(blank, w, h); } catch (_) {}
+  }
+
   image(source, w, h) {
-    const canvas = new OffscreenCanvas(w, h), ctx = canvas.getContext('2d', { willReadFrequently: true });
-    ctx.drawImage(source, 0, 0, w, h);
-    const rgba = this.cv.matFromImageData(ctx.getImageData(0, 0, w, h));
+    const maxDet = this.cfg.detector.inputSize || 320;
+    const scale = Math.min(1, maxDet / Math.max(w, h));
+    const dw = Math.max(32, Math.round(w * scale)), dh = Math.max(32, Math.round(h * scale));
+    if (!this.detCanvas || this.detCanvas.width !== dw || this.detCanvas.height !== dh) {
+      this.detCanvas = new OffscreenCanvas(dw, dh);
+      this.detCtx = this.detCanvas.getContext('2d', { willReadFrequently: true });
+    }
+    this.detCtx.drawImage(source, 0, 0, dw, dh);
+    const rgba = this.cv.matFromImageData(this.detCtx.getImageData(0, 0, dw, dh));
     const bgr = new this.cv.Mat();
     this.cv.cvtColor(rgba, bgr, this.cv.COLOR_RGBA2BGR);
     rgba.delete();
-    return { canvas, bgr };
+    return { bgr, dw, dh };
   }
 
   detect(source, w, h) {
-    const { bgr } = this.image(source, w, h), rows = new this.cv.Mat();
+    const { bgr, dw, dh } = this.image(source, w, h), rows = new this.cv.Mat();
     try {
-      this.detector.setInputSize(new this.cv.Size(w, h));
+      if (this.detW !== dw || this.detH !== dh) {
+        this.detector.setInputSize(new this.cv.Size(dw, dh));
+        this.detW = dw;
+        this.detH = dh;
+      }
       this.detector.detect(bgr, rows);
-      const values = rows.data32F, out = [];
+      const values = rows.data32F, out = [], sx = w / dw, sy = h / dh;
       for (let p = 0; p + 14 < values.length; p += rows.cols || 15) {
-        const x = values[p], y = values[p + 1], bw = values[p + 2], bh = values[p + 3], score = values[p + 14];
+        const x = values[p] * sx, y = values[p + 1] * sy, bw = values[p + 2] * sx, bh = values[p + 3] * sy, score = values[p + 14];
         if (![x, y, bw, bh, score].every(Number.isFinite) || score < this.cfg.detector.scoreThreshold || bw < 2 || bh < 2) continue;
-        const eyes = [[values[p + 4], values[p + 5]], [values[p + 6], values[p + 7]]].sort((a, b) => a[0] - b[0]);
-        const mouth = [[values[p + 10], values[p + 11]], [values[p + 12], values[p + 13]]].sort((a, b) => a[0] - b[0]);
-        const kps = [...eyes, [values[p + 8], values[p + 9]], ...mouth];
+        const eyes = [[values[p + 4] * sx, values[p + 5] * sy], [values[p + 6] * sx, values[p + 7] * sy]].sort((a, b) => a[0] - b[0]);
+        const mouth = [[values[p + 10] * sx, values[p + 11] * sy], [values[p + 12] * sx, values[p + 13] * sy]].sort((a, b) => a[0] - b[0]);
+        const kps = [...eyes, [values[p + 8] * sx, values[p + 9] * sy], ...mouth];
         if (!kps.flat().every(Number.isFinite)) continue;
         out.push({ box: [Math.max(0, x), Math.max(0, y), Math.min(w, x + bw), Math.min(h, y + bh)], score, kps });
       }
@@ -86,8 +117,8 @@ export class YuNetSFaceEngine {
     let blob, output;
     try {
       cv.cvtColor(rgba, bgr, cv.COLOR_RGBA2BGR);
-      // Matches OpenCV FaceRecognizerSF::feature: 112x112, raw pixel scale, zero mean, swap BGR to RGB.
-      blob = cv.blobFromImage(bgr, 1, new cv.Size(S, S), new cv.Scalar(0, 0, 0, 0), true, false);
+      // Matches OpenCV FaceRecognizerSF::feature: 112x112, raw pixel scale, zero mean, native BGR (swapRB=false).
+      blob = cv.blobFromImage(bgr, 1, new cv.Size(S, S), new cv.Scalar(0, 0, 0, 0), false, false);
       this.recognizer.setInput(blob);
       output = this.recognizer.forward();
       if (output.data32F.length !== this.cfg.recognizer.embeddingDim) throw new Error('embedding_dimension_mismatch');

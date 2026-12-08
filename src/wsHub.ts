@@ -96,6 +96,30 @@ export class RealtimeWsHub {
           keyVersion: consumed.key_version,
         };
       } else {
+        const originHeader = String(req.headers.origin || "").trim();
+        const secFetchSite = String(req.headers["sec-fetch-site"] || "").trim().toLowerCase();
+        if (secFetchSite === "cross-site") {
+          socket.write("HTTP/1.1 403 Forbidden\r\n\r\n");
+          socket.destroy();
+          return;
+        }
+        if (originHeader) {
+          const cleanOrigin = originHeader.replace(/\/$/, "");
+          const host = String(req.headers.host || "").trim();
+          const xfHost = String(req.headers["x-forwarded-host"] || "").split(",")[0].trim();
+          const xfProto = String(req.headers["x-forwarded-proto"] || "").split(",")[0].trim().toLowerCase();
+          const protos = new Set(["http", "https", ...(xfProto ? [xfProto] : [])]);
+          const hosts = new Set([host, ...(xfHost ? [xfHost] : [])].filter(Boolean));
+          const allowed = new Set<string>();
+          for (const p of protos) {
+            for (const h of hosts) allowed.add(`${p}://${h}`);
+          }
+          if (!allowed.has(cleanOrigin)) {
+            socket.write("HTTP/1.1 403 Forbidden\r\n\r\n");
+            socket.destroy();
+            return;
+          }
+        }
         const session = this.deps.validateSessionCookie(req.headers.cookie);
         if (!session.valid || !session.token) {
           socket.write("HTTP/1.1 401 Unauthorized\r\n\r\n");

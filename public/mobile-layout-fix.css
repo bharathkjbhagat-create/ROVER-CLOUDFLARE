@@ -61,6 +61,26 @@
     height: 100% !important;
     min-height: 0 !important;
   }
+  .dashboardGrid > .mapCard > .mapArea .mapCoordsHud {
+    left: 10px !important;
+    right: auto !important;
+    bottom: 28px !important;
+    max-width: calc(100% - 20px) !important;
+    padding: 7px 10px !important;
+    line-height: 1.3 !important;
+  }
+  .dashboardGrid > .mapCard > .mapArea .mapCoordsHud span {
+    font-size: 9px !important;
+    line-height: 1.25 !important;
+  }
+  .dashboardGrid > .mapCard > .mapArea .mapCoordsHud b {
+    font-size: 10px !important;
+    line-height: 1.3 !important;
+    margin-top: 2px !important;
+    white-space: nowrap !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+  }
   .dashboardGrid > .mapCard > .mapReadout {
     flex: none !important;
     min-height: 62px !important;

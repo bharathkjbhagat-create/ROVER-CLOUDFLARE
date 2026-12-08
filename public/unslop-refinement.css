@@ -14,7 +14,7 @@
   --ux-muted: #929b95;
   --ux-accent: #a8bd8c;
 }
-html { scroll-behavior: smooth; }
+html { scroll-behavior: auto; }
 body {
   background: var(--ux-bg) !important;
   color: var(--ux-text);
@@ -284,3 +284,36 @@ input, select, textarea {
   .cardHeader { padding: 10px 12px !important; }
   .dashboard .card { border-radius: 12px !important; }
 }
+
+/* Performance hardening: eliminate full-viewport repaint loops, GPU backdrop-filter readbacks,
+   and idle compositing layers so scrolling and live telemetry stay locked at 60 FPS. */
+body:before,
+body:after {
+  animation: none !important;
+  display: none !important;
+}
+.livePulse,
+.targetMapMarker,
+.heroRings i,
+.heroPulse {
+  animation: none !important;
+}
+.camera360Controls,
+.defenx-face-hud,
+.modal,
+.defenx-drawer-backdrop,
+.devicephotoTag,
+.heroReadout {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+.camera3DRoom {
+  will-change: auto !important;
+}
+.camera3DRoom.isDragging {
+  will-change: transform !important;
+}
+.dashboard .card {
+  contain: layout style;
+}
+

@@ -2,19 +2,21 @@
 //   worker result -> tracking -> quality -> cosine matching -> temporal verification
 //                 -> liveness / anti-spoof -> decision engine -> results for the existing DEFENX UI + AlertGate
 // No DOM and no models in here, so the whole flow is unit-tested with synthetic worker output.
-import { FACE_CONFIG } from './face-model-config.js?v=20261206-sface-01';
-import { FaceTracker } from './face-tracking.js?v=20261206-sface-01';
-import { TemporalVerifier, TEMPORAL } from './face-temporal.js?v=20261206-sface-01';
-import { assessQuality } from './face-quality.js?v=20261206-sface-01';
-import { computeRoi } from './face-preprocessing.js?v=20261206-sface-01';
-import { identify, cosine, l2 } from './face-matching.js?v=20261206-sface-01';
-import { AntiSpoofAggregator, fuseLiveness } from './face-liveness.js?v=20261206-sface-01';
-import { decideFace, FACE_STATE, HealthMonitor, multipleFacesEvent } from './face-alert-engine.js?v=20261206-sface-01';
+import { FACE_CONFIG } from './face-model-config.js?v=20261206-sface-02';
+import { FaceTracker } from './face-tracking.js?v=20261206-sface-02';
+import { TemporalVerifier, TEMPORAL } from './face-temporal.js?v=20261206-sface-02';
+import { assessQuality } from './face-quality.js?v=20261206-sface-02';
+import { computeRoi } from './face-preprocessing.js?v=20261206-sface-02';
+import { identify, cosine, l2 } from './face-matching.js?v=20261206-sface-02';
+import { AntiSpoofAggregator, fuseLiveness } from './face-liveness.js?v=20261206-sface-02';
+import { decideFace, FACE_STATE, HealthMonitor, multipleFacesEvent } from './face-alert-engine.js?v=20261206-sface-02';
 
 export class FacePipeline {
   // core: window.DEFENX_VISION_CORE (STATUS, Liveness, ...). Injected so this file stays free of globals.
   constructor({ config = FACE_CONFIG, core } = {}) {
-    this.cfg = config; this.core = core;
+    this.baseCfg = config;
+    this.cfg = config;
+    this.core = core;
     this.tracker = new FaceTracker(config.tracking);
     this.health = new HealthMonitor(config.health.failuresBeforeUnavailable);
     this.gallery = []; this.legacy = []; this.orphans = 0; this.antispoofActive = false;
@@ -22,9 +24,43 @@ export class FacePipeline {
     this.events = []; this.multi = false; this.lastFullAt = -Infinity;
   }
 
+  setScanMode(mode) {
+    const base = this.baseCfg;
+    if (mode === 'instant') {
+      this.cfg = {
+        ...base,
+        tracking: { ...base.tracking, minHits: 1 },
+        matching: { ...base.matching, unknown: Math.max(base.matching.unknown, 0.31) },
+        temporal: { ...base.temporal, minObservations: 1, unknownMinObservations: 2, minSpacingMs: 80, switchObservations: 2, trackSwitchSimilarity: 0.32 },
+        identity: { ...base.identity, fastIntervalMs: 100, slowIntervalMs: 1200 },
+        liveness: { ...base.liveness, policy: 'instant' },
+      };
+    } else {
+      this.cfg = base;
+    }
+    this.tracker.cfg = this.cfg.tracking;
+    this.reset();
+  }
+
   // orphans: enrolled profiles that NEITHER model can match (legacy data purged AND the ArcFace model version changed).
   // The person in front of the camera may be one of them, so while any exist nobody can be confirmed UNKNOWN.
-  setGallery(sfaceGallery, legacyProfiles = [], orphans = 0) { this.gallery = sfaceGallery || []; this.legacy = legacyProfiles || []; this.orphans = orphans | 0; }
+  setGallery(sfaceGallery, legacyProfiles = [], orphans = 0) {
+    this.gallery = sfaceGallery || [];
+    this.legacy = legacyProfiles || [];
+    this.orphans = orphans | 0;
+    // Re-evaluate currently tracked faces immediately against the updated gallery instead of
+    // keeping a stale UNKNOWN/RECOGNIZED lock for up to 18-24 seconds after enrollment changes.
+    for (const t of this.tracker.tracks) {
+      const d = t && t.data;
+      if (!d || !d.init) continue;
+      d.temporal.arcface.reset();
+      d.temporal.legacy.reset();
+      d.decisive = false;
+      d.nextIdAt = 0;
+      d.nextLegacyAt = 0;
+      d.lastEvent = null;
+    }
+  }
   setAntispoofActive(on) { this.antispoofActive = !!on; }
   reset() { this.tracker.reset(); this.active = []; this.byId.clear(); this.multi = false; this.lastFullAt = -Infinity; }
   drainEvents() { const e = this.events; this.events = []; return e; }
@@ -189,7 +225,7 @@ export class FacePipeline {
       const showReasons = [FACE_STATE.NOT_CLEAR, FACE_STATE.SPOOF, FACE_STATE.AI_UNAVAILABLE, FACE_STATE.CAMERA_ERROR].includes(decision.state);
       out.push({
         id: t.id, bbox, score: d.score, live: liveness.live, spoof: pictureCue || (liveness.spoof ? 'anti-spoof model' : null),
-        liveChallenge: d.live.prompt(), identity: stateToStatus[decision.state], mask: maskStatus, name: decision.name,
+        liveChallenge: policy === 'instant' ? null : d.live.prompt(), identity: stateToStatus[decision.state], mask: maskStatus, name: decision.name,
         alerts: decision.alerts, identityConfidence: decision.confidence, maskConfidence: mk.confidence || 0,
         reasons: showReasons ? decision.reasons : [], possible: decision.possible || temporal.possible || null,
         identityVotes: temporal.count || 0, challengeStep: d.live.challengeIndex, at: now,

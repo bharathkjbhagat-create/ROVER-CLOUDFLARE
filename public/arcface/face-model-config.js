@@ -18,7 +18,7 @@ export const FACE_CONFIG = {
     liveThreshold: 0.8, spoofThreshold: 0.4, minObservations: 3, windowMs: 6000,
   },
   frame: {
-    maxSide: 640, maxAnalysisAgeMs: 1500, analyzeTimeoutMs: 8000, maxMetricFaces: 4, maxEmbedPerFrame: 2,
+    maxSide: 640, maxAnalysisAgeMs: 3500, analyzeTimeoutMs: 8000, maxMetricFaces: 4, maxEmbedPerFrame: 2,
     // Face-region-of-interest detection: while every tracked face is being seen, YuNet looks only at a padded region
     // around them (the face gets more detector pixels); a full-frame pass every fullFrameEveryMs finds newcomers, and
     // any lost/unconfirmed track forces a full frame at once. Implemented and unit/browser-tested with stubs, but its
@@ -27,15 +27,15 @@ export const FACE_CONFIG = {
     roi: { enabled: false, padding: 0.6, minSide: 160, fullFrameEveryMs: 1000, maxAreaFraction: 0.6, inputSize: null },
   },
   quality: {
-    minFaceWidth: 56, minDetScore: 0.55, maxYaw: 0.45, maxPitch: 0.25, maxRollDeg: 35,
-    minSharpness: 25, lumaMin: 35, lumaMax: 235, minContrast: 10, maxAlignResidual: 0.09, maxOutsideFraction: 0.15,
+    minFaceWidth: 42, minDetScore: 0.5, maxYaw: 0.55, maxPitch: 0.42, maxRollDeg: 38,
+    minSharpness: 8, lumaMin: 20, lumaMax: 242, minContrast: 6, maxAlignResidual: 0.15, maxOutsideFraction: 0.25,
   },
   // OpenCV's published SFace cosine verification reference is 0.363. DEFENX's unknown/margin decision policy still
   // needs calibration against the project's enrolled people and camera; it remains explicitly uncalibrated.
   matching: { match: 0.363, unknown: 0.25, margin: 0.05, calibration: 'uncalibrated' },
   tracking: {
     highScore: 0.5, lowScore: 0.3, matchIou: 0.2, tentativeIou: 0.3, lowIou: 0.5,
-    maxAgeMs: 2000, minHits: 2, measStd: 0.05, accelStd: 4, sizeAccelFactor: 0.25,
+    maxAgeMs: 2500, minHits: 2, measStd: 0.05, accelStd: 4, sizeAccelFactor: 0.25,
   },
   temporal: {
     minObservations: 3, unknownMinObservations: 4, minSpacingMs: 250, maxObservationAgeMs: 8000,
@@ -46,7 +46,7 @@ export const FACE_CONFIG = {
     // A live random action challenge is required. The landmark model only measures the requested action;
     // it does not prove identity or defeat all presentation attacks.
     policy: 'challenge',
-    landmarkIntervalMs: 150, maskIntervalMs: 600,
+    landmarkIntervalMs: 90, maskIntervalMs: 600,
     mediapipe: {
       enabled: true,
       module: '/vendor/mediapipe/vision_bundle.mjs',

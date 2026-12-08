@@ -18,20 +18,37 @@ import {
 
 export const LEGACY_DESCRIPTOR_DIM = 128;
 export const ARCFACE_EMBEDDING_DIM = 512;
+export const SFACE_EMBEDDING_DIM = 128;
+export const SFACE_QUANT = 127;
 export const MAX_SAMPLES_PER_PROFILE = 3;
 export const MAX_FACE_PHOTO_B64 = 24 * 1024;
 export const DEFAULT_ARCFACE_MODEL_VERSION = "arcface-w600k-mbf-v2";
 
+export interface SfaceModelTag {
+  name: "sface";
+  version: string;
+  dim: 128;
+}
+
+export interface SfaceBlock {
+  model: SfaceModelTag;
+  quant: 127;
+  descriptors: number[][];
+  createdAt?: string;
+}
+
 export interface StoredEnrollmentPayload {
   name: string;
-  model: "face-api" | "arcface";
+  model: "face-api" | "arcface" | "sface";
   modelVersion: string;
-  enrollmentVersion: 1 | 2;
+  enrollmentVersion: 1 | 2 | 3;
   /** v1 legacy 128-d descriptors (present for v1 records) */
   descriptor?: number[];
   descriptors?: number[][];
   /** v2 ArcFace 512-d L2-normalized embeddings (present for v2 records) */
   embeddings?: number[][];
+  /** SFace quantized 128-d templates (present for SFace records or upgraded profiles) */
+  sface?: SfaceBlock | null;
   /** Encrypted reference thumbnails (JPEG base64) */
   photo?: string;
   photos: string[];
@@ -52,12 +69,13 @@ export interface PublicEnrollmentRecord {
   id: string;
   profileId: string;
   name: string;
-  model: "face-api" | "arcface";
+  model: "face-api" | "arcface" | "sface";
   modelVersion: string;
-  enrollmentVersion: 1 | 2;
+  enrollmentVersion: 1 | 2 | 3;
   descriptor?: number[];
   descriptors?: number[][];
   embeddings?: number[][];
+  sface?: SfaceBlock | null;
   photo_count: number;
   hasLegacyBackup: boolean;
   requiresReenrollment: boolean;
@@ -119,6 +137,49 @@ export function validJpegB64(value: unknown): string | null {
   return b64;
 }
 
+export function validSfaceDescriptor(value: unknown): number[] | null {
+  if (!Array.isArray(value) || value.length !== SFACE_EMBEDDING_DIM) return null;
+  const out: number[] = new Array(SFACE_EMBEDDING_DIM);
+  let nonZero = 0;
+  for (let i = 0; i < SFACE_EMBEDDING_DIM; i++) {
+    const item = value[i];
+    if (typeof item !== "number" || !Number.isFinite(item) || !Number.isInteger(item)) return null;
+    if (item < -SFACE_QUANT || item > SFACE_QUANT) return null;
+    if (item !== 0) nonZero++;
+    out[i] = item;
+  }
+  return nonZero > 0 ? out : null;
+}
+
+export function validSfaceBlock(value: unknown): SfaceBlock | null {
+  if (!value || typeof value !== "object") return null;
+  const block = value as Record<string, unknown>;
+  const modelRaw = block.model as Record<string, unknown> | undefined;
+  if (!modelRaw || typeof modelRaw !== "object") return null;
+  const name = String(modelRaw.name || "").trim().toLowerCase();
+  const version = String(modelRaw.version || "").trim().slice(0, 64);
+  const dim = Number(modelRaw.dim);
+  const quant = Number(block.quant ?? SFACE_QUANT);
+  if (name !== "sface" || !version || dim !== SFACE_EMBEDDING_DIM || quant !== SFACE_QUANT) {
+    return null;
+  }
+  const rawDescs = Array.isArray(block.descriptors) ? block.descriptors : [];
+  if (rawDescs.length < 1 || rawDescs.length > MAX_SAMPLES_PER_PROFILE) return null;
+  const descriptors: number[][] = [];
+  for (const d of rawDescs) {
+    const valid = validSfaceDescriptor(d);
+    if (!valid) return null;
+    descriptors.push(valid);
+  }
+  const createdAt = typeof block.createdAt === "string" ? block.createdAt : undefined;
+  return {
+    model: { name: "sface", version, dim: SFACE_EMBEDDING_DIM },
+    quant: SFACE_QUANT,
+    descriptors,
+    ...(createdAt ? { createdAt } : {}),
+  };
+}
+
 export function parseEnrollmentInput(
   body: Record<string, unknown>,
   nowIso: string
@@ -135,6 +196,32 @@ export function parseEnrollmentInput(
     return { ok: false, error: "Provide 1-3 valid JPEG reference photographs" };
   }
   const cleanPhotos = photos as string[];
+
+  if (body.sface !== undefined) {
+    const sface = validSfaceBlock(body.sface);
+    if (!sface || sface.descriptors.length !== cleanPhotos.length) {
+      return {
+        ok: false,
+        error: "Provide matching sets of 1-3 valid SFace 128-dim templates and JPEG photographs",
+      };
+    }
+    sface.createdAt = nowIso;
+    return {
+      ok: true,
+      payload: {
+        name,
+        model: "sface",
+        modelVersion: sface.model.version,
+        enrollmentVersion: 3,
+        sface,
+        photo: cleanPhotos[0],
+        photos: cleanPhotos,
+        legacy_backup: null,
+        requiresReenrollment: false,
+        createdAt: nowIso,
+      },
+    };
+  }
 
   const requestedModel = String(body.model || "").trim().toLowerCase();
   const isV2 =
@@ -241,6 +328,40 @@ export function decryptAndValidateEnrollment(
   const rawPhotos = Array.isArray(parsed.photos) ? parsed.photos : parsed.photo ? [parsed.photo] : [];
   const photos = rawPhotos.map(validJpegB64).filter((p): p is string => p !== null);
 
+  const sface = parsed.sface ? validSfaceBlock(parsed.sface) : null;
+  const isSfaceOnly = (parsed.enrollmentVersion === 3 || parsed.model === "sface") && sface !== null;
+  if (isSfaceOnly) {
+    const payload: StoredEnrollmentPayload = {
+      name,
+      model: "sface",
+      modelVersion: sface.model.version,
+      enrollmentVersion: 3,
+      sface,
+      photo: photos[0],
+      photos,
+      legacy_backup: null,
+      requiresReenrollment: false,
+      createdAt: String(parsed.createdAt || createdAt),
+    };
+    return {
+      payload,
+      publicRecord: {
+        id: enrollmentId,
+        profileId: enrollmentId,
+        name,
+        model: "sface",
+        modelVersion: sface.model.version,
+        enrollmentVersion: 3,
+        sface,
+        photo_count: photos.length,
+        hasLegacyBackup: false,
+        requiresReenrollment: false,
+        created_at: createdAt,
+        createdAt: String(parsed.createdAt || createdAt),
+      },
+    };
+  }
+
   const isV2 = parsed.enrollmentVersion === 2 || parsed.model === "arcface";
   if (isV2) {
     const rawEmb = Array.isArray(parsed.embeddings) ? parsed.embeddings : [];
@@ -266,6 +387,7 @@ export function decryptAndValidateEnrollment(
       modelVersion,
       enrollmentVersion: 2,
       embeddings: cleanEmbeddings,
+      ...(sface ? { sface } : {}),
       photo: photos[0],
       photos,
       legacy_backup: hasLegacyBackup
@@ -285,6 +407,7 @@ export function decryptAndValidateEnrollment(
         modelVersion,
         enrollmentVersion: 2,
         embeddings: cleanEmbeddings,
+        ...(sface ? { sface } : {}),
         photo_count: photos.length,
         hasLegacyBackup,
         requiresReenrollment: photos.length === 0,
@@ -314,6 +437,7 @@ export function decryptAndValidateEnrollment(
     enrollmentVersion: 1,
     descriptor: cleanDescriptors[0],
     descriptors: cleanDescriptors,
+    ...(sface ? { sface } : {}),
     photo: photos[0],
     photos,
     legacy_backup: null,
@@ -331,11 +455,41 @@ export function decryptAndValidateEnrollment(
       enrollmentVersion: 1,
       descriptor: cleanDescriptors[0],
       descriptors: cleanDescriptors,
+      ...(sface ? { sface } : {}),
       photo_count: photos.length,
       hasLegacyBackup: false,
       requiresReenrollment,
       created_at: createdAt,
       createdAt: String(parsed.createdAt || createdAt),
+    },
+  };
+}
+
+export function updateEnrollmentSfacePayload(
+  existing: StoredEnrollmentPayload,
+  body: Record<string, unknown>,
+  nowIso: string
+): { ok: true; payload: StoredEnrollmentPayload } | { ok: false; error: string } {
+  if (body.consent !== true) {
+    return { ok: false, error: "Documented consent from the person is required" };
+  }
+  const sface = validSfaceBlock({
+    model: body.model,
+    quant: SFACE_QUANT,
+    descriptors: body.descriptors,
+  });
+  if (!sface) {
+    return { ok: false, error: "Provide 1-3 valid SFace 128-dim templates and model metadata" };
+  }
+  if (existing.sface && existing.sface.model.version !== sface.model.version) {
+    return { ok: false, error: "SFace model version mismatch with existing profile" };
+  }
+  sface.createdAt = nowIso;
+  return {
+    ok: true,
+    payload: {
+      ...existing,
+      sface,
     },
   };
 }

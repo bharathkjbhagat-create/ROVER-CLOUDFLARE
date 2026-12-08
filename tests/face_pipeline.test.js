@@ -219,3 +219,23 @@ test("orphaned profile (legacy data purged AND ArcFace model changed): a live st
   const w3 = warm(ok.pipe, (f) => [ok.face(noisy(stranger, 0.02, f))]);
   assert.equal(run(ok.pipe, (f) => [ok.face(noisy(stranger, 0.02, f + 90))], { frames: 60, t0: w3.t }).out[0].identity, core.STATUS.UNKNOWN);
 });
+
+test("enrolling a face while live camera is running clears stale UNKNOWN lock on the very next frame", async () => {
+  const alex = unit(9), { pipe, face } = await setup({});
+  pipe.setScanMode("instant");
+  // Camera sees Alex before anyone is enrolled -> quickly marked UNKNOWN
+  for (let i = 0; i < 4; i++) {
+    pipe.ingest({ w: 640, h: 480, roi: null, faces: [face(alex)] }, i * 120);
+    pipe.results(i * 120);
+  }
+  const before = pipe.results(500);
+  assert.equal(before[0].identity, core.STATUS.UNKNOWN);
+  // Operator enrolls Alex -> gallery updates while track #1 is still on screen
+  pipe.setGallery([{ id: "alex-1", name: "Alex", samples: [alex] }], [], 0);
+  assert.equal(pipe.analysisOptions(520).embed, true, "next frame must request embedding immediately");
+  pipe.ingest({ w: 640, h: 480, roi: null, faces: [face(alex)] }, 520);
+  const after = pipe.results(520);
+  assert.equal(after[0].identity, core.STATUS.RECOGNIZED);
+  assert.equal(after[0].name, "Alex");
+});
+

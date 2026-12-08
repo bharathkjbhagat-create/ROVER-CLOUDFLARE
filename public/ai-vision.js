@@ -31,29 +31,37 @@
   const tfUrl = "https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.22.0/dist/tf.min.js";
   const modelUrl = "https://cdn.jsdelivr.net/npm/@tensorflow-models/coco-ssd@2.2.3/dist/coco-ssd.min.js";
   const slow = (navigator.hardwareConcurrency || 4) <= 4 || window.matchMedia("(max-width: 700px)").matches;
-  const OBJECT_DELAY = slow ? 1400 : 900, FACE_DELAY = slow ? 220 : 150;
+  const OBJECT_DELAY = slow ? 2200 : 1400;
+  let minObjDelay = OBJECT_DELAY;
+  const FACE_DELAY = slow ? 200 : 130;
 
   let source=null,model=null,modelPromise=null,paused=false,hostedSuppressed=false,running=false,timer=0;
   const browserSync = () => window.DEFENX_BROWSER_VISION_SYNC;
-  let sourceGeneration = 0, corsCheckedFor = null, failures = 0, lastToken = null, lastWorkAt = 0;
-  let objTracker = new core.Tracker(), screens = [], nextObj = 0, nextFace = 0, busy = false;
+  let sourceGeneration = 0, corsCheckedFor = null, failures = 0, lastFaceToken = null, lastFaceWorkAt = 0, lastObjToken = null, lastObjWorkAt = 0;
+  let objTracker = new core.Tracker(), screens = [], nextObj = 0, nextFace = 0, faceBusy = false, objBusy = false, objBootTimer = 0;
   let objMs = 0, objectModelFailed = false, cache = { now: -1, value: null }, faceFails = 0, faceBroken = false;
+  let cachedHostW = 0, cachedHostH = 0, cachedSourceContain = false, cachedSourceEl = null;
+  if (typeof ResizeObserver === "function") {
+    new ResizeObserver(() => { cachedHostW = 0; cachedHostH = 0; }).observe(viewport);
+  }
   const stats = window.DEFENX_VISION_STATS = { objectMs: 0, faceMs: 0, descriptorMs: 0, cycles: 0, skippedFrames: 0 };
   const face = () => window.DEFENX_FACE;
 
-  const setText = (id, value) => { const e = document.getElementById(id); if (e) e.textContent = String(value); };
+  const setText = (id, value) => { const e = document.getElementById(id), s = String(value); if (e && e.textContent !== s) e.textContent = s; };
   function setState(state, message) {
-    bar.dataset.state = state;
-    statusText.textContent = message;
+    if (bar.dataset.state !== state) bar.dataset.state = state;
+    if (statusText.textContent !== message) statusText.textContent = message;
     window.ROVER_AI_VISION_STATUS = state;
     const canRetry = state === "error" && sourceReady(source) && !paused;
-    toggle.disabled = state === "loading" || state === "waiting" || state === "unsupported" || state === "demo" || (state === "error" && !canRetry);
+    const dis = state === "loading" || state === "waiting" || state === "unsupported" || state === "demo" || (state === "error" && !canRetry);
+    if (toggle.disabled !== dis) toggle.disabled = dis;
     toggle.textContent = paused ? "RESUME AI" : canRetry ? "RETRY AI" : "PAUSE AI";
     setText("deviceAiState", state === "active" ? "AI LIVE" : state === "paused" ? "PAUSED" : state === "loading" ? "LOADING" : "WAITING");
   }
   function publish(counts) {
-    if (humanCount) humanCount.textContent = String(counts.human);
-    if (vehicleCount) vehicleCount.textContent = String(counts.vehicle);
+    const h = String(counts.human), v = String(counts.vehicle);
+    if (humanCount && humanCount.textContent !== h) humanCount.textContent = h;
+    if (vehicleCount && vehicleCount.textContent !== v) vehicleCount.textContent = v;
     setText("person", counts.human); setText("vehicle", counts.vehicle); setText("object", counts.object);
     setText("confidence", Math.round(counts.confidence * 100) + "%");
     window.ROVER_AI_VISION_COUNTS = counts;
@@ -116,6 +124,16 @@
       document.head.appendChild(script);
     });
   }
+  function isSoftwareWebGl() {
+    try {
+      const c = document.createElement("canvas");
+      const gl = c.getContext("webgl") || c.getContext("experimental-webgl");
+      if (!gl) return true;
+      const ext = gl.getExtension("WEBGL_debug_renderer_info");
+      const renderer = ext ? String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) || "") : "";
+      return /swiftshader|llvmpipe|software|mesa offscreen|basic render/i.test(renderer);
+    } catch (_) { return true; }
+  }
   async function ensureModel() {
     if (model) return model;
     if (!modelPromise) {
@@ -125,8 +143,12 @@
         await loadScript(modelUrl, "cocoSsd");
         const tf = window.tf;
         await tf.ready();
-        try { if (!(await tf.setBackend("webgl"))) await tf.setBackend("cpu"); } catch (_) { await tf.setBackend("cpu"); }
+        const softGl = isSoftwareWebGl();
+        try {
+          if (softGl || !(await tf.setBackend("webgl"))) await tf.setBackend("cpu");
+        } catch (_) { await tf.setBackend("cpu"); }
         await tf.ready();
+        if (softGl || (tf.getBackend && tf.getBackend() === "cpu")) minObjDelay = Math.max(OBJECT_DELAY, 4500);
         model = await window.cocoSsd.load({ base: "lite_mobilenet_v2" });
         return model;
       })();
@@ -211,14 +233,22 @@
   function render(now) {
     if (!source) return;
     const host = source.parentElement || viewport;
-    if (canvas.parentElement !== host) host.appendChild(canvas);
-    const rect = host.getBoundingClientRect();
-    const vw = Math.max(1, Math.round(rect.width)), vh = Math.max(1, Math.round(rect.height));
+    if (canvas.parentElement !== host) { host.appendChild(canvas); cachedHostW = 0; cachedHostH = 0; }
+    if (!cachedHostW || !cachedHostH) {
+      const rect = host.getBoundingClientRect();
+      cachedHostW = Math.max(1, Math.round(rect.width));
+      cachedHostH = Math.max(1, Math.round(rect.height));
+    }
+    const vw = cachedHostW, vh = cachedHostH;
     if (canvas.width !== vw || canvas.height !== vh) { canvas.width = vw; canvas.height = vh; }
     context.clearRect(0, 0, vw, vh);
     const d = sourceSize(source);
     if (!d.width || !d.height) return zeroCounts();
-    const contain = getComputedStyle(source).objectFit === "contain";
+    if (cachedSourceEl !== source) {
+      cachedSourceEl = source;
+      cachedSourceContain = getComputedStyle(source).objectFit === "contain";
+    }
+    const contain = cachedSourceContain;
     const scale = (contain ? Math.min : Math.max)(vw / d.width, vh / d.height);
     const ox = (vw - d.width * scale) / 2, oy = (vh - d.height * scale) / 2;
     const counts = zeroCounts();
@@ -251,9 +281,11 @@
       if (v.status === STATUS.REAL_OBJECT && cfg && cfg.objects && cfg.objectClasses.includes(det.class))
         offer({ category: "object_detected", trackId: "o" + tr.id, status: v.status, subject: det.class, confidence: det.score });
     }
-    const fr = face() ? face().faces : [];
+    const fr = face() ? face().faces : [], activeFaceIds = [];
+    const pShort = { blink: "BLINK", mouth: "OPEN MOUTH", turn_left: "TURN LEFT", turn_right: "TURN RIGHT" };
     for (const f of fr) {
-      if (now - f.at > 1200) continue;
+      if (now - f.at > 1500) continue;
+      activeFaceIds.push(f.id);
       const matchStatus = !f.spoof && f.identity === STATUS.RECOGNIZED ? "recognized" : f.identity === STATUS.UNKNOWN ? "unknown" : "unverified";
       syncFaces.push({ match_status: matchStatus,
         normalized_box: { x1: f.bbox[0] / d.width, y1: f.bbox[1] / d.height, x2: (f.bbox[0] + f.bbox[2]) / d.width, y2: (f.bbox[1] + f.bbox[3]) / d.height } });
@@ -261,9 +293,15 @@
       const color = spoofed ? COLORS[STATUS.SPOOF] : f.spoof ? COLORS[STATUS.PHOTO] : COLORS[f.identity] || COLORS[STATUS.UNVERIFIED];
       const idLine = spoofed ? STATUS.SPOOF : f.spoof ? STATUS.PHOTO : (f.identity === STATUS.RECOGNIZED ? STATUS.RECOGNIZED + " • " + f.name : f.identity);
       const lines = [idLine];
-      if (!f.spoof && !spoofed && f.identity !== STATUS.NOT_CLEAR && f.identity !== STATUS.AI_UNAVAILABLE && f.identity !== STATUS.CAMERA_ERROR) lines.push(f.mask);
+      if (!f.spoof && !spoofed && f.mask !== STATUS.NOT_CLEAR && f.identity !== STATUS.NOT_CLEAR && f.identity !== STATUS.AI_UNAVAILABLE && f.identity !== STATUS.CAMERA_ERROR) lines.push(f.mask);
+      if (f.identity === STATUS.NOT_CLEAR && f.reasons && f.reasons.length) lines.push(f.reasons.slice(0, 2).join(", ").toUpperCase());
+      else if (!f.live && !f.spoof && !spoofed && f.liveChallenge) lines.push("ACTION " + ((f.challengeStep || 0) + 1) + "/3: " + (pShort[f.liveChallenge] || "MOVE"));
       const [x, y] = box(f.bbox, color, f.identity !== STATUS.RECOGNIZED && f.identity !== STATUS.UNKNOWN);
       label(x, y, lines, color);
+      const en = face() && face().enrolledCount ? face().enrolledCount() : 0;
+      if (en > 0 && !f.spoof && !spoofed && (f.identity === STATUS.UNKNOWN || (f.identity === STATUS.UNVERIFIED && !f.possible && (f.identityVotes || 0) >= 3))) {
+        window.dispatchEvent(new CustomEvent("defenx-face-unknown-alert", { detail: { trackId: f.id, bbox: f.bbox, confidence: f.identityConfidence, mask: f.mask, enrolledCount: en } }));
+      }
       for (const category of f.alerts) {
         if (category === "spoof_suspected" && spoofed) {
           offer({ category, trackId: "f" + f.id, live: false, confidence: 0.6, status: STATUS.SPOOF, subject: "SPOOF" });
@@ -277,6 +315,7 @@
         });
       }
     }
+    window.dispatchEvent(new CustomEvent("defenx-face-alert-tick", { detail: { activeIds: activeFaceIds } }));
     counts.confidence = confN ? confSum / confN : 0;
     if (browserSync()) browserSync().publish({ width: d.width, height: d.height, detections: syncDetections, faces: syncFaces });
     return counts;
@@ -302,35 +341,15 @@
     if (timer) clearTimeout(timer);
     if (running && !paused) timer = window.setTimeout(tick, Math.max(20, delay));
   }
-  async function tick() {
-    if (!running || paused || busy || (browserSync() && !browserSync().owns())) return;
+  function tick() {
+    if (!running || paused || (browserSync() && !browserSync().owns())) return;
     if (document.hidden) return schedule(1200);
     if (!sourceReady(source)) { releaseVisionOwner(); clearAll(); setState("waiting", "WAITING FOR LIVE CAMERA FRAMES"); return schedule(900); }
     const now = performance.now();
     const token = frameToken(source);
-    if (token !== null && token === lastToken && now - lastWorkAt < 2500) { stats.skippedFrames++; return schedule(120); }
-    busy = true;
     try {
       checkReadable(source);
-      const f = face(), faceOn = !!(f && !faceBroken && f.active());
-      const objOn = !!model;
-      let ran = false;
-      if (faceOn && now >= nextFace) {
-        const ms = await runFaces(now);
-        nextFace = performance.now() + Math.max(FACE_DELAY, ms * 1.3);
-        ran = true;
-      } else if (objOn && now >= nextObj) {
-        await runObjects(now);
-        nextObj = performance.now() + Math.max(OBJECT_DELAY, objMs * 2);
-        ran = true;
-      }
-      if (ran) { lastToken = token; lastWorkAt = now; stats.cycles++; refreshView(performance.now()); }
-      failures = 0;
-      const due = Math.min(faceOn ? nextFace : Infinity, objOn ? nextObj : Infinity);
-      busy = false;
-      schedule(ran ? 25 : Math.min(250, due - performance.now()));
     } catch (error) {
-      busy = false;
       const message = String(error && error.message || error);
       const cors = /taint|cross.origin|securityerror/i.test(message);
       if (!cors && ++failures < 3) return schedule(1000 * failures);
@@ -338,7 +357,72 @@
       clearAll();
       releaseVisionOwner();
       setState("error", cors ? "CAMERA CORS BLOCKS AI • ENABLE CAMERA CORS" : "AI DETECTION UNAVAILABLE • CHECK CAMERA / MODEL");
+      return;
     }
+
+    const f = face(), faceOn = !!(f && !faceBroken && f.active());
+    const objOn = !!model;
+    const faceFresh = token === null || token !== lastFaceToken || now - lastFaceWorkAt >= 1200;
+    const objFresh = token === null || token !== lastObjToken || now - lastObjWorkAt >= 2500;
+    if (!faceFresh && !objFresh) { stats.skippedFrames++; return schedule(180); }
+    const gen = sourceGeneration;
+
+    // Face recognition runs off-thread in the OpenCV WASM worker, so never let slow
+    // TF.js object detection block or starve live face recognition.
+    if (faceOn && !faceBusy && now >= nextFace && faceFresh) {
+      faceBusy = true;
+      runFaces(now).then(ms => {
+        if (gen !== sourceGeneration) return;
+        nextFace = performance.now() + Math.max(FACE_DELAY, ms * 1.3);
+        lastFaceToken = token;
+        lastFaceWorkAt = now;
+        stats.cycles++;
+        failures = 0;
+        if (running && !paused) refreshView(performance.now());
+      }).catch(error => {
+        if (gen !== sourceGeneration) return;
+        const message = String(error && error.message || error);
+        if (/taint|cross.origin|securityerror/i.test(message)) {
+          running = false; clearAll(); releaseVisionOwner();
+          setState("error", "CAMERA CORS BLOCKS AI • ENABLE CAMERA CORS");
+        }
+      }).finally(() => {
+        faceBusy = false;
+        if (running && !paused) schedule(25);
+      });
+    }
+
+    if (objOn && !objBusy && now >= nextObj && objFresh) {
+      objBusy = true;
+      runObjects(now).then(() => {
+        if (gen !== sourceGeneration) return;
+        nextObj = performance.now() + Math.max(OBJECT_DELAY, objMs * 2);
+        if (minObjDelay > OBJECT_DELAY || objMs > 900) nextObj = Math.max(nextObj, performance.now() + Math.max(minObjDelay, objMs * 3));
+        lastObjToken = token;
+        lastObjWorkAt = now;
+        stats.cycles++;
+        failures = 0;
+        if (running && !paused) refreshView(performance.now());
+      }).catch(error => {
+        if (gen !== sourceGeneration) return;
+        const message = String(error && error.message || error);
+        if (/taint|cross.origin|securityerror/i.test(message)) {
+          running = false; clearAll(); releaseVisionOwner();
+          setState("error", "CAMERA CORS BLOCKS AI • ENABLE CAMERA CORS");
+        } else {
+          nextObj = performance.now() + 2500;
+        }
+      }).finally(() => {
+        objBusy = false;
+        if (running && !paused) schedule(40);
+      });
+    }
+
+    const due = Math.min(
+      faceOn && !faceBusy ? nextFace : Infinity,
+      objOn && !objBusy ? nextObj : Infinity
+    );
+    schedule(Math.min(200, Math.max(40, due - performance.now())));
   }
 
   function claimVisionOwner() { return !browserSync() || browserSync().claim(); }
@@ -351,22 +435,33 @@
     if (!claimVisionOwner()) { running = false; if (timer) clearTimeout(timer); setState("waiting", "CHECKING FOR ANOTHER ACTIVE SCANNER"); return; }
     try {
       checkReadable(source);
+      // Mark running before dispatching defenx-camera-live so listeners can never recurse into startDetection.
+      running = true;
       window.dispatchEvent(new Event("defenx-camera-live"));
       const f = face();
       if (f) f.boot();
-      // Start frame analysis now; it must not wait for the separate object model download.
-      running = true;
+      // Start frame analysis now; never block face recognition on the separate object model download.
       toggle.disabled = false;
       toggle.textContent = "PAUSE AI";
-      nextObj = nextFace = 0;
+      nextFace = 0;
+      nextObj = performance.now() + 5000;
       schedule(0);
-      try { await ensureModel(); objectModelFailed = false; }
-      catch (error) {
-        if (/taint|cross.origin|securityerror/i.test(String(error && error.message || error))) throw error;
-        objectModelFailed = true; // face analysis keeps running if COCO-SSD is unavailable
-        if (!f) throw error;
-      }
-      if (paused || !sourceReady(source)) { running = false; if (timer) clearTimeout(timer); return; }
+      if (objBootTimer) clearTimeout(objBootTimer);
+      // Let YuNet + SFace boot and deliver an immediate face verdict before loading
+      // the heavier TF.js COCO-SSD object model on the main thread.
+      objBootTimer = window.setTimeout(async () => {
+        objBootTimer = 0;
+        if (!running || paused || !sourceReady(source)) return;
+        try { await ensureModel(); objectModelFailed = false; if (running && !paused) schedule(40); }
+        catch (error) {
+          if (/taint|cross.origin|securityerror/i.test(String(error && error.message || error))) {
+            running = false; if (timer) clearTimeout(timer); releaseVisionOwner();
+            setState("error", "CAMERA CORS BLOCKS AI • ENABLE CAMERA CORS");
+            return;
+          }
+          objectModelFailed = true; // face analysis keeps running if COCO-SSD is unavailable
+        }
+      }, 4500);
     } catch (error) {
       running = false;
       if (timer) clearTimeout(timer);
@@ -377,15 +472,16 @@
   }
   function onSourceReady() { if (!paused) { setState("loading", "LIVE CAMERA FOUND • STARTING AI"); startDetection(); } }
   function onSourceError() {
-    running = false; if (timer) clearTimeout(timer);
+    running = false; if (timer) clearTimeout(timer); if (objBootTimer) { clearTimeout(objBootTimer); objBootTimer = 0; }
     releaseVisionOwner(); clearAll(); setState("error", "CAMERA STREAM ERROR • AI PAUSED");
     offer({ category: "camera_failure", trackId: "camera", status: "CAMERA ERROR", confidence: 1, subject: "CAMERA" });
   }
   function findSource() {
     const element = document.getElementById("roverRealCamera");
     if (!element || element === source) return;
-    source = element; sourceGeneration += 1; corsCheckedFor = null; lastToken = null; running = false; busy = false; faceFails = 0; faceBroken = false;
+    source = element; sourceGeneration += 1; corsCheckedFor = null; lastFaceToken = null; lastObjToken = null; running = false; faceBusy = false; objBusy = false; faceFails = 0; faceBroken = false;
     if (timer) clearTimeout(timer);
+    if (objBootTimer) { clearTimeout(objBootTimer); objBootTimer = 0; }
     clearAll();
     if (element.tagName === "IFRAME") { setState("unsupported", "EMBEDDED CAMERA • USE DIRECT MJPEG / VIDEO STREAM"); return; }
     if ((element.tagName !== "IMG" && element.tagName !== "VIDEO") || element.dataset.defenxLiveStream !== "1") { setState("waiting", "WAITING FOR LIVE CAMERA STREAM"); return; }
@@ -419,7 +515,17 @@
     running = false; if (timer) clearTimeout(timer); clearAll();
     setState("waiting", detail.reason || "AI SCANNING ON ANOTHER AUTHENTICATED DEVICE");
   });
-  window.addEventListener("resize", () => { if (running && source) render(performance.now()); });
+  window.addEventListener("defenx-face-ready", () => {
+    nextFace = 0;
+    lastFaceToken = null;
+    if (running && !paused && !faceBusy) schedule(0);
+    else if (!running && !paused && sourceReady(source)) startDetection();
+  });
+  window.addEventListener("defenx-camera-frames-ready", () => {
+    findSource();
+    if (!running && !paused && sourceReady(source)) startDetection();
+  });
+  window.addEventListener("resize", () => { cachedHostW = 0; cachedHostH = 0; if (running && source) render(performance.now()); }, { passive: true });
   window.addEventListener("pagehide", () => { running = false; if (timer) clearTimeout(timer); releaseVisionOwner(); });
   window.addEventListener("pageshow", () => { if (!paused && sourceReady(source) && !running) startDetection(); });
 

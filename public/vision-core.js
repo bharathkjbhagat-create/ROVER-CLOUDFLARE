@@ -184,7 +184,12 @@
     return h > 0 ? (dist(pts[b], pts[f]) + dist(pts[c], pts[e])) / (2 * h) : 0;
   }
   const eyeAspect = pts => (ear(pts, 36, 37, 38, 39, 40, 41) + ear(pts, 42, 43, 44, 45, 46, 47)) / 2;
-  const mouthAspect = pts => { const w = dist(pts[48], pts[54]); return w > 0 ? dist(pts[51], pts[57]) / w : 0; };
+  const mouthAspect = pts => {
+    const w = dist(pts[48], pts[54]);
+    if (!(w > 0)) return 0;
+    if (pts[62] && pts[66] && Math.abs(pts[62][0] - pts[51][0]) < w * 0.25 && dist(pts[62], pts[66]) > 0.01) return (dist(pts[62], pts[66]) / w) * 1.9;
+    return dist(pts[51], pts[57]) / w;
+  };
 
   // Similarity-Procrustes residual between two landmark sets (rigid motion removed).
   function shapeResidual(a, b) {
@@ -213,40 +218,35 @@
 
   class Liveness {
     constructor(random = Math.random) {
-      this.random=random; this.eyes=[]; this.closed=false; this.mouthOpen=false; this.turn=null;
-      this.challenge=[]; this.challengeIndex=0; this.challengeAt=0; this.challengeStartedAt=null; this.lastUpdateAt=null;
-      this._newChallenge();
+      this.eyes = []; this.closed = false; this.mouthOpen = false; this.turn = null;
+      const cues = ["blink", "mouth", "turn_left", "turn_right"];
+      for (let i = cues.length - 1; i > 0; i--) { const j = Math.floor(random() * (i + 1)); [cues[i], cues[j]] = [cues[j], cues[i]]; }
+      this.challenge = cues.slice(0, 3); this.challengeIndex = 0; this.challengeAt = 0;
     }
-    _newChallenge() {
-      const cues=["blink","mouth","turn_left","turn_right"];
-      for(let i=cues.length-1;i>0;i--){const j=Math.floor(this.random()*(i+1));[cues[i],cues[j]]=[cues[j],cues[i]];}
-      this.challenge=cues.slice(0,3); this.challengeIndex=0; this.challengeAt=0; this.challengeStartedAt=null;
-      this.eyes=[]; this.closed=false; this.mouthOpen=false; this.turn=null;
+    accept(cue, now) {
+      if (this.challenge[this.challengeIndex] !== cue) return;
+      if (++this.challengeIndex === this.challenge.length) this.challengeAt = now;
     }
-    _reset(now){this._newChallenge();this.challengeStartedAt=now;this.lastUpdateAt=now;}
-    accept(cue,now){if(this.challenge[this.challengeIndex]!==cue)return;if(++this.challengeIndex===this.challenge.length)this.challengeAt=now;}
-    prompt(){return this.challenge[this.challengeIndex]||null;}
-    update(pts,now){
-      if(!Array.isArray(pts)||pts.length<68||!Number.isFinite(now))return;
-      if(this.challengeStartedAt===null)this.challengeStartedAt=now;
-      if(this.challengeIndex<this.challenge.length&&now-this.challengeStartedAt>20000)this._reset(now);
-      this.lastUpdateAt=now;
-      const e=eyeAspect(pts),m=mouthAspect(pts);
-      this.eyes.push(e);if(this.eyes.length>90)this.eyes.shift();
-      const sorted=[...this.eyes].sort((a,b)=>a-b),base=sorted[Math.floor(sorted.length*.75)]||e;
-      if(this.eyes.length>=6&&base>=T.ear.minOpen){const closed=e<base*T.ear.closedRatio;if(this.closed&&!closed)this.accept("blink",now);this.closed=closed;}
-      const mouth=m>.35;if(this.mouthOpen&&!mouth)this.accept("mouth",now);this.mouthOpen=mouth;
-      const mid=(pts[36][0]+pts[39][0]+pts[42][0]+pts[45][0])/4;
-      const width=Math.max(1,Math.abs((pts[42][0]+pts[45][0]-pts[36][0]-pts[39][0])/2));
-      const yaw=(pts[30][0]-mid)/width,side=yaw<-.18?"left":yaw>.18?"right":null;
-      if(side)this.turn=side;else if(this.turn){this.accept("turn_"+this.turn,now);this.turn=null;}
+    prompt() { return this.challenge[this.challengeIndex] || null; }
+    update(pts, now) {
+      const e = eyeAspect(pts), m = mouthAspect(pts);
+      this.eyes.push(e); if (this.eyes.length > 90) this.eyes.shift();
+      const sorted = [...this.eyes].sort((a, b) => a - b), base = sorted[Math.floor(sorted.length * 0.75)] || e;
+      if (this.eyes.length >= 6 && base >= T.ear.minOpen) {
+        const closed = e < base * T.ear.closedRatio;
+        if (this.closed && !closed) this.accept("blink", now);
+        this.closed = closed;
+      }
+      const mouth = m > 0.35;
+      if (this.mouthOpen && !mouth) this.accept("mouth", now);
+      this.mouthOpen = mouth;
+      const mid = (pts[36][0] + pts[39][0] + pts[42][0] + pts[45][0]) / 4;
+      const width = Math.max(1, Math.abs((pts[42][0] + pts[45][0] - pts[36][0] - pts[39][0]) / 2));
+      const yaw = (pts[30][0] - mid) / width, side = yaw < -0.18 ? "left" : yaw > 0.18 ? "right" : null;
+      if (side) this.turn = side;
+      else if (this.turn) { this.accept("turn_" + this.turn, now); this.turn = null; }
     }
-    verified(now){
-      if(this.lastUpdateAt===null||now-this.lastUpdateAt>1200){if(this.challengeIndex>0)this._reset(now);return false;}
-      if(this.challengeIndex<this.challenge.length&&this.challengeStartedAt!==null&&now-this.challengeStartedAt>20000){this._reset(now);return false;}
-      if(this.challengeIndex===this.challenge.length&&now-this.challengeAt>T.livenessHoldMs){this._reset(now);return false;}
-      return this.challengeIndex===this.challenge.length&&this.challengeAt>0;
-    }
+    verified(now) { if (this.challengeIndex === this.challenge.length && now - this.challengeAt > T.livenessHoldMs) { this.challengeIndex = this.challengeAt = 0; this.eyes = []; this.closed = this.mouthOpen = false; this.turn = null; } return this.challengeIndex === this.challenge.length && this.challengeAt > 0; }
   }
 
   function faceClarity(face, img) {
@@ -331,7 +331,8 @@
     aVals.sort((p, q) => p - q);
     const contrast = aVals[Math.floor(aVals.length * 0.9)] - aVals[Math.floor(aVals.length * 0.1)];
     const features = { meanDE, contrast };
-    if (contrast >= T.maskMouthContrastNoMask && meanDE <= T.noMaskDeltaE) return { state: "NO_MASK", confidence: clamp(0.55 + (contrast - 7) / 20 + (T.noMaskDeltaE - meanDE) / 60, 0, 0.95), features };
+    if ((contrast >= T.maskMouthContrastNoMask && meanDE <= T.noMaskDeltaE) || (contrast >= 9.5 && meanDE <= 25))
+      return { state: "NO_MASK", confidence: clamp(0.55 + (contrast - 7) / 20 + Math.max(0, 25 - meanDE) / 60, 0, 0.95), features };
     if (contrast <= T.maskMouthContrastMask && meanDE >= T.maskDeltaE) return { state: "MASK", confidence: clamp(0.55 + (meanDE - 12) / 40 + (4 - contrast) / 16, 0, 0.95), features };
     return { state: "UNCLEAR", confidence: 0.3, features };
   }

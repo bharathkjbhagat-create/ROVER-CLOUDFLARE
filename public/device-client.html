@@ -9,10 +9,9 @@ button{background:#122536;border:1px solid #294354;color:var(--text);border-radi
 .pill{display:inline-block;padding:3px 10px;border-radius:99px;border:1px solid var(--line);font-size:12px;font-weight:700}.ok{color:var(--accent);border-color:var(--accent)}.warn{color:var(--warn);border-color:var(--warn)}.bad{color:var(--danger);border-color:var(--danger)}
 .peer{padding:6px 0;border-bottom:1px solid var(--line);font-size:13px}pre{white-space:pre-wrap;font-size:11px;color:var(--muted);max-height:160px;overflow:auto;margin:0}small{color:var(--muted)}
 </style></head><body>
-<div class="card"><h1>DEFENX DEVICE CLIENT</h1><small>Registers this phone as a real device. Create the device in the dashboard (Fleet panel) and paste its ID and one-time secret. The secret stays in this browser tab unless you tick Remember.</small>
+<div class="card"><h1>DEFENX DEVICE CLIENT</h1><small>Registers this phone as a real device. Create the device in the dashboard (Fleet panel) and paste its ID and one-time secret. The secret is kept in memory only and never written to browser storage.</small>
 <label>Device ID<input id="deviceId" autocomplete="off" autocapitalize="characters" placeholder="PHONE-01"></label>
 <label>Device secret<input id="secret" type="password" autocomplete="off" placeholder="64 hex characters"></label>
-<label><input id="remember" type="checkbox" style="width:auto"> Remember on this device (stored unencrypted in browser storage)</label>
 <button id="startBtn">START</button><button id="stopBtn" disabled>STOP</button> <span id="state" class="pill">STOPPED</span></div>
 <div class="card"><small>GPS</small> <b id="gps">waiting…</b><br><small>Queued offline events</small> <b id="queued">0</b>
 <div style="margin-top:8px"><select id="facing"><option value="environment">Rear camera</option><option value="user">Front camera</option></select><button id="camBtn">TOGGLE CAMERA STATUS</button> <small id="cam">Camera status: off</small></div></div>

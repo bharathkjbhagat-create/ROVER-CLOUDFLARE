@@ -7,7 +7,8 @@ self.addEventListener("push",event=>{
 });
 self.addEventListener("notificationclick",event=>{
   event.notification.close();
-  const url=event.notification.data&&event.notification.data.url||"/";
+  const raw=event.notification.data&&event.notification.data.url;
+  const url=typeof raw==="string"&&raw.startsWith("/")&&!raw.startsWith("//")?raw:"/";
   event.waitUntil(clients.matchAll({type:"window",includeUncontrolled:true}).then(list=>{
     for(const c of list){if("focus" in c){c.focus();if("navigate" in c)c.navigate(url);return;}}
     if(clients.openWindow)return clients.openWindow(url);

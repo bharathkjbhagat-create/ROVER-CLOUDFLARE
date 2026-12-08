@@ -36,9 +36,11 @@
         a.start();
         await a.whenReady(30000);
         if (!a.ready()) throw new Error("The licensed local SFace model did not become ready");
-        await maybeLoadMediaPipe(a);
-        if (!mediaPipe) throw new Error("The licensed local face landmark model did not become ready");
         modelReady = true;
+        // Only load MediaPipe FaceLandmarker on the main thread when 3-Step Liveness is selected.
+        // Instant Scan uses the off-thread YuNet + SFace Web Worker with zero main-thread WebGL stalls.
+        if (a.scanMode && a.scanMode() === "challenge") void maybeLoadMediaPipe(a);
+        try { window.dispatchEvent(new CustomEvent("defenx-face-ready")); } catch (_) {}
         return true;
       })().catch(error => { modelPromise = null; throw error; });
     }
@@ -72,8 +74,9 @@
             return true;
           }
 
-          const transient = response.status === 0 || response.status === 408
-            || response.status === 429 || response.status >= 500;
+          const permanentlyUnavailable = response.status === 503 && data && data.storage === "unavailable";
+          const transient = !permanentlyUnavailable && (response.status === 0 || response.status === 408
+            || response.status === 429 || response.status >= 500);
           if (!transient || attempt === retryDelays.length) {
             enrolled = [];
             storageMode = "none";
@@ -123,15 +126,40 @@
     }
     return null;
   }
-  let mediaPipe = null, mediaPipeTried = false;
+  let mediaPipe = null, mediaPipeTried = false, livenessTimer = 0;
   async function maybeLoadMediaPipe(a) {
-    const cfg = a && a.config() && a.config().liveness.mediapipe;
+    if (!a || (a.scanMode && a.scanMode() !== "challenge")) return;
+    const cfg = a.config() && a.config().liveness.mediapipe;
     if (mediaPipeTried || !cfg || !cfg.enabled) return;
     mediaPipeTried = true;
-    try { const m = await import("/arcface/face-liveness.js?v=20261206-sface-01"); mediaPipe = await m.createMediaPipeLandmarker(cfg); } catch (_) { mediaPipe = null; }
+    try { const m = await import("/arcface/face-liveness.js?v=20261206-sface-02"); mediaPipe = await m.createMediaPipeLandmarker(cfg); } catch (_) { mediaPipe = null; }
     if (!mediaPipe) mediaPipeTried = false;
   }
   const arc = () => window.DEFENX_ARCFACE;
+
+  function stopLivenessLoop() {
+    if (livenessTimer) { clearInterval(livenessTimer); livenessTimer = 0; }
+  }
+  function startLivenessLoop() {
+    if (livenessTimer) return;
+    livenessTimer = setInterval(() => {
+      if (!active() || !mediaPipe || document.hidden) return;
+      const source = $("roverRealCamera"), a = arc(), pipe = a && a.pipeline();
+      if (!source || source.tagName !== "VIDEO" || source.readyState < 2 || !source.videoWidth || !pipe || !pipe.active.length) return;
+      const now = performance.now(), scale = 1 / (a.scale() || 1), minW = a.config().quality.minFaceWidth;
+      for (const tr of pipe.active) {
+        const d = pipe.data(tr), bb = d.box;
+        if (!bb || d.live.verified(now) || !pipe.needsLandmarks(tr, now)) continue;
+        const xywh = [bb[0] * scale, bb[1] * scale, (bb[2] - bb[0]) * scale, (bb[3] - bb[1]) * scale];
+        if (xywh[2] < minW) continue;
+        try {
+          const pts = mediaPipe.landmarksFor(source, [xywh[0], xywh[1], xywh[0] + xywh[2], xywh[1] + xywh[3]], now);
+          if (pts) pipe.feedLandmarks(tr.id, pts, now);
+        } catch (_) {}
+        break;
+      }
+    }, 90);
+  }
 
   /* ctx: { source, now, frame(): {img, scale}, isSpoofed(box): string|null }  ->  array of face results */
   async function process(ctx) {
@@ -156,14 +184,15 @@
     }
   }
   async function processPipeline(ctx, a) {
-    const { source, now } = ctx, pipe = a.pipeline(), started = performance.now();
-    await maybeLoadMediaPipe(a);
+    const { source, now } = ctx, pipe = a.pipeline();
+    if (a.scanMode && a.scanMode() === "challenge") void maybeLoadMediaPipe(a);
     const r = await a.analyzeFrame(source, now);
     flushEvents(pipe);
     if (document.getElementById("roverRealCamera") !== source || !active()) return lastFaces;
     if (!r) return lastFaces; // frame dropped / stale / failed: the previous results age out on their own
-    const frame = ctx.frame(), scale = 1 / r.k, L = a.config().liveness;
-    let landmarkBudget = 1;
+    const scale = 1 / r.k, L = a.config().liveness;
+    let frame = null;
+    let landmarkBudget = mediaPipe ? 1 : 0;
     for (const tr of pipe.active) {
       const d = pipe.data(tr), bb = d.box, xywh = [bb[0] * scale, bb[1] * scale, (bb[2] - bb[0]) * scale, (bb[3] - bb[1]) * scale];
       if (landmarkBudget > 0 && xywh[2] >= a.config().quality.minFaceWidth && pipe.needsLandmarks(tr, now)) {
@@ -172,10 +201,13 @@
           const pts = await landmarksFor(source, xywh, now);
           if (pts) {
             pipe.feedLandmarks(tr.id, pts, now);
-            if (frame && d.quality.clear && now - d.maskAt >= L.maskIntervalMs) {
+            if (d.quality.clear && now - d.maskAt >= L.maskIntervalMs) {
               d.maskAt = now;
-              const sc = frame.scale;
-              pipe.setMask(tr.id, core.maskAnalysis(frame.img, pts.map(p => [p[0] * sc, p[1] * sc])));
+              if (!frame) frame = ctx.frame();
+              if (frame) {
+                const sc = frame.scale;
+                pipe.setMask(tr.id, core.maskAnalysis(frame.img, pts.map(p => [p[0] * sc, p[1] * sc])));
+              }
             }
           }
         } catch (_) { /* landmarks are supporting evidence only */ }
@@ -194,17 +226,140 @@
       f.bbox[1] + f.bbox[3] / 2 >= box[1] && f.bbox[1] + f.bbox[3] / 2 <= box[1] + box[3]);
   }
 
+  /* ---------------- live camera verdict HUD banner ---------------- */
+  let liveBanner = null, modeBtn = null;
+  function ensureBannerStyle() {
+    if (document.getElementById("defenxFaceHudStyle")) return;
+    const st = document.createElement("style");
+    st.id = "defenxFaceHudStyle";
+    st.textContent = [
+      ".defenx-face-hud{position:absolute;top:12px;left:50%;transform:translateX(-50%);z-index:16;max-width:calc(100% - 28px);padding:8px 14px;border-radius:10px;font:800 12px/1.25 Inter,system-ui,sans-serif;letter-spacing:.4px;text-align:center;border:1.5px solid rgba(148,163,184,.45);background:rgba(6,14,24,.94);color:#e6f1fa;box-shadow:0 8px 20px rgba(0,0,0,.4);pointer-events:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}",
+      ".defenx-face-hud[hidden]{display:none!important}",
+      ".defenx-face-hud[data-kind='recognized']{border-color:#2ee69d;background:rgba(6,38,26,.94);color:#b9ffdf}",
+      ".defenx-face-hud[data-kind='unknown']{border-color:#ff4d5a;background:rgba(56,10,18,.95);color:#ffd0d5}",
+      ".defenx-face-hud[data-kind='spoof']{border-color:#ff8a3d;background:rgba(58,24,8,.95);color:#ffe0c2}",
+      ".defenx-face-hud[data-kind='unclear']{border-color:#fbbf24;background:rgba(46,32,6,.94);color:#fef08a}",
+      ".defenx-face-hud[data-kind='scanning']{border-color:rgba(56,189,248,.55);background:rgba(7,20,34,.92);color:#bae6fd}"
+    ].join("");
+    document.head.appendChild(st);
+  }
+  function setBanner(kind, text, show) {
+    if (!liveBanner) return;
+    if (!show) { if (!liveBanner.hidden) liveBanner.hidden = true; return; }
+    if (liveBanner.dataset.kind !== kind) liveBanner.dataset.kind = kind;
+    if (liveBanner.textContent !== text) liveBanner.textContent = text;
+    if (liveBanner.hidden) liveBanner.hidden = false;
+  }
+  function updateLiveBanner(results) {
+    const vp = $("cameraViewport");
+    if (!vp) return;
+    const activeCam = !demoMode && sourceOk() && wanted && storageMode === "server";
+    if (!activeCam) {
+      if (liveBanner && !liveBanner.hidden) liveBanner.hidden = true;
+      return;
+    }
+    if (!liveBanner || !liveBanner.isConnected) {
+      ensureBannerStyle();
+      liveBanner = document.createElement("div");
+      liveBanner.id = "faceLiveBanner";
+      liveBanner.className = "defenx-face-hud";
+      liveBanner.setAttribute("role", "status");
+      liveBanner.setAttribute("aria-live", "polite");
+      liveBanner.hidden = true;
+      vp.appendChild(liveBanner);
+    }
+    if (!modelReady) {
+      setBanner("scanning", "LOADING FACE RECOGNITION ENGINE…", true);
+      return;
+    }
+    const list = Array.isArray(results) ? results : lastFaces;
+    if (!list.length) {
+      setBanner("scanning", enrolled.length
+        ? "SCANNING FOR FACE • " + enrolled.length + " ENROLLED"
+        : "SCANNING FOR FACE • NO PROFILES ENROLLED YET", true);
+      return;
+    }
+    const primary = list.find(f => f.identity === STATUS.RECOGNIZED)
+      || list.find(f => f.identity === STATUS.UNKNOWN)
+      || list.find(f => f.identity === STATUS.SPOOF || f.spoof)
+      || list[0];
+    if (primary.identity === STATUS.RECOGNIZED) {
+      setBanner("recognized", "RECOGNIZED • " + primary.name + " (" + Math.round((primary.identityConfidence || 0) * 100) + "% MATCH)", true);
+    } else if (primary.identity === STATUS.SPOOF || primary.spoof) {
+      setBanner("spoof", "SPOOF / PHOTO DETECTED • NOT LIVE", true);
+    } else if (primary.identity === STATUS.UNKNOWN) {
+      setBanner("unknown", enrolled.length
+        ? "UNKNOWN PERSON • NOT RECOGNIZED"
+        : "UNKNOWN PERSON • ENROLL YOUR FACE FIRST", true);
+    } else if (primary.identity === STATUS.NOT_CLEAR) {
+      const why = (primary.reasons && primary.reasons[0]) ? " • " + String(primary.reasons[0]).toUpperCase() : "";
+      setBanner("unclear", "FACE NOT CLEAR" + why, true);
+    } else {
+      const hint = primary.possible ? "MATCHING " + primary.possible + "…" : "IDENTIFYING FACE…";
+      setBanner("scanning", hint, true);
+    }
+  }
+
+  function mountFaceQuickControls() {
+    if (!bar || $("faceModeToggleBtn")) return;
+    modeBtn = document.createElement("button");
+    modeBtn.type = "button";
+    modeBtn.id = "faceModeToggleBtn";
+    modeBtn.className = "mini";
+    const syncModeBtn = () => {
+      const a = arc();
+      const mode = a && a.scanMode ? a.scanMode() : "instant";
+      modeBtn.textContent = mode === "challenge" ? "MODE: 3-STEP" : "MODE: INSTANT";
+      modeBtn.title = mode === "challenge"
+        ? "Strict 3-step live action check required before verdict (click to switch to Instant Scan)"
+        : "Immediate recognition & unknown verdict on camera start (click to switch to 3-Step Liveness)";
+    };
+    modeBtn.addEventListener("click", () => {
+      const a = arc();
+      if (!a || !a.setScanMode) return;
+      const next = a.scanMode() === "challenge" ? "instant" : "challenge";
+      a.setScanMode(next);
+      if (next === "challenge") void maybeLoadMediaPipe(a);
+      reset();
+      syncModeBtn();
+      refreshBar();
+    });
+    const enrollBtn = document.createElement("button");
+    enrollBtn.type = "button";
+    enrollBtn.id = "faceQuickEnrollBtn";
+    enrollBtn.className = "mini";
+    enrollBtn.textContent = "ENROLL FACE";
+    enrollBtn.title = "Enroll a consented face from your live camera or a photo";
+    enrollBtn.addEventListener("click", () => {
+      const openBtn = $("adminBtn") || document.querySelector(".navItem[data-action='users']");
+      if (openBtn) openBtn.click();
+      else {
+        const modal = $("adminModal");
+        if (modal) modal.classList.remove("hidden");
+      }
+      setTimeout(() => { $("faceTabBtn")?.click(); }, 100);
+    });
+    toggle.insertAdjacentElement("afterend", modeBtn);
+    modeBtn.insertAdjacentElement("afterend", enrollBtn);
+    syncModeBtn();
+  }
+
   /* ---------------- status UI ---------------- */
   let state = "waiting";
-  function setCount(n) { count.textContent = String(n); }
+  function setCount(n) { const s = String(n); if (count.textContent !== s) count.textContent = s; }
   function sourceOk() { const n = $("roverRealCamera"); return !!(n && n.dataset.defenxLiveStream === "1" && (n.tagName === "VIDEO" || n.tagName === "IMG")); }
   function setState(next, message) {
-    state = next; bar.dataset.state = next; status.textContent = message;
-    toggle.textContent = wanted ? "STOP FACE ID" : "START FACE ID";
-    toggle.disabled = demoMode || storageMode !== "server" || next === "loading" || !sourceOk();
+    state = next;
+    if (bar.dataset.state !== next) bar.dataset.state = next;
+    if (status.textContent !== message) status.textContent = message;
+    const tLabel = wanted ? "STOP FACE ID" : "START FACE ID";
+    if (toggle.textContent !== tLabel) toggle.textContent = tLabel;
+    const dis = demoMode || storageMode !== "server" || next === "loading" || !sourceOk();
+    if (toggle.disabled !== dis) toggle.disabled = dis;
   }
   const faceStatusRows = new Map();
   function renderList(results) {
+    updateLiveBanner(results);
     if (!list) return;
     const seen = new Set();
     for (const f of results) {
@@ -216,12 +371,18 @@
         row.append(document.createElement("b"), document.createElement("span"));
         faceStatusRows.set(key, row);
       }
-      const idLine = f.identity === STATUS.RECOGNIZED ? STATUS.RECOGNIZED + " • " + f.name : f.identity;
-      const conf = f.identity === STATUS.RECOGNIZED || f.identity === STATUS.UNKNOWN ? " • " + Math.round(f.identityConfidence * 100) + "%" : "";
+      const idLine = f.identity === STATUS.RECOGNIZED
+        ? STATUS.RECOGNIZED + " • " + f.name
+        : (f.identity === STATUS.UNKNOWN && !enrolled.length ? "UNKNOWN • NO ENROLLED FACES" : f.identity);
+      const conf = f.identity === STATUS.RECOGNIZED || (f.identity === STATUS.UNKNOWN && enrolled.length)
+        ? " • " + Math.round(f.identityConfidence * 100) + "%"
+        : "";
       const promptLabel = { blink: "BLINK", mouth: "OPEN AND CLOSE MOUTH", turn_left: "TURN HEAD LEFT", turn_right: "TURN HEAD RIGHT" };
       const prompt = f.liveChallenge ? " • ACTION " + ((f.challengeStep || 0) + 1) + "/3: " + (promptLabel[f.liveChallenge] || "FOLLOW PROMPT") : "";
       const extra = (f.spoof ? " • " + STATUS.PHOTO : (f.reasons && f.reasons.length ? " • " + f.reasons.join(", ") : (f.identity === STATUS.UNVERIFIED && !f.live ? (f.possible ? " • MATCH: " + f.possible + " • confirm live action" : (f.identityVotes < 3 ? " • MATCHING FACE (" + (f.identityVotes || 0) + "/3)" : " • NO ENROLLED FACE MATCH")) : ""))) + prompt;
-      const maskText = f.mask + (f.mask === STATUS.NOT_CLEAR ? "" : " • " + Math.round(f.maskConfidence * 100) + "%");
+      const maskText = f.mask === STATUS.NOT_CLEAR && f.identity !== STATUS.NOT_CLEAR
+        ? (arc() && arc().scanMode && arc().scanMode() === "challenge" ? "MASK CHECKING" : "INSTANT SCAN")
+        : (f.mask + (f.mask === STATUS.NOT_CLEAR ? "" : " • " + Math.round(f.maskConfidence * 100) + "%"));
       row.children[0].textContent = idLine + conf;
       row.children[1].textContent = maskText + extra;
       // Reuse each tracked face's row to avoid rebuilding the admin UI on every camera frame.
@@ -233,21 +394,27 @@
     }
   }
   function refreshBar() {
-    if (demoMode) { setState("demo", "FACE ID DISABLED IN DEMO MODE"); return; }
-    if (storageMode !== "server") { setState("error", "ENCRYPTED ENROLLMENT STORAGE UNAVAILABLE • FACE ID DISABLED"); return; }
-    if (!sourceOk()) { setState("waiting", "WAITING FOR LIVE CAMERA"); return; }
-    if (!wanted) { setState("paused", "FACE ID STOPPED BY OPERATOR"); return; }
-    if (!modelReady) return;
-    const where = storageMode === "server" ? "encrypted server storage" : "unavailable";
+    if (modeBtn && arc() && arc().scanMode) {
+      const nextLabel = arc().scanMode() === "challenge" ? "MODE: 3-STEP" : "MODE: INSTANT";
+      if (modeBtn.textContent !== nextLabel) modeBtn.textContent = nextLabel;
+    }
+    if (demoMode) { setState("demo", "FACE ID DISABLED IN DEMO MODE"); updateLiveBanner([]); return; }
+    if (storageMode !== "server") { setState("error", "ENCRYPTED ENROLLMENT STORAGE UNAVAILABLE • FACE ID DISABLED"); updateLiveBanner([]); return; }
+    if (!sourceOk()) { setState("waiting", "WAITING FOR LIVE CAMERA"); updateLiveBanner([]); return; }
+    if (!wanted) { setState("paused", "FACE ID STOPPED BY OPERATOR"); updateLiveBanner([]); return; }
+    if (!modelReady) { updateLiveBanner([]); return; }
     const a = arc(), st = a ? a.state() : { status: "idle" };
+    const modeLabel = a && a.scanMode && a.scanMode() === "challenge" ? "3-STEP LIVENESS" : "INSTANT SCAN";
     const arcText = st.status === "ready"
-      ? (st.health === "ok" ? " • SFACE " + a.galleryCount() + "/" + enrolled.filter(e => e.sface).length + " • LIVE ACTION CHECK" : " • AI UNAVAILABLE")
+      ? (st.health === "ok" ? " • SFACE " + a.galleryCount() + "/" + enrolled.filter(e => e.sface).length + " • " + modeLabel : " • AI UNAVAILABLE")
       : st.status === "loading" ? " • SFACE LOADING" : "";
-    setState("active", "FACE ID LIVE • " + enrolled.length + " ENROLLED (" + where + ")" + arcText);
+    setState("active", "FACE ID LIVE • " + enrolled.length + " ENROLLED" + arcText);
+    updateLiveBanner(lastFaces);
   }
   async function bootModels() {
     if (demoMode || storageMode !== "server" || !wanted || modelReady || state === "loading") return;
     setState("loading", "PRELOADING FACE MODELS • FIRST USE");
+    updateLiveBanner([]);
     if (arc()) arc().start();
     try { await ensureModels(); refreshBar(); }
     catch (_) { modelReady = false; setState("error", "LOCAL FACE MODELS COULD NOT LOAD"); }
@@ -255,12 +422,13 @@
   toggle.addEventListener("click", () => {
     wanted = !wanted;
     try { localStorage.setItem(PREF, wanted ? "on" : "off"); } catch (_) {}
-    if (!wanted) { reset(); refreshBar(); } else { bootModels(); refreshBar(); }
+    if (!wanted) { reset(); refreshBar(); } else { refreshBar(); bootModels(); }
   });
   window.addEventListener("defenx-arcface-state", () => { loadEnrollments().then(() => { if (arc() && arc().ready() && !modelReady) bootModels(); refreshBar(); }); });
   window.DEFENX_FACE = {
     active, process, reset, liveFaceInside, ensureModels, boot: bootModels,
     refresh: refreshBar, stats, enrolledCount: () => enrolled.length,
+    sfaceCount: () => enrolled.filter(e => e.sface).length,
     reloadEnrollments: async () => { await loadEnrollments(); refreshBar(); },
     storageReady: () => storageMode === "server",
     get faces() { return lastFaces; }
@@ -367,20 +535,40 @@
       }
       $("faceEnrollName").value = ""; $("faceEnrollFile").value = ""; $("faceEnrollConsent").checked = false;
       await loadEnrollments(); refreshBar(); await renderEnrollList();
+      try { window.dispatchEvent(new CustomEvent("defenx-face-ready")); } catch (_) {}
       enrollMsg((same ? "Updated existing ID " + targetId : "Enrolled " + name) + " with SFace; prior ID and stored data preserved • " + templates.length + " encrypted face template(s).");
     } catch (error) { enrollMsg(error.message || "Enrollment failed.", true); }
     finally { button.disabled = false; }
   }
 
-  async function removeEnrollment(id) {
+  let pendingDeleteId = "", pendingDeleteUntil = 0;
+  async function removeEnrollment(id, btnEl) {
     const entry = enrolled.find(e => e.id === id);
-    if (storageMode !== "server" || !entry || !confirm("Remove " + entry.name + " and delete their stored photograph and face data?")) return;
+    if (storageMode !== "server" || !entry) return;
+    const now = Date.now();
+    if (pendingDeleteId !== id || now > pendingDeleteUntil) {
+      pendingDeleteId = id;
+      pendingDeleteUntil = now + 5000;
+      if (btnEl) btnEl.textContent = "CONFIRM REMOVE?";
+      enrollMsg("Click CONFIRM REMOVE? within 5 seconds to delete " + entry.name + "'s stored photograph and face data.");
+      setTimeout(() => {
+        if (pendingDeleteId === id && Date.now() >= pendingDeleteUntil) {
+          pendingDeleteId = "";
+          if (btnEl && btnEl.isConnected) btnEl.textContent = "REMOVE";
+        }
+      }, 5100);
+      return;
+    }
+    pendingDeleteId = "";
+    pendingDeleteUntil = 0;
     try {
       if (storageMode === "server") {
         const { response, data } = await fetchJson("/api/face-enrollments/" + encodeURIComponent(id), { method: "DELETE" });
         if (!response.ok || !data.ok) throw new Error(data.error || "Could not remove.");
       }
-      await loadEnrollments(); refreshBar(); await renderEnrollList(); enrollMsg("Removed " + entry.name + ".");
+      await loadEnrollments(); refreshBar(); await renderEnrollList();
+      try { window.dispatchEvent(new CustomEvent("defenx-face-ready")); } catch (_) {}
+      enrollMsg("Removed " + entry.name + ".");
     } catch (error) { enrollMsg(error.message || "Could not remove.", true); }
   }
   function bindEnrollmentUi() {
@@ -391,6 +579,7 @@
       others.forEach(id => $(id) && $(id).classList.add("hidden"));
       tab.classList.remove("hidden");
       await loadEnrollments(); await renderEnrollList();
+      if (storageMode === "server" && !modelReady) bootModels();
     });
     // other code paths (e.g. the alerts bell) also show the users/audit panels: keep exactly one visible
     others.forEach(id => { const el = $(id); if (el && window.MutationObserver) new MutationObserver(() => { if (!el.classList.contains("hidden")) tab.classList.add("hidden"); }).observe(el, { attributes: true, attributeFilter: ["class"] }); });
@@ -407,7 +596,7 @@
       c.getContext("2d").drawImage(video, 0, 0, c.width, c.height);
       enrollFromPhoto(c);
     });
-    $("faceEnrollList").addEventListener("click", e => { const b = e.target.closest("[data-del]"); if (b) removeEnrollment(b.dataset.del); });
+    $("faceEnrollList").addEventListener("click", e => { const b = e.target.closest("[data-del]"); if (b) removeEnrollment(b.dataset.del, b); });
     const closeBtn = document.querySelector('[data-close="adminModal"]');
     if (closeBtn) closeBtn.addEventListener("click", () => { thumbUrls.forEach(u => URL.revokeObjectURL(u)); thumbUrls = []; });
   }
@@ -422,22 +611,27 @@
       cameraStorageRetryStarted = true;
       loadEnrollments().then(available => {
         refreshBar();
-        if (available) bootModels();
+        if (available && sourceOk()) bootModels();
       });
       return;
     }
-    bootModels();
+    if (sourceOk()) bootModels();
   }
   const viewport = $("cameraViewport");
-  if (viewport && window.MutationObserver) new MutationObserver(onCameraChange).observe(viewport, { childList: true, subtree: true });
+  if (viewport && window.MutationObserver) {
+    new MutationObserver(() => {
+      if ($("roverRealCamera") !== lastNode) onCameraChange();
+    }).observe(viewport, { childList: true });
+  }
   window.addEventListener("defenx-camera-stream", e => {
     if (e.detail && e.detail.active) {
       const camera = $("roverRealCamera");
       if (camera) ["loadeddata", "playing"].forEach(type => camera.addEventListener(type, onCameraChange, { once: true }));
       onCameraChange();
-    } else { reset(); refreshBar(); }
+      startLivenessLoop();
+    } else { stopLivenessLoop(); reset(); refreshBar(); }
   });
-  window.addEventListener("defenx-camera-live", onCameraChange);
+  window.addEventListener("defenx-camera-live", () => { onCameraChange(); startLivenessLoop(); });
   window.addEventListener("defenx-face-profiles-changed", async () => {
     const tab = document.getElementById("faceTab");
     if (!document.hidden && tab && !tab.classList.contains("hidden")) {
@@ -445,7 +639,13 @@
     }
   });
   bindEnrollmentUi();
+  mountFaceQuickControls();
   refreshBar();
-  if (!demoMode) loadEnrollments().then(() => { refreshBar(); bootModels(); });
-  window.addEventListener("pagehide", () => { thumbUrls.forEach(u => URL.revokeObjectURL(u)); reset(); });
+  if (!demoMode) {
+    loadEnrollments().then(() => {
+      refreshBar();
+      if (sourceOk() && wanted) bootModels();
+    });
+  }
+  window.addEventListener("pagehide", () => { stopLivenessLoop(); thumbUrls.forEach(u => URL.revokeObjectURL(u)); reset(); });
 })();

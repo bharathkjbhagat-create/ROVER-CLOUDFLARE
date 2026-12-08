@@ -1,4 +1,5 @@
 import crypto from "node:crypto";
+import fs from "node:fs";
 import http from "node:http";
 import path from "node:path";
 import express, { type NextFunction, type Request, type Response } from "express";
@@ -33,6 +34,7 @@ import {
   migrateEnrollmentPayload,
   parseEnrollmentInput,
   rollbackEnrollmentPayload,
+  updateEnrollmentSfacePayload,
   validJpegB64,
 } from "./faceBiometrics.js";
 
@@ -43,24 +45,10 @@ function config(name: string, fallback = ""): string {
   return val !== undefined && val !== "" ? val : fallback;
 }
 
-// Session secret: use env binding if provided, otherwise generate a per-process ephemeral secret.
+// Session secret: use env binding if provided, otherwise generate an independent CSPRNG ephemeral secret.
 const RAW_SESSION_SECRET = config("SESSION_SECRET");
 const SESSION_SECRET_DEDICATED = Boolean(RAW_SESSION_SECRET);
-const SESSION_SECRET =
-  RAW_SESSION_SECRET ||
-  (() => {
-    const seed =
-      config("ROVER_DEVICE_TOKEN") ||
-      config("ADMIN_PASSWORD") ||
-      config("ADMIN_PASSWORD_HASH") ||
-      config("FRIEND_MAHANTESH_PASSWORD_HASH") ||
-      config("FRIEND_DHANUSH_PASSWORD_HASH") ||
-      config("FRIEND4_PASSWORD_HASH");
-    if (seed) {
-      return "defenx-session-" + crypto.createHash("sha256").update(seed, "utf8").digest("hex");
-    }
-    return crypto.randomBytes(32).toString("hex");
-  })();
+const SESSION_SECRET = RAW_SESSION_SECRET || crypto.randomBytes(32).toString("hex");
 
 const SESSION_COOKIE_NAME = "rover_session";
 const SESSION_LIFETIME_SECONDS = 60 * 60 * 12;
@@ -68,8 +56,33 @@ const SESSION_LIFETIME_SECONDS = 60 * 60 * 12;
 const ADMIN_USERNAME = (config("ADMIN_USERNAME", "ADMIN") || "ADMIN").trim().toUpperCase();
 const ADMIN_PASSWORD = config("ADMIN_PASSWORD");
 const ADMIN_PASSWORD_HASH = config("ADMIN_PASSWORD_HASH");
+
+// First-run admin claim state (active ONLY when ADMIN_PASSWORD and ADMIN_PASSWORD_HASH are unset).
+// Environment variables always take precedence and disable setup automatically.
+let claimedAdminPasswordHash: string | null = null;
+let claimedAdminDisplayName = "ROVER Administrator";
+
+function hasEnvAdminCredential(): boolean {
+  return Boolean(ADMIN_PASSWORD || ADMIN_PASSWORD_HASH);
+}
+
+function hasAnyAdminCredential(): boolean {
+  return hasEnvAdminCredential() || Boolean(claimedAdminPasswordHash);
+}
+
+function sanitizeHttpUrl(raw: string): string {
+  if (!raw) return "";
+  try {
+    const parsed = new URL(raw);
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return "";
+    return parsed.toString();
+  } catch {
+    return "";
+  }
+}
+
 const ROVER_DEVICE_TOKEN = config("ROVER_DEVICE_TOKEN").trim();
-const ROVER_CAMERA_STREAM_URL = config("ROVER_CAMERA_STREAM_URL").trim();
+const ROVER_CAMERA_STREAM_URL = sanitizeHttpUrl(config("ROVER_CAMERA_STREAM_URL").trim());
 const ROVER_CAMERA_STREAM_TYPE = (config("ROVER_CAMERA_STREAM_TYPE", "mjpeg") || "mjpeg")
   .trim()
   .toLowerCase();
@@ -430,14 +443,15 @@ function isHttpsRequest(req: Request): boolean {
 
 function setSessionCookies(req: Request, res: Response, token: string): void {
   const https = isHttpsRequest(req);
-  // In HTTPS iframes (like AI Studio preview), SameSite=None; Secure is required
-  // so cookies are sent back on XHR/WebSocket/navigation requests.
+  // In HTTPS iframes, SameSite=None; Secure; Partitioned (CHIPS) allows cookies to work reliably
+  // without third-party cookie blockage while keeping them partitioned to the top-level site.
   const opts = {
     maxAge: SESSION_LIFETIME_SECONDS * 1000,
     path: "/",
     httpOnly: true,
     secure: https,
     sameSite: (https ? "none" : "lax") as "none" | "lax",
+    ...(https ? { partitioned: true } : {}),
   };
   res.cookie(SESSION_COOKIE_NAME, token, opts);
   res.cookie("rover_auth", "1", opts);
@@ -450,16 +464,14 @@ function clearSessionCookies(req: Request, res: Response): void {
     httpOnly: true,
     secure: https,
     sameSite: (https ? "none" : "lax") as "none" | "lax",
+    ...(https ? { partitioned: true } : {}),
   };
   res.clearCookie(SESSION_COOKIE_NAME, opts);
   res.clearCookie("rover_auth", opts);
 }
 
 function clientIp(req: Request): string {
-  const cf = req.headers["cf-connecting-ip"];
-  if (typeof cf === "string" && cf) return cf;
-  const xff = req.headers["x-forwarded-for"];
-  if (typeof xff === "string" && xff) return xff.split(",")[0].trim();
+  // Use Express req.ip (respects bounded trust proxy = 1) instead of raw spoofable headers
   return req.ip || req.socket.remoteAddress || "";
 }
 
@@ -602,6 +614,7 @@ const lastDetectionEvents = new Map<string, { type: string; at: number }>();
 const lastDetectionAlerts = new Map<string, { key: string; at: number }>();
 
 const app = express();
+app.disable("x-powered-by");
 app.set("trust proxy", 1);
 
 // Raw body middleware for YOLO image uploads
@@ -626,6 +639,7 @@ app.post(
           method: "POST",
           headers,
           body: encoded,
+          redirect: "error",
           signal: controller.signal,
         });
       } catch {
@@ -664,8 +678,9 @@ app.post(
   }
 );
 
-// Route-specific 128kb JSON cap for biometric v2 enrollment/migration (up to 3x 512-dim ArcFace embeddings + 3x 4KB JPEG thumbs)
+// Route-specific JSON caps for biometric enrollment/migration and Face Lab sandbox
 app.use("/api/face-enrollments", express.json({ limit: "128kb" }));
+app.use("/api/face-lab", express.json({ limit: "256kb" }));
 
 // JSON parser for remaining API routes, retaining rawBody for HMAC fleet verification
 app.use(
@@ -689,31 +704,208 @@ app.use("/api/fleet", (req: Request, _res: Response, next: NextFunction) => {
   next();
 });
 
-// Security headers (allowing AI Studio iframe embedding)
-app.use((_req: Request, res: Response, next: NextFunction) => {
+// Security headers (preserving iframe embedding compatibility, Leaflet map tiles, Google Fonts, and MediaPipe/OpenCV WASM)
+app.use((req: Request, res: Response, next: NextFunction) => {
   res.setHeader("X-Content-Type-Options", "nosniff");
   res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
-  res.setHeader("Permissions-Policy", "camera=(self), microphone=(), geolocation=(self)");
+  res.setHeader("Permissions-Policy", "camera=*, microphone=(), geolocation=*");
+  // OpenCV.js Emscripten embind requires Function() inside face-AI Web Workers, and @tensorflow/tfjs@4.22.0
+  // calls Function() during UMD initialization on the dashboard vision view; keep login and other routes strict.
+  const isOpenCvWorker =
+    req.path === "/face-lab/lab-worker.js" || req.path === "/arcface/face-ai-worker.js";
+  const isVisionDashboard =
+    req.path === "/" || req.path === "/index.html" || req.path === "/demo";
+  const scriptSrc = isOpenCvWorker
+    ? "script-src 'self' 'wasm-unsafe-eval' 'unsafe-eval' blob:"
+    : isVisionDashboard
+      ? "script-src 'self' 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval' blob: https://unpkg.com https://cdn.jsdelivr.net"
+      : "script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' blob: https://unpkg.com https://cdn.jsdelivr.net";
+  res.setHeader(
+    "Content-Security-Policy",
+    [
+      "default-src 'self'",
+      scriptSrc,
+      "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://unpkg.com https://cdn.jsdelivr.net",
+      "font-src 'self' data: https://fonts.gstatic.com",
+      "img-src 'self' data: blob: https:",
+      "media-src 'self' data: blob: https:",
+      "connect-src 'self' ws: wss: https: blob: data:",
+      "worker-src 'self' blob:",
+      "object-src 'none'",
+      "base-uri 'self'",
+      "form-action 'self'",
+    ].join("; ")
+  );
   next();
 });
 
-// Cross-origin state-changing API guard
+function buildAllowedOrigins(req: Request): Set<string> {
+  const host = req.get("host") || "";
+  const xfHost = String(req.headers["x-forwarded-host"] || "").split(",")[0].trim();
+  const xfProto = String(req.headers["x-forwarded-proto"] || "").split(",")[0].trim().toLowerCase();
+  const protos = new Set([req.protocol, "http", "https", ...(xfProto ? [xfProto] : [])]);
+  const hosts = new Set([host, ...(xfHost ? [xfHost] : [])].filter(Boolean));
+  const allowed = new Set<string>();
+  for (const p of protos) {
+    for (const h of hosts) allowed.add(`${p}://${h}`);
+  }
+  return allowed;
+}
+
+const MACHINE_SIGNED_PATHS = new Set([
+  "/api/device/telemetry",
+  "/api/fleet/ws-ticket",
+  "/api/fleet/heartbeat",
+  "/api/fleet/events/upload",
+  "/api/fleet/commands/ack",
+]);
+
+// Cross-origin state-changing API guard (Origin + Referer + Sec-Fetch-Site)
 app.use((req: Request, res: Response, next: NextFunction) => {
   if (
     req.path.startsWith("/api/") &&
     ["POST", "PUT", "PATCH", "DELETE"].includes(req.method) &&
-    req.path !== "/api/login"
+    !MACHINE_SIGNED_PATHS.has(req.path)
   ) {
+    const secFetchSite = String(req.headers["sec-fetch-site"] || "").trim().toLowerCase();
+    if (secFetchSite === "cross-site") {
+      res.status(403).json({ ok: false, error: "Cross-origin request blocked" });
+      return;
+    }
+    const allowed = buildAllowedOrigins(req);
     const origin = req.headers.origin;
     if (origin) {
-      const expected = `${req.protocol}://${req.get("host") || ""}`.replace(/\/$/, "");
-      if (origin.replace(/\/$/, "") !== expected) {
+      const cleanOrigin = origin.replace(/\/$/, "");
+      if (!allowed.has(cleanOrigin)) {
+        res.status(403).json({ ok: false, error: "Cross-origin request blocked" });
+        return;
+      }
+    } else if (req.headers.referer) {
+      try {
+        const refOrigin = new URL(req.headers.referer).origin.replace(/\/$/, "");
+        if (!allowed.has(refOrigin)) {
+          res.status(403).json({ ok: false, error: "Cross-origin request blocked" });
+          return;
+        }
+      } catch {
         res.status(403).json({ ok: false, error: "Cross-origin request blocked" });
         return;
       }
     }
   }
   next();
+});
+
+// Face Lab sandbox route (auth-gated alongside the main DEFENX dashboard)
+app.get(["/face-lab", "/face-lab/"], (req: Request, res: Response) => {
+  res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate, max-age=0");
+  if (!currentUser(req)) {
+    clearSessionCookies(req, res);
+    res.redirect(302, "/secure-login?ui=20261005");
+    return;
+  }
+  res.sendFile(path.join(PUBLIC_DIR, "face-lab", "index.html"));
+});
+
+// Isolated in-memory sandbox storage for Face Lab testing (never touches production enrollments)
+interface FaceLabProfile {
+  id: string;
+  name: string;
+  thumb: string;
+  modelVersion: string;
+  descriptors: number[][];
+  createdAt: string;
+}
+const faceLabProfiles = new Map<string, FaceLabProfile>();
+
+app.get("/api/face-lab/enrollments", requireLogin, (_req: Request, res: Response) => {
+  res.setHeader("Cache-Control", "no-store");
+  res.json({ ok: true, enrollments: Array.from(faceLabProfiles.values()) });
+});
+
+app.post("/api/face-lab/enrollments", requireLogin, (req: Request, res: Response) => {
+  res.setHeader("Cache-Control", "no-store");
+  const body = (req.body || {}) as Record<string, unknown>;
+  const name = String(body.name || "").trim().slice(0, 60);
+  if (!name) {
+    res.status(400).json({ ok: false, error: "Person name is required." });
+    return;
+  }
+  const rawDesc = Array.isArray(body.descriptors) ? body.descriptors : [];
+  if (rawDesc.length < 1 || rawDesc.length > 3) {
+    res.status(400).json({ ok: false, error: "Provide 1 to 3 SFace 128-dim templates." });
+    return;
+  }
+  const descriptors: number[][] = [];
+  for (const d of rawDesc) {
+    if (!Array.isArray(d) || d.length !== 128) {
+      res.status(400).json({ ok: false, error: "Each SFace template must have 128 values." });
+      return;
+    }
+    const clean: number[] = [];
+    let nonZero = 0;
+    for (const v of d) {
+      const n = Number(v);
+      if (!Number.isFinite(n)) {
+        res.status(400).json({ ok: false, error: "SFace template contains invalid numbers." });
+        return;
+      }
+      const clamped = Math.max(-127, Math.min(127, Math.round(n)));
+      if (clamped !== 0) nonZero++;
+      clean.push(clamped);
+    }
+    if (nonZero === 0) {
+      res.status(400).json({ ok: false, error: "SFace template cannot be all zeros." });
+      return;
+    }
+    descriptors.push(clean);
+  }
+  let safeThumb = "";
+  if (body.thumb !== undefined && body.thumb !== null && body.thumb !== "") {
+    const validatedB64 = validJpegB64(body.thumb);
+    if (!validatedB64) {
+      res.status(400).json({ ok: false, error: "Invalid JPEG thumbnail." });
+      return;
+    }
+    safeThumb = `data:image/jpeg;base64,${validatedB64}`;
+  }
+  const modelVersion = String(body.modelVersion || "sface-2021dec-int8").slice(0, 64);
+
+  const existing = Array.from(faceLabProfiles.values()).find(
+    (p) => p.name.toLowerCase() === name.toLowerCase()
+  );
+  if (existing) {
+    existing.descriptors = existing.descriptors.concat(descriptors).slice(-6);
+    if (safeThumb) existing.thumb = safeThumb;
+    existing.modelVersion = modelVersion;
+    res.json({ ok: true, id: existing.id, updated: true });
+    return;
+  }
+  if (faceLabProfiles.size >= 25) {
+    res.status(400).json({ ok: false, error: "Sandbox limit of 25 profiles reached." });
+    return;
+  }
+  const id = crypto.randomUUID();
+  faceLabProfiles.set(id, {
+    id,
+    name,
+    thumb: safeThumb,
+    modelVersion,
+    descriptors,
+    createdAt: new Date().toISOString(),
+  });
+  res.json({ ok: true, id, updated: false });
+});
+
+app.delete("/api/face-lab/enrollments/:id", requireLogin, (req: Request, res: Response) => {
+  res.setHeader("Cache-Control", "no-store");
+  const id = String(req.params.id || "");
+  if (!UUID_RE.test(id)) {
+    res.status(404).json({ ok: false, error: "Profile not found." });
+    return;
+  }
+  const existed = faceLabProfiles.delete(id);
+  res.json({ ok: true, deleted: existed });
 });
 
 // Page routes (auth-gated dashboard shell)
@@ -745,6 +937,11 @@ app.get("/secure-login", (_req: Request, res: Response) => {
 });
 
 app.get("/api/logout", (req: Request, res: Response) => {
+  const secFetchSite = String(req.headers["sec-fetch-site"] || "").trim().toLowerCase();
+  if (secFetchSite === "cross-site") {
+    res.status(403).json({ ok: false, error: "Cross-origin logout blocked" });
+    return;
+  }
   const active = resolveCurrentSession(req);
   if (active) {
     recordAudit(
@@ -767,6 +964,15 @@ app.use(
   express.static(PUBLIC_DIR, {
     index: false,
     maxAge: "1h",
+    setHeaders: (res, filePath) => {
+      if (
+        filePath.includes(`${path.sep}face-lab${path.sep}`) ||
+        filePath.includes(`${path.sep}arcface${path.sep}`) ||
+        /(?:unknown-alert|face-recognition|ai-vision|vision-core|arcface-bridge)\.js$/.test(filePath)
+      ) {
+        res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate, max-age=0");
+      }
+    },
   })
 );
 
@@ -777,7 +983,7 @@ app.get("/api/ping", (_req: Request, res: Response) => {
 });
 
 app.get("/api/health", (_req: Request, res: Response) => {
-  const adminConfigured = Boolean(ADMIN_USERNAME && (ADMIN_PASSWORD || ADMIN_PASSWORD_HASH));
+  const adminConfigured = Boolean(ADMIN_USERNAME && hasAnyAdminCredential());
   res.json({
     ok: true,
     service: "ROVER-01",
@@ -785,6 +991,7 @@ app.get("/api/health", (_req: Request, res: Response) => {
     session_configured: Boolean(SESSION_SECRET),
     session_secret_dedicated: SESSION_SECRET_DEDICATED,
     admin_configured: adminConfigured,
+    setup_required: !hasAnyAdminCredential(),
     legacy_bridge_configured: false,
     legacy_auth_enabled: false,
     auth_path_configured: adminConfigured,
@@ -811,7 +1018,7 @@ app.get("/api/admin/database-check", requireAdmin, (_req: Request, res: Response
     diagnostics: {
       store_configured: true,
       admin_username_configured: Boolean(ADMIN_USERNAME),
-      admin_credential_configured: Boolean(ADMIN_PASSWORD || ADMIN_PASSWORD_HASH),
+      admin_credential_configured: hasAnyAdminCredential(),
       driver_available: true,
       cooldown_active: false,
       initialization_stage: "ready",
@@ -839,9 +1046,89 @@ app.get("/api/bootstrap", requireLogin, (req: Request, res: Response) => {
   res.json({ ok: true, user: u, telemetry, db_connected: true });
 });
 
+app.get("/api/auth/setup-status", (_req: Request, res: Response) => {
+  res.setHeader("Cache-Control", "no-store");
+  res.json({
+    ok: true,
+    needsSetup: !hasAnyAdminCredential(),
+    adminUsername: ADMIN_USERNAME,
+  });
+});
+
+app.post("/api/auth/setup-admin", (req: Request, res: Response) => {
+  res.setHeader("Cache-Control", "no-store");
+  const ip = clientIp(req) || "unknown";
+  if (loginRateLimited(`setup:${ip}`)) {
+    res.setHeader("Retry-After", String(Math.trunc(LOGIN_WINDOW_MS / 1000)));
+    res.status(429).json({ ok: false, error: "Too many setup attempts. Please wait 5 minutes." });
+    return;
+  }
+  if (hasAnyAdminCredential()) {
+    res.status(409).json({
+      ok: false,
+      error: "Administrator credentials are already configured. Sign in with your password.",
+    });
+    return;
+  }
+  const body = (req.body || {}) as Record<string, unknown>;
+  const password = String(body.password || "");
+  const confirmPassword = String(body.confirmPassword ?? body.confirm_password ?? "");
+  const displayName = String(body.display_name || "ROVER Administrator").trim().slice(0, 60) || "ROVER Administrator";
+
+  if (password.length < 10 || password.length > 128) {
+    recordLoginFailure(`setup:${ip}`);
+    res.status(400).json({
+      ok: false,
+      error: "Administrator password must be between 10 and 128 characters.",
+    });
+    return;
+  }
+  if (confirmPassword !== password) {
+    recordLoginFailure(`setup:${ip}`);
+    res.status(400).json({ ok: false, error: "Passwords do not match." });
+    return;
+  }
+
+  claimedAdminPasswordHash = generatePasswordHash(password);
+  claimedAdminDisplayName = displayName;
+  clearLoginFailures(`setup:${ip}`);
+
+  const adminUser: FleetUser = {
+    id: "env-admin",
+    username: ADMIN_USERNAME,
+    display_name: claimedAdminDisplayName,
+    role: "admin",
+    enabled: true,
+    can_control: true,
+    can_manage_users: true,
+  };
+  const auditSessionId = crypto.randomUUID();
+  const token = signSessionPayload(
+    {
+      user: adminUser,
+      auth_source: "environment",
+      auth_version: 0,
+      audit_session_id: auditSessionId,
+      _iat: Math.floor(Date.now() / 1000),
+    },
+    SESSION_SECRET
+  );
+  recordAudit("ADMIN_CLAIMED", "Initial administrator password configured", adminUser, req, auditSessionId);
+  recordAudit("LOGIN", "Successful login after initial setup", adminUser, req, auditSessionId);
+  setSessionCookies(req, res, token);
+  res.json({ ok: true, user: adminUser, db_connected: true });
+});
+
 app.post("/api/login", (req: Request, res: Response) => {
   const ip = clientIp(req) || "unknown";
-  if (loginRateLimited(ip)) {
+  const body = (req.body || {}) as Record<string, unknown>;
+  const rawUsername = String(body.username || "").trim();
+  const password = String(body.password || "");
+  const loginKey = normalizeLoginId(rawUsername);
+  const ipKey = `ip:${ip}`;
+  const userKey = loginKey ? `user:${loginKey}` : "";
+
+  if (loginRateLimited(ipKey) || (userKey && loginRateLimited(userKey))) {
     res.setHeader("Retry-After", String(Math.trunc(LOGIN_WINDOW_MS / 1000)));
     res
       .status(429)
@@ -849,19 +1136,14 @@ app.post("/api/login", (req: Request, res: Response) => {
     return;
   }
 
-  const body = (req.body || {}) as Record<string, unknown>;
-  const rawUsername = String(body.username || "").trim();
-  const password = String(body.password || "");
   if (!rawUsername || !password) {
     res.status(400).json({
       ok: false,
       error: "Enter login ID and password.",
-      field: !rawUsername ? "username" : "password",
     });
     return;
   }
 
-  const loginKey = normalizeLoginId(rawUsername);
   const adminLoginIds = new Set(
     [
       ADMIN_USERNAME,
@@ -883,33 +1165,46 @@ app.post("/api/login", (req: Request, res: Response) => {
 
   // Check admin credentials
   if (isAdminLogin) {
-    if (!ADMIN_PASSWORD && !ADMIN_PASSWORD_HASH) {
-      res.status(503).json({
-        ok: false,
-        error: "ADMIN_PASSWORD is not configured in environment variables.",
-      });
-      return;
-    }
-    let valid = Boolean(ADMIN_PASSWORD && safeEqual(password, ADMIN_PASSWORD));
-    if (!valid && ADMIN_PASSWORD_HASH) {
-      valid = checkPasswordHash(ADMIN_PASSWORD_HASH, password);
+    let justClaimed = false;
+    let valid = false;
+    if (!hasAnyAdminCredential()) {
+      if (password.length < 10 || password.length > 128) {
+        recordLoginFailure(ipKey);
+        if (userKey) recordLoginFailure(userKey);
+        res.status(400).json({
+          ok: false,
+          error: "First login: choose an administrator password of at least 10 characters.",
+        });
+        return;
+      }
+      claimedAdminPasswordHash = generatePasswordHash(password);
+      justClaimed = true;
+      valid = true;
+    } else if (hasEnvAdminCredential()) {
+      valid = Boolean(ADMIN_PASSWORD && safeEqual(password, ADMIN_PASSWORD));
+      if (!valid && ADMIN_PASSWORD_HASH) {
+        valid = checkPasswordHash(ADMIN_PASSWORD_HASH, password);
+      }
+    } else if (claimedAdminPasswordHash) {
+      valid = checkPasswordHash(claimedAdminPasswordHash, password);
     }
     if (!valid) {
-      recordLoginFailure(ip);
+      recordLoginFailure(ipKey);
+      if (userKey) recordLoginFailure(userKey);
       recordAudit("LOGIN_FAILED", "Invalid login attempt", null, req);
       res.status(401).json({
         ok: false,
         error: "Invalid login ID or password.",
-        field: "password",
       });
       return;
     }
 
-    clearLoginFailures(ip);
+    clearLoginFailures(ipKey);
+    if (userKey) clearLoginFailures(userKey);
     const adminUser: FleetUser = {
       id: "env-admin",
       username: ADMIN_USERNAME,
-      display_name: "ROVER Administrator",
+      display_name: claimedAdminDisplayName,
       role: "admin",
       enabled: true,
       can_control: true,
@@ -926,6 +1221,9 @@ app.post("/api/login", (req: Request, res: Response) => {
       },
       SESSION_SECRET
     );
+    if (justClaimed) {
+      recordAudit("ADMIN_CLAIMED", "Initial administrator password configured via login", adminUser, req, auditSessionId);
+    }
     recordAudit("LOGIN", "Successful login", adminUser, req, auditSessionId);
     setSessionCookies(req, res, token);
     res.json({ ok: true, user: adminUser, db_connected: true });
@@ -944,28 +1242,19 @@ app.post("/api/login", (req: Request, res: Response) => {
     }
   }
 
-  if (!foundUser) {
-    recordLoginFailure(ip);
-    res.status(401).json({
-      ok: false,
-      error: "Invalid login ID or password.",
-      field: "username",
-    });
-    return;
-  }
-
-  if (!foundUser.enabled || !checkPasswordHash(foundUser.password_hash, password)) {
-    recordLoginFailure(ip);
+  if (!foundUser || !foundUser.enabled || !checkPasswordHash(foundUser.password_hash, password)) {
+    recordLoginFailure(ipKey);
+    if (userKey) recordLoginFailure(userKey);
     recordAudit("LOGIN_FAILED", "Invalid login attempt", null, req);
     res.status(401).json({
       ok: false,
       error: "Invalid login ID or password.",
-      field: "password",
     });
     return;
   }
 
-  clearLoginFailures(ip);
+  clearLoginFailures(ipKey);
+  if (userKey) clearLoginFailures(userKey);
   foundUser.last_login_at = new Date().toISOString();
   const publicUser: FleetUser = {
     id: foundUser.id,
@@ -1012,14 +1301,14 @@ app.post("/api/profile", requireLogin, (req: Request, res: Response) => {
   const active = resolveCurrentSession(req)!;
   const u = active.session.user;
   const body = (req.body || {}) as Record<string, unknown>;
-  const displayName = String(body.display_name || "").trim();
+  const displayName = String(body.display_name || "").trim().slice(0, 60);
   const newPassword = String(body.new_password || "");
   if (!displayName) {
     res.status(400).json({ ok: false, error: "Display name is required" });
     return;
   }
-  if (newPassword.length > 0 && newPassword.length < 10) {
-    res.status(400).json({ ok: false, error: "New password must be at least 10 characters" });
+  if (newPassword.length > 0 && (newPassword.length < 10 || newPassword.length > 128)) {
+    res.status(400).json({ ok: false, error: "New password must be 10 to 128 characters" });
     return;
   }
 
@@ -1034,12 +1323,18 @@ app.post("/api/profile", requireLogin, (req: Request, res: Response) => {
         nextVersion = stored.auth_version;
       }
     }
-  } else if (newPassword) {
-    res.status(503).json({
-      ok: false,
-      error: "Environment administrator password cannot be changed from the UI.",
-    });
-    return;
+  } else {
+    claimedAdminDisplayName = displayName;
+    if (newPassword) {
+      if (hasEnvAdminCredential()) {
+        res.status(503).json({
+          ok: false,
+          error: "Environment administrator password cannot be changed from the UI.",
+        });
+        return;
+      }
+      claimedAdminPasswordHash = generatePasswordHash(newPassword);
+    }
   }
 
   const updatedUser: FleetUser = { ...u, display_name: displayName };
@@ -1065,7 +1360,7 @@ app.get("/api/users", requireManage, (_req: Request, res: Response) => {
     rows.push({
       id: "env-admin",
       username: ADMIN_USERNAME,
-      display_name: "ROVER Administrator",
+      display_name: claimedAdminDisplayName,
       role: "admin",
       enabled: true,
       can_control: true,
@@ -1093,17 +1388,17 @@ app.get("/api/users", requireManage, (_req: Request, res: Response) => {
 app.post("/api/users", requireManage, (req: Request, res: Response) => {
   const actor = currentUser(req)!;
   const body = (req.body || {}) as Record<string, unknown>;
-  const username = String(body.username || "").trim();
-  const displayName = String(body.display_name || "").trim() || username;
+  const username = String(body.username || "").trim().slice(0, 60);
+  const displayName = (String(body.display_name || "").trim() || username).slice(0, 60);
   const password = String(body.password || "");
   const role = String(body.role || "user").toLowerCase();
   const canControl = body.can_control === undefined ? true : Boolean(body.can_control);
   const canManageUsers = Boolean(body.can_manage_users);
 
-  if (username.length < 3 || password.length < 10) {
+  if (username.length < 3 || password.length < 10 || password.length > 128) {
     res.status(400).json({
       ok: false,
-      error: "Login ID needs 3+ characters and password needs 10+ characters",
+      error: "Login ID needs 3+ characters and password needs 10-128 characters",
     });
     return;
   }
@@ -1111,8 +1406,11 @@ app.post("/api/users", requireManage, (req: Request, res: Response) => {
     res.status(400).json({ ok: false, error: "Invalid role" });
     return;
   }
-  if (actor.role !== "admin" && role === "admin") {
-    res.status(403).json({ ok: false, error: "Only an admin can create another admin" });
+  if (actor.role !== "admin" && (role === "admin" || canManageUsers)) {
+    res.status(403).json({
+      ok: false,
+      error: "Only an admin can create admin or user-manager accounts",
+    });
     return;
   }
   for (const existing of usersById.values()) {
@@ -1130,7 +1428,7 @@ app.post("/api/users", requireManage, (req: Request, res: Response) => {
     role,
     enabled: true,
     can_control: role === "admin" ? true : canControl,
-    can_manage_users: canManageUsers,
+    can_manage_users: role === "admin" ? true : canManageUsers,
     auth_version: 0,
     created_at: new Date().toISOString(),
     last_login_at: null,
@@ -1147,6 +1445,10 @@ app.patch("/api/users/:userId", requireManage, (req: Request, res: Response) => 
     res.status(404).json({ ok: false, error: "User not found" });
     return;
   }
+  if (actor.role !== "admin" && target.role === "admin") {
+    res.status(403).json({ ok: false, error: "Only an admin can modify an admin account" });
+    return;
+  }
   const body = (req.body || {}) as Record<string, unknown>;
   const role = String(body.role ?? target.role).toLowerCase();
   if (role !== "user" && role !== "admin") {
@@ -1157,13 +1459,21 @@ app.patch("/api/users/:userId", requireManage, (req: Request, res: Response) => 
     res.status(403).json({ ok: false, error: "Only an admin can promote to admin" });
     return;
   }
+  if (
+    actor.role !== "admin" &&
+    body.can_manage_users !== undefined &&
+    Boolean(body.can_manage_users) !== target.can_manage_users
+  ) {
+    res.status(403).json({ ok: false, error: "Only an admin can change user-management permissions" });
+    return;
+  }
   const enabled = body.enabled !== undefined ? Boolean(body.enabled) : target.enabled;
   if (target.id === actor.id && !enabled) {
     res.status(400).json({ ok: false, error: "You cannot disable your own account" });
     return;
   }
   target.display_name =
-    String(body.display_name ?? target.display_name).trim() || target.display_name;
+    (String(body.display_name ?? target.display_name).trim() || target.display_name).slice(0, 60);
   target.role = role;
   target.enabled = enabled;
   if (role === "admin") {
@@ -1171,7 +1481,7 @@ app.patch("/api/users/:userId", requireManage, (req: Request, res: Response) => 
   } else if (body.can_control !== undefined) {
     target.can_control = Boolean(body.can_control);
   }
-  if (body.can_manage_users !== undefined) {
+  if (actor.role === "admin" && body.can_manage_users !== undefined) {
     target.can_manage_users = Boolean(body.can_manage_users);
   }
   target.auth_version += 1;
@@ -1350,9 +1660,95 @@ app.post("/api/detection-events", requireLogin, (req: Request, res: Response) =>
   res.json({ ok: true, recorded: true });
 });
 
+// Persist AES-256-GCM encrypted biometric records across local/preview server restarts.
+// All records on disk remain authenticated ciphertext (defenx-enc-v1:...) — never plaintext.
+// Automated test runs stay pure in-memory when NODE_ENV=test or DEFENX_IN_MEMORY_FACE_STORE=1.
+const DATA_DIR = path.resolve(__dirname, "..", "data");
+const FACE_STORE_FILE = path.join(DATA_DIR, "face-enrollments.enc.json");
+const FACE_KEY_FILE = path.join(DATA_DIR, ".face-key");
+const PERSIST_FACE_STORE =
+  process.env.NODE_ENV !== "test" && process.env.DEFENX_IN_MEMORY_FACE_STORE !== "1";
+
+function loadOrCreateLocalFaceKey(): string {
+  if (!PERSIST_FACE_STORE) return crypto.randomBytes(32).toString("hex");
+  try {
+    if (fs.existsSync(FACE_KEY_FILE)) {
+      const existing = fs.readFileSync(FACE_KEY_FILE, "utf8").trim();
+      if (keyIsValid(existing)) return existing;
+    }
+    fs.mkdirSync(DATA_DIR, { recursive: true, mode: 0o700 });
+    const fresh = crypto.randomBytes(32).toString("hex");
+    fs.writeFileSync(FACE_KEY_FILE, fresh + "\n", { encoding: "utf8", mode: 0o600 });
+    return fresh;
+  } catch {
+    return crypto.randomBytes(32).toString("hex");
+  }
+}
+
+const LOCAL_FACE_DATA_KEY = loadOrCreateLocalFaceKey();
+function getFaceDataKey(): string {
+  const configured = config("FACE_DATA_KEY");
+  return configured ? configured : LOCAL_FACE_DATA_KEY;
+}
+
+function saveFaceEnrollmentsToDisk(): void {
+  if (!PERSIST_FACE_STORE) return;
+  try {
+    fs.mkdirSync(DATA_DIR, { recursive: true, mode: 0o700 });
+    const rows = Array.from(faceEnrollments.values());
+    const tmpFile = path.join(DATA_DIR, "face-enrollments.enc.tmp");
+    fs.writeFileSync(tmpFile, JSON.stringify({ version: 1, rows }, null, 2), {
+      encoding: "utf8",
+      mode: 0o600,
+    });
+    fs.renameSync(tmpFile, FACE_STORE_FILE);
+  } catch {
+    // Non-fatal: in-memory Map still holds the current session's encrypted records.
+  }
+}
+
+function loadFaceEnrollmentsFromDisk(): void {
+  if (!PERSIST_FACE_STORE) return;
+  const key = getFaceDataKey();
+  if (!keyIsValid(key)) return;
+  try {
+    if (!fs.existsSync(FACE_STORE_FILE)) return;
+    const raw = JSON.parse(fs.readFileSync(FACE_STORE_FILE, "utf8")) as {
+      rows?: FaceEnrollmentRow[];
+    };
+    if (!Array.isArray(raw.rows)) return;
+    for (const row of raw.rows) {
+      if (
+        !row ||
+        typeof row.id !== "string" ||
+        !UUID_RE.test(row.id) ||
+        typeof row.blob !== "string" ||
+        !row.blob.startsWith(BIOMETRIC_CIPHER_PREFIX)
+      ) {
+        continue;
+      }
+      // Verify ciphertext authenticates with the active key before loading.
+      try {
+        decryptAndValidateEnrollment(key, row.id, row.blob, row.created_at || new Date().toISOString());
+        faceEnrollments.set(row.id, {
+          id: row.id,
+          blob: row.blob,
+          created_at: String(row.created_at || new Date().toISOString()),
+          created_by: String(row.created_by || ADMIN_USERNAME),
+        });
+      } catch {
+        // Ignore records encrypted under a different rotated key.
+      }
+    }
+  } catch {
+    // Start empty if store file is unreadable.
+  }
+}
+loadFaceEnrollmentsFromDisk();
+
 app.get("/api/face-enrollments/crypto-check", requireAdmin, (_req: Request, res: Response) => {
   res.setHeader("Cache-Control", "no-store");
-  const key = config("FACE_DATA_KEY");
+  const key = getFaceDataKey();
   if (!keyIsValid(key)) {
     res.status(503).json({
       ok: false,
@@ -1381,7 +1777,7 @@ app.get("/api/face-enrollments/crypto-check", requireAdmin, (_req: Request, res:
 
 app.get("/api/face-enrollments", requireAdmin, (_req: Request, res: Response) => {
   res.setHeader("Cache-Control", "no-store");
-  const key = config("FACE_DATA_KEY");
+  const key = getFaceDataKey();
   if (!keyIsValid(key)) {
     res.status(503).json({
       ok: false,
@@ -1408,7 +1804,7 @@ app.get("/api/face-enrollments", requireAdmin, (_req: Request, res: Response) =>
 
 app.post("/api/face-enrollments", requireAdmin, (req: Request, res: Response) => {
   res.setHeader("Cache-Control", "no-store");
-  const key = config("FACE_DATA_KEY");
+  const key = getFaceDataKey();
   if (!keyIsValid(key)) {
     res.status(503).json({
       ok: false,
@@ -1438,6 +1834,7 @@ app.post("/api/face-enrollments", requireAdmin, (req: Request, res: Response) =>
     created_at: nowIso,
     created_by: actor.username,
   });
+  saveFaceEnrollmentsToDisk();
   wsHub?.broadcast({
     type: "face_profiles_changed",
     operation: "added",
@@ -1461,6 +1858,57 @@ app.post("/api/face-enrollments", requireAdmin, (req: Request, res: Response) =>
   });
 });
 
+app.put("/api/face-enrollments/:enrollmentId/sface", requireAdmin, (req: Request, res: Response) => {
+  res.setHeader("Cache-Control", "no-store");
+  const enrollmentId = String(req.params.enrollmentId || "");
+  if (!UUID_RE.test(enrollmentId)) {
+    res.status(404).json({ ok: false, error: "Not found" });
+    return;
+  }
+  const key = getFaceDataKey();
+  if (!keyIsValid(key)) {
+    res.status(503).json({ ok: false, storage: "unavailable", error: "Encrypted storage unavailable" });
+    return;
+  }
+  const row = faceEnrollments.get(enrollmentId);
+  if (!row) {
+    res.status(404).json({ ok: false, error: "Not found" });
+    return;
+  }
+  try {
+    const { payload: existing } = decryptAndValidateEnrollment(key, enrollmentId, row.blob, row.created_at);
+    const nowIso = new Date().toISOString();
+    const updated = updateEnrollmentSfacePayload(existing, (req.body || {}) as Record<string, unknown>, nowIso);
+    if (!updated.ok) {
+      res.status(400).json({ ok: false, error: updated.error });
+      return;
+    }
+    const blob = encryptEnrollmentPayload(key, enrollmentId, updated.payload);
+    faceEnrollments.set(enrollmentId, { ...row, blob });
+    saveFaceEnrollmentsToDisk();
+    wsHub?.broadcast({
+      type: "face_profiles_changed",
+      operation: "updated",
+      profile_id: enrollmentId,
+    });
+    recordAudit(
+      "FACE_SFACE_ENROLLED",
+      `Added SFace (${updated.payload.sface?.model.version || "sface"}) data to '${updated.payload.name}' (id ${enrollmentId})`,
+      currentUser(req)!,
+      req
+    );
+    res.json({
+      ok: true,
+      id: enrollmentId,
+      profileId: enrollmentId,
+      model: "sface",
+      modelVersion: updated.payload.sface?.model.version || null,
+    });
+  } catch {
+    res.status(503).json({ ok: false, error: "AES-GCM decryption failed" });
+  }
+});
+
 app.post("/api/face-enrollments/:enrollmentId/migrate", requireAdmin, (req: Request, res: Response) => {
   res.setHeader("Cache-Control", "no-store");
   const enrollmentId = String(req.params.enrollmentId || "");
@@ -1468,7 +1916,7 @@ app.post("/api/face-enrollments/:enrollmentId/migrate", requireAdmin, (req: Requ
     res.status(404).json({ ok: false, error: "Not found" });
     return;
   }
-  const key = config("FACE_DATA_KEY");
+  const key = getFaceDataKey();
   if (!keyIsValid(key)) {
     res.status(503).json({ ok: false, storage: "unavailable", error: "Encrypted storage unavailable" });
     return;
@@ -1492,6 +1940,7 @@ app.post("/api/face-enrollments/:enrollmentId/migrate", requireAdmin, (req: Requ
     }
     const blob = encryptEnrollmentPayload(key, enrollmentId, migrated.payload);
     faceEnrollments.set(enrollmentId, { ...row, blob });
+    saveFaceEnrollmentsToDisk();
     wsHub?.broadcast({
       type: "face_profiles_changed",
       operation: "migrated",
@@ -1524,7 +1973,7 @@ app.post("/api/face-enrollments/:enrollmentId/rollback", requireAdmin, (req: Req
     res.status(404).json({ ok: false, error: "Not found" });
     return;
   }
-  const key = config("FACE_DATA_KEY");
+  const key = getFaceDataKey();
   if (!keyIsValid(key)) {
     res.status(503).json({ ok: false, storage: "unavailable", error: "Encrypted storage unavailable" });
     return;
@@ -1543,6 +1992,7 @@ app.post("/api/face-enrollments/:enrollmentId/rollback", requireAdmin, (req: Req
     }
     const blob = encryptEnrollmentPayload(key, enrollmentId, rolled.payload);
     faceEnrollments.set(enrollmentId, { ...row, blob });
+    saveFaceEnrollmentsToDisk();
     wsHub?.broadcast({
       type: "face_profiles_changed",
       operation: "rollback",
@@ -1576,7 +2026,7 @@ app.get(
       res.status(404).json({ ok: false, error: "Not found" });
       return;
     }
-    const key = config("FACE_DATA_KEY");
+    const key = getFaceDataKey();
     if (!keyIsValid(key)) {
       res.status(503).json({ ok: false, error: "Encrypted storage unavailable" });
       return;
@@ -1617,6 +2067,7 @@ app.delete("/api/face-enrollments/:enrollmentId", requireAdmin, (req: Request, r
     return;
   }
   faceEnrollments.delete(enrollmentId);
+  saveFaceEnrollmentsToDisk();
   wsHub?.broadcast({
     type: "face_profiles_changed",
     operation: "deleted",
@@ -1767,9 +2218,15 @@ app.get("/api/device-last-known", requireLogin, (_req: Request, res: Response) =
   });
 });
 
-app.delete("/api/device-last-known", requireLogin, (req: Request, res: Response) => {
+app.delete("/api/device-last-known", requireControl, (req: Request, res: Response) => {
   const body = (req.body || {}) as Record<string, unknown>;
-  const deviceCode = String(body.device_id || state.device_id || "ROVER-01");
+  const deviceCode = String(body.device_id || state.device_id || "ROVER-01")
+    .trim()
+    .slice(0, 64);
+  if (!/^[A-Za-z0-9][A-Za-z0-9_-]{1,63}$/.test(deviceCode)) {
+    res.status(400).json({ ok: false, error: "Invalid device_id" });
+    return;
+  }
   lastKnownLossByDevice.delete(deviceCode);
   state.last_known_loss = null;
   const sync = snapshotWithSync("last-known-remove");
@@ -1806,6 +2263,7 @@ app.get("/api/rtc/ice-config", requireLogin, async (_req: Request, res: Response
         )}/credentials/generate-ice-servers`,
         {
           method: "POST",
+          redirect: "error",
           headers: {
             Authorization: `Bearer ${turnApiToken}`,
             "Content-Type": "application/json",
@@ -1939,25 +2397,67 @@ app.post("/api/device/telemetry", requireDeviceToken, (req: Request, res: Respon
   res.json({ ok: true, telemetry: sync });
 });
 
-app.post("/api/telemetry", requireLogin, (req: Request, res: Response) => {
+app.post("/api/telemetry", requireControl, (req: Request, res: Response) => {
   const data = (req.body || {}) as Record<string, unknown>;
-  for (const key of [
-    "lat",
-    "lon",
-    "speed_kmh",
-    "heading",
-    "battery",
-    "signal",
-    "gps_sats",
-    "obstacle_cm",
-    "mode",
-    "network",
-    "gps_fix",
-  ]) {
-    if (key in data) state[key] = data[key];
+  const numericBounds: Array<[string, number, number]> = [
+    ["lat", -90, 90],
+    ["lon", -180, 180],
+    ["speed_kmh", 0, 500],
+    ["heading", -720, 720],
+    ["battery", 0, 100],
+    ["signal", 0, 100],
+    ["gps_sats", 0, 64],
+    ["obstacle_cm", 0, 100_000],
+  ];
+  for (const [key, min, max] of numericBounds) {
+    if (key in data) {
+      const val = finiteNumber(data[key], null, min, max);
+      if (val === null) {
+        res.status(400).json({ ok: false, error: `Invalid telemetry field: ${key}` });
+        return;
+      }
+      state[key] = key === "gps_sats" ? Math.trunc(val) : val;
+    }
   }
-  if (data.ai && typeof data.ai === "object") {
-    state.ai = { ...(state.ai as object), ...(data.ai as object) };
+  if ("mode" in data) {
+    const mode = String(data.mode || "").toUpperCase();
+    if (!["MANUAL", "ASSISTED", "AUTO-DEMO"].includes(mode)) {
+      res.status(400).json({ ok: false, error: "Invalid telemetry field: mode" });
+      return;
+    }
+    state.mode = mode;
+  }
+  if ("network" in data) {
+    state.network = String(data.network || "").slice(0, 80);
+  }
+  if ("gps_fix" in data) {
+    if (typeof data.gps_fix !== "boolean") {
+      res.status(400).json({ ok: false, error: "Invalid telemetry field: gps_fix" });
+      return;
+    }
+    state.gps_fix = data.gps_fix;
+  }
+  if (data.ai !== undefined) {
+    if (!data.ai || typeof data.ai !== "object" || Array.isArray(data.ai)) {
+      res.status(400).json({ ok: false, error: "Invalid telemetry field: ai" });
+      return;
+    }
+    const ai = data.ai as Record<string, unknown>;
+    const prevAi = state.ai as Record<string, number>;
+    const person = ai.person !== undefined ? finiteNumber(ai.person, null, 0, 1000) : prevAi.person ?? 0;
+    const vehicle = ai.vehicle !== undefined ? finiteNumber(ai.vehicle, null, 0, 1000) : prevAi.vehicle ?? 0;
+    const object = ai.object !== undefined ? finiteNumber(ai.object, null, 0, 1000) : prevAi.object ?? 0;
+    const confidence = ai.confidence !== undefined ? finiteNumber(ai.confidence, null, 0, 1) : prevAi.confidence ?? 0;
+    if (person === null || vehicle === null || object === null || confidence === null) {
+      res.status(400).json({ ok: false, error: "Invalid telemetry AI values" });
+      return;
+    }
+    state.ai = {
+      person: Math.trunc(person),
+      vehicle: Math.trunc(vehicle),
+      object: Math.trunc(object),
+      confidence,
+    };
   }
   const nowIso = new Date().toISOString();
   state.updated = nowIso;

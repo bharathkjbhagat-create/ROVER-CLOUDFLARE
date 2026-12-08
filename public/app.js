@@ -56,10 +56,15 @@ else if(!now&&targetDetectedState)stopTargetAlarm();
 else if(now&&warningDisplayEnabled&&!targetAlarmActive)startTargetAlarm(t||lastTargetAlarmData);
 targetDetectedState=now;
 }
+let lastWarningUiKey="";
 function updateWarningControlUI(d){
+const active=!!warningDisplayEnabled;
+const sensorWarning=Number(d?.obstacle_cm??999)<45||!!d?.target?.detected;
+const key=active+":"+sensorWarning;
+if(key===lastWarningUiKey)return;
+lastWarningUiKey=key;
 const button=$("warningToggleBtn");
 const state=$("alarmStateText");
-const active=!!warningDisplayEnabled;
 if(button){
 button.textContent=active?"TURN WARNING OFF":"TURN WARNING ON";
 button.setAttribute("aria-pressed",String(active));
@@ -67,7 +72,6 @@ button.style.borderColor=active?"#f0b44c":"#52c6a8";
 button.style.background=active?"#38280d":"#10332d";
 button.style.color=active?"#ffe1a0":"#baf7e5";
 }
-const sensorWarning=Number(d?.obstacle_cm??999)<45||!!d?.target?.detected;
 if(state)state.textContent=active?(sensorWarning?"ON • WARNING":"ON • ARMED"):"OFF • DISPLAY MUTED";
 }
 function setWarningDisplay(enabled){
@@ -132,7 +136,7 @@ setText("alertStatus",notificationSoundEnabled?"Notification sound ENABLED.":"No
 const demoCenter=[12.9716,77.5946];
 const $=id=>document.getElementById(id);
 const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-function setText(id,v){const target=id==="conn"?"connStatus":id;const e=$(target);if(e)e.textContent=v;}
+function setText(id,v){const target=id==="conn"?"connStatus":id;const e=$(target);const next=String(v??"");if(e&&e.textContent!==next)e.textContent=next;}
 function show(id){const e=$(id);if(e)e.classList.remove("hidden")}
 function hide(id){const e=$(id);if(e)e.classList.add("hidden")}
 function openModal(id){show(id)}
@@ -148,6 +152,7 @@ r=await fetch(url,{cache:"no-store",credentials:"same-origin",signal:controller.
 clearTimeout(timer);
 }
 if(r.status===401){
+me=null;
 sessionStorage.removeItem("rover_user");
 location.replace("/login.html");
 throw new Error("Login required");
@@ -256,16 +261,16 @@ worldCopyJump:true,tap:true,touchZoom:true,doubleClickZoom:true,scrollWheelZoom:
 }).setView(lastRoverPoint||demoCenter,lastRoverPoint?17:15);
 L.control.zoom({position:"topleft"}).addTo(map);
 streetLayer=L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",{
-minZoom:2,maxZoom:22,maxNativeZoom:19,keepBuffer:4,
-updateWhenIdle:false,updateWhenZooming:false,
+minZoom:2,maxZoom:22,maxNativeZoom:19,keepBuffer:1,
+updateWhenIdle:true,updateWhenZooming:false,
 attribution:'© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>'
 });
 satelliteLayer=L.tileLayer("https://services.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",{
-minZoom:2,maxZoom:22,maxNativeZoom:19,keepBuffer:4,
-updateWhenIdle:false,updateWhenZooming:false,
+minZoom:2,maxZoom:22,maxNativeZoom:19,keepBuffer:1,
+updateWhenIdle:true,updateWhenZooming:false,
 attribution:'Source: Esri, Vantor, Earthstar Geographics, and the GIS User Community'
 });
-const refOpts={minZoom:2,maxZoom:22,maxNativeZoom:19,keepBuffer:4,updateWhenIdle:false,updateWhenZooming:false,
+const refOpts={minZoom:2,maxZoom:22,maxNativeZoom:19,keepBuffer:1,updateWhenIdle:true,updateWhenZooming:false,
 attribution:'Labels © Esri, HERE, Garmin, © OpenStreetMap contributors'};
 const roadLabels=L.tileLayer("https://services.arcgisonline.com/ArcGIS/rest/services/Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}",Object.assign({zIndex:5},refOpts));
 const placeLabels=L.tileLayer("https://services.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}",Object.assign({zIndex:6},refOpts));
@@ -522,7 +527,6 @@ const signalBar=$("signalBar");if(signalBar)signalBar.style.width=signalPct+"%";
 setText("person","0");setText("vehicle","0");setText("object","0");setText("obstacle",(d.obstacle_cm??"--")+" cm");setText("confidence","0%");
 setText("deviceCameraState",window.__defenxRemoteCameraActive?"REMOTE LIVE":(d.camera===false?"OFF":"READY"));setText("deviceAiState","WAITING");
 setText("missionObstacle",(d.obstacle_cm??"--")+" cm");setText("missionTracking",d.tracking===false?"PAUSED":"ACTIVE");setText("missionGeofence",d.geofence===false?"OFF":"ACTIVE");setText("missionNetwork",d.network||"ONLINE");setText("missionState",(Number(d.obstacle_cm||999)<45)?"WARNING":"READY");
-updateWarningControlUI(d);
 const t=d.target||{type:"Object",range_m:0,speed_kmh:0,heading:0,direction:"N",size_m:0,confidence:0,lat:Number(d.lat),lon:Number(d.lon),detected:false};
 const range=Math.round(Number(t.range_m||0)); const tspeed=Number(t.speed_kmh||0).toFixed(1); const theading=Math.round(Number(t.heading||0));
 const dir=t.direction||bearingToDirection(theading);
@@ -642,7 +646,8 @@ setLastKnownLoss(d.last_known_loss||null);
 }
 async function clearLastKnownLocation(){
 if(!lastKnownLoss)return;
-if(!window.confirm("Remove the retained last-known location from Recent Activity?"))return;
+const confirmed=await showActionModal({title:"Remove Retained Location",message:"Remove the retained last-known location from Recent Activity?",confirmText:"Remove"});
+if(!confirmed)return;
 try{
 const deviceId=lastKnownLoss.device_id||"ROVER-01";
 const r=await api("/api/device-last-known",{method:"DELETE",headers:{"Content-Type":"application/json"},body:JSON.stringify({device_id:deviceId})});
@@ -965,9 +970,56 @@ if(!demoMode&&window.DEFENX_FLEET&&window.DEFENX_FLEET.active()){window.DEFENX_F
 if(demoMode)setText("returnBaseStatus","DEMO BASE SET · ROUTE PREVIEW ONLY");
 addLog("BASE",demoMode?"Simulated base saved in this browser; no rover movement is enabled":"Base location saved on this browser");
 }
+function showActionModal({title,message,fields=[],confirmText="Confirm",cancelText="Cancel",showCancel=true}){
+return new Promise(resolve=>{
+const prev=document.getElementById("defenxActionDialog");if(prev)prev.remove();
+const overlay=document.createElement("div");overlay.id="defenxActionDialog";
+overlay.setAttribute("role","dialog");overlay.setAttribute("aria-modal","true");
+overlay.style.cssText="position:fixed;inset:0;z-index:100000;display:flex;align-items:center;justify-content:center;padding:16px;background:rgba(3,9,20,.78);backdrop-filter:blur(4px)";
+const card=document.createElement("form");card.noValidate=true;
+card.style.cssText="width:min(420px,100%);padding:20px;border:1px solid #2b435c;border-radius:12px;background:#0a1524;color:#eef5ff;box-shadow:0 16px 48px rgba(0,0,0,.55);font-family:Inter,Segoe UI,Arial,sans-serif";
+const h=document.createElement("h3");h.textContent=title||"Confirm Action";h.style.cssText="margin:0 0 8px;font-size:16px;color:#fff";
+const p=document.createElement("p");p.textContent=message||"";p.style.cssText="margin:0 0 12px;font-size:13px;line-height:1.45;color:#b8c7d9";
+const err=document.createElement("div");err.setAttribute("role","alert");err.style.cssText="min-height:16px;margin-bottom:8px;font-size:12px;color:#ff8b96";
+card.append(h,p);
+const inputs={};
+for(const f of fields){
+const wrap=document.createElement("label");wrap.style.cssText="display:block;margin-bottom:10px;font-size:12px;color:#cfe0f5";
+wrap.textContent=f.label||"";
+const inp=document.createElement("input");inp.type=f.type||"text";inp.value=f.value||"";inp.placeholder=f.placeholder||"";inp.autocomplete=f.autocomplete||"off";
+inp.style.cssText="display:block;width:100%;height:38px;margin-top:5px;padding:0 10px;border:1px solid #3c5674;border-radius:7px;background:#06101c;color:#fff;font-size:14px;box-sizing:border-box";
+wrap.appendChild(inp);card.appendChild(wrap);inputs[f.name]=inp;
+}
+card.appendChild(err);
+const actions=document.createElement("div");actions.style.cssText="display:flex;justify-content:flex-end;gap:8px;margin-top:6px";
+const finish=val=>{overlay.remove();resolve(val);};
+if(showCancel){
+const cancelBtn=document.createElement("button");cancelBtn.type="button";cancelBtn.textContent=cancelText;
+cancelBtn.style.cssText="height:36px;padding:0 14px;border:1px solid #35506d;border-radius:7px;background:#102236;color:#d6e4f4;font-weight:700;cursor:pointer";
+cancelBtn.addEventListener("click",()=>finish(null));actions.appendChild(cancelBtn);
+}
+const okBtn=document.createElement("button");okBtn.type="submit";okBtn.textContent=confirmText;
+okBtn.style.cssText="height:36px;padding:0 16px;border:1px solid #48a7ff;border-radius:7px;background:#135494;color:#fff;font-weight:700;cursor:pointer";
+actions.appendChild(okBtn);card.appendChild(actions);overlay.appendChild(card);document.body.appendChild(overlay);
+const firstInput=Object.values(inputs)[0];if(firstInput)firstInput.focus();else okBtn.focus();
+overlay.addEventListener("keydown",ev=>{if(ev.key==="Escape"&&showCancel)finish(null);});
+card.addEventListener("submit",ev=>{
+ev.preventDefault();err.textContent="";
+const values={};
+for(const f of fields){
+const v=inputs[f.name].value;
+if(f.validate){const msg=f.validate(v,values);if(msg){err.textContent=msg;inputs[f.name].focus();return;}}
+values[f.name]=v;
+}
+finish(values);
+});
+});
+}
+const actionModal={confirm:showActionModal};
 async function requestReturnToBase(){
 if(!demoMode&&window.DEFENX_FLEET&&window.DEFENX_FLEET.active()){
-if(!confirm("Start autonomous return to base? Keep clear; be ready to press EMERGENCY STOP.")){setText("returnBaseStatus","RETURN CANCELLED");return;}
+const confirmed=await actionModal.confirm({title:"Start Autonomous Return to Base",message:"Start autonomous return to base? Keep clear and be ready to press EMERGENCY STOP.",confirmText:"Start Return"});
+if(!confirmed){setText("returnBaseStatus","RETURN CANCELLED");return;}
 const res=await window.DEFENX_FLEET.returnToBase();
 setText("returnBaseStatus",res.ok?"RETURN REQUESTED · WAITING FOR ROVER ACKNOWLEDGEMENT":"RETURN BLOCKED · "+String(res.message).toUpperCase());
 addLog(res.ok?"RETURN":"RETURN BLOCKED",res.ok?"Return-to-base request sent to the rover; no arrival is claimed until the rover confirms it":res.message);
@@ -982,7 +1034,7 @@ addLog("RETURN BLOCKED","Verified, valid live rover GPS coordinates are required
 }
 if(telemetry.autonomous_navigation!==true||telemetry.obstacle_avoidance!==true||telemetry.obstacle_sensor_healthy!==true||telemetry.safety_controller_healthy!==true){
 addLog("RETURN BLOCKED","Autonomous navigation, obstacle-sensor health, and safety-controller health are not all confirmed; rover was not commanded to move");setText("returnBaseStatus","RETURN BLOCKED · SAFETY CAPABILITIES UNVERIFIED");
-alert("Return to Base is not started. The connected controller must confirm autonomous navigation, obstacle avoidance, healthy obstacle sensing, and a healthy safety controller. No movement command was sent.");return;
+await showActionModal({title:"Return to Base Blocked",message:"Return to Base is not started. The connected controller must confirm autonomous navigation, obstacle avoidance, healthy obstacle sensing, and a healthy safety controller. No movement command was sent.",confirmText:"OK",showCancel:false});return;
 }
 addLog("RETURN BLOCKED","A verified hardware return-to-base command endpoint is not yet configured; no movement command was sent");
 setText("returnBaseStatus","RETURN BLOCKED · HARDWARE COMMAND ENDPOINT REQUIRED");
@@ -1021,7 +1073,7 @@ document.querySelectorAll(".modeBtn").forEach(b=>b.classList.toggle("active",b.d
 addLog("MODE","Control centre accepted "+mode);return true;
 }catch(_){addLog("RECONNECT","Mode change was not sent; check the connection and retry");return false;}
 }
-async function simulate(){if(me)await api("/api/simulate",{method:"POST"})}
+async function simulate(){if(!me||logoutSent)return;try{await api("/api/simulate",{method:"POST"})}catch(_){}}
 async function logoutAction(){
 if(logoutSent)return;
 logoutSent=true;
@@ -1053,30 +1105,44 @@ const actionsDisabled=d.db_connected===false?" disabled":"";
 const statusNote=d.warning?"<p>"+esc(d.warning)+"</p>":"";
 $("userTable").innerHTML="<b>"+friendCount+" USERS"+(adminCount?" + "+adminCount+" ADMIN":"")+"</b>"+statusNote+
 "<table><tr><th>ID</th><th>User</th><th>Role</th><th>State</th><th>Ctrl</th><th>Mgmt</th><th>Last</th><th>Actions</th></tr>"+
-users.map(u=>"<tr><td><small>"+esc(u.id)+"</small></td><td><b>"+esc(u.display_name)+"</b><small>"+esc(u.username)+"</small>"+(u.database_pending?"<small>WAITING FOR DATABASE</small>":"")+"</td><td>"+esc(u.role)+"</td><td>"+(u.enabled?"ENABLED":"DISABLED")+"</td><td>"+(u.can_control?"YES":"NO")+"</td><td>"+(u.can_manage_users?"YES":"NO")+"</td><td>"+esc(u.last_login_at?new Date(u.last_login_at).toLocaleString():"Never")+"</td><td><button class='mini'"+actionsDisabled+" data-user='"+esc(u.id)+"' data-action='toggle' data-value='"+(!u.enabled)+"'>"+(u.enabled?"OFF":"ON")+"</button> <button class='mini'"+actionsDisabled+" data-user='"+esc(u.id)+"' data-action='control' data-value='"+(!u.can_control)+"'>"+(u.can_control?"CTRL OFF":"CTRL ON")+"</button> <button class='mini'"+actionsDisabled+" data-user='"+esc(u.id)+"' data-action='manage' data-value='"+(!u.can_manage_users)+"'>"+(u.can_manage_users?"MGMT OFF":"MGMT ON")+"</button> <button class='mini'"+actionsDisabled+" data-user='"+esc(u.id)+"' data-action='name'>EDIT NAME</button> <button class='mini dangerMini'"+actionsDisabled+" data-user='"+esc(u.id)+"' data-action='password' data-username='"+esc(u.username)+"'>RESET PASSWORD</button></td></tr>").join("")+"</table>";
+users.map(u=>{
+const isEnvAdmin=u.id==="env-admin";
+const isProtectedAdmin=u.role==="admin"&&(!me||me.role!=="admin");
+const actionsCell=isEnvAdmin
+  ?"<small style='opacity:.78;letter-spacing:.03em'>SYSTEM ADMIN · USE PROFILE</small>"
+  :(isProtectedAdmin
+    ?"<small style='opacity:.78;letter-spacing:.03em'>ADMIN ACCOUNT</small>"
+    :"<button class='mini'"+actionsDisabled+" data-user='"+esc(u.id)+"' data-action='toggle' data-value='"+(!u.enabled)+"'>"+(u.enabled?"OFF":"ON")+"</button> <button class='mini'"+actionsDisabled+" data-user='"+esc(u.id)+"' data-action='control' data-value='"+(!u.can_control)+"'>"+(u.can_control?"CTRL OFF":"CTRL ON")+"</button> "+(me&&me.role==="admin"?"<button class='mini'"+actionsDisabled+" data-user='"+esc(u.id)+"' data-action='manage' data-value='"+(!u.can_manage_users)+"'>"+(u.can_manage_users?"MGMT OFF":"MGMT ON")+"</button> ":"")+"<button class='mini'"+actionsDisabled+" data-user='"+esc(u.id)+"' data-action='name'>EDIT NAME</button> <button class='mini dangerMini'"+actionsDisabled+" data-user='"+esc(u.id)+"' data-action='password' data-username='"+esc(u.username)+"'>RESET PASSWORD</button>");
+return "<tr><td><small>"+esc(u.id)+"</small></td><td><b>"+esc(u.display_name)+"</b><small>"+esc(u.username)+"</small>"+(u.database_pending?"<small>WAITING FOR DATABASE</small>":"")+"</td><td>"+esc(u.role)+"</td><td>"+(u.enabled?"ENABLED":"DISABLED")+"</td><td>"+(u.can_control?"YES":"NO")+"</td><td>"+(u.can_manage_users?"YES":"NO")+"</td><td>"+esc(u.last_login_at?new Date(u.last_login_at).toLocaleString():"Never")+"</td><td>"+actionsCell+"</td></tr>";
+}).join("")+"</table>";
 }
 async function userAction(el){
 const id=el.dataset.user,action=el.dataset.action;let body={};
 if(action==="toggle")body.enabled=el.dataset.value==="true";
 if(action==="control")body.can_control=el.dataset.value==="true";
 if(action==="manage")body.can_manage_users=el.dataset.value==="true";
-if(action==="name"){const cells=el.closest("tr").querySelectorAll("td");const current=(cells[1]?.querySelector("b")?.textContent||"").trim();const name=prompt("New display name:",current);if(name===null)return;const trimmed=name.trim();if(!trimmed){alert("Display name cannot be empty.");return}body.display_name=trimmed}
-if(action==="password"){
-if(me?.role!=="admin"){alert("Only the Admin can reset passwords.");return}
-const username=el.dataset.username||"this user";
-const password=prompt("Set a new password for "+username+" (minimum 10 characters):");
-if(password===null)return;
-if(password.length<10){alert("Password must be at least 10 characters.");return}
-const confirmPassword=prompt("Confirm the new password for "+username+":");
-if(confirmPassword===null)return;
-if(password!==confirmPassword){alert("Passwords do not match.");return}
-const r=await api("/api/users/"+id+"/reset-password",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({password})});
-const d=await r.json();
-if(!r.ok){alert(d.error||"Password reset failed");return}
-alert("Password reset successfully for "+username+".");
-await loadUsers();await loadAudit();return
+if(action==="name"){
+const cells=el.closest("tr").querySelectorAll("td");
+const current=(cells[1]?.querySelector("b")?.textContent||"").trim();
+const res=await showActionModal({title:"Edit Display Name",message:"Update the operator display name.",fields:[{name:"name",label:"Display name",value:current,validate:v=>v.trim()?"":"Display name cannot be empty."}],confirmText:"Save Name"});
+if(!res)return;
+body.display_name=res.name.trim();
 }
-const r=await api("/api/users/"+id,{method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});const d=await r.json();if(!r.ok)alert(d.error||"Update failed");await loadUsers();await loadAudit();
+if(action==="password"){
+if(me?.role!=="admin"){setText("userMsg","Only the Admin can reset passwords.");return}
+const username=el.dataset.username||"this user";
+const res=await showActionModal({title:"Reset Password",message:"Set a new password for "+username+" (minimum 10 characters).",fields:[{name:"password",label:"New password",type:"password",autocomplete:"new-password",validate:v=>v.length>=10?"":"Password must be at least 10 characters."},{name:"confirm",label:"Confirm new password",type:"password",autocomplete:"new-password",validate:(v,all)=>v===all.password?"":"Passwords do not match."}],confirmText:"Reset Password"});
+if(!res)return;
+const r=await api("/api/users/"+encodeURIComponent(id)+"/reset-password",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({password:res.password})});
+const d=await r.json();
+setText("userMsg",r.ok?("Password reset successfully for "+username+"."):(d.error||"Password reset failed"));
+if(r.ok){await loadUsers();await loadAudit();}
+return;
+}
+const r=await api("/api/users/"+encodeURIComponent(id),{method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
+const d=await r.json();
+if(!r.ok)setText("userMsg",d.error||"Update failed");
+await loadUsers();await loadAudit();
 }
 async function createUser(){
 const body={username:$("newUsername").value.trim(),display_name:$("newDisplayName").value.trim(),password:$("newPassword").value,role:$("newRole").value,can_control:$("newControl").checked,can_manage_users:$("newManage").checked};
@@ -1330,7 +1396,7 @@ const end=()=>{dragging=false;room.classList.remove("isDragging");};
 scene.addEventListener("pointerdown",e=>{if(e.target.closest(".camera360Controls"))return;scene.setPointerCapture?.(e.pointerId);start(e.clientX,e.clientY);});
 scene.addEventListener("pointermove",e=>move(e.clientX,e.clientY));
 scene.addEventListener("pointerup",end);scene.addEventListener("pointercancel",end);scene.addEventListener("pointerleave",()=>{if(dragging)end();});
-scene.addEventListener("wheel",e=>{e.preventDefault();rotate(e.deltaY>0?5:-5);},{passive:false});
+scene.addEventListener("wheel",e=>{if(!e.shiftKey||scene.style.display==="none")return;e.preventDefault();rotate(e.deltaY>0?5:-5);},{passive:false});
 scene.tabIndex=0;
 scene.addEventListener("keydown",e=>{
 if(e.key==="ArrowLeft"){e.preventDefault();rotate(-10);}
@@ -1430,12 +1496,12 @@ loadMapAsync();
 connectRealtime();
 scheduleTelemetry();
 initLiveGPSFeed();
-if(me&&me.role==="admin")setInterval(()=>{if(!document.hidden)simulate()},4000);
+if(me&&me.role==="admin")setInterval(()=>{if(!document.hidden&&me&&!logoutSent)simulate().catch(()=>{})},8000);
 if(me&&me.role==="admin"){
-pollLoginAlerts();
+pollLoginAlerts().catch(()=>{});
 loadDashboardAudit();
-setInterval(pollLoginAlerts,6000);
-setInterval(()=>{loadAudit().catch(()=>{});loadDashboardAudit()},15000);
+setInterval(()=>{if(!document.hidden&&me&&!logoutSent)pollLoginAlerts().catch(()=>{})},10000);
+setInterval(()=>{if(document.hidden||!me||logoutSent)return;const adminOpen=$("adminModal")&&!$("adminModal").classList.contains("hidden");if(adminOpen)loadAudit().catch(()=>{});loadDashboardAudit()},20000);
 }
 setInterval(tickClock,1000);tickClock();pushRecent("SYSTEM","Command centre online");
 }catch(e){

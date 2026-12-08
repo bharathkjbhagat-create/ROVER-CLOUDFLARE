@@ -1,6 +1,6 @@
 (()=>{
 "use strict";
-let facing="environment",stream=null,active=false,pending=false,originalSource=null,videoNode=null,frameTimer=null,playRetryTimer=null;
+let facing="user",stream=null,active=false,pending=false,originalSource=null,videoNode=null,frameTimer=null,playRetryTimer=null,liveDispatched=false;
 const $=id=>document.getElementById(id);
 const label=(id,value)=>{const el=$(id);if(el)el.textContent=value;};
 function notice(text){
@@ -81,6 +81,10 @@ async function start(){
    if(badge){badge.innerHTML="<i></i> LIVE";badge.classList.remove("mvOff");}
    label("cameraSceneLabel","PHONE CAMERA • LIVE PREVIEW");
    label("cameraStatus","PHONE CAMERA LIVE");
+   if(!liveDispatched){
+    liveDispatched=true;
+    window.dispatchEvent(new Event("defenx-camera-frames-ready"));
+   }
   };
   const resumePreview=()=>{
    if(!active||!created.isConnected||!created.srcObject)return;
@@ -106,7 +110,7 @@ async function start(){
   created.srcObject=acquired;
   originalSource=old||null;videoNode=created;
   if(old)old.replaceWith(created);else viewport.insertBefore(created,viewport.firstChild);
-  stream=acquired;active=true;
+  stream=acquired;active=true;liveDispatched=false;
   const scene=$("camera3DScene");if(scene)scene.style.display="none";
   window.__defenxSetPhoneCameraActive?.(true);
   // Phone GPS follows the phone camera; the browser will request location permission if needed.
@@ -161,7 +165,7 @@ function stop(){
  if(!active&&!pending)return;
  if(frameTimer){clearTimeout(frameTimer);frameTimer=null;}
  if(playRetryTimer){clearTimeout(playRetryTimer);playRetryTimer=null;}
- stopTracks(stream);stream=null;active=false;pending=false;
+ stopTracks(stream);stream=null;active=false;pending=false;liveDispatched=false;
  restoreElement();
  window.DEFENX_PHONE_GPS_CONTROL?.(false);
  window.dispatchEvent(new CustomEvent("defenx-camera-stream",{detail:{stream:null,active:false}}));
@@ -180,7 +184,7 @@ function bind(){
  if(!$("phoneCameraFlipBtn")){
   const flip=document.createElement("button");
   flip.type="button";flip.id="phoneCameraFlipBtn";flip.className=button.className;
-  flip.textContent="FLIP CAMERA (REAR)";flip.title="Switch between rear and front camera";
+  flip.textContent="FLIP CAMERA ("+(facing==="environment"?"REAR":"FRONT")+")";flip.title="Switch between front and rear camera";
   flip.addEventListener("click",async()=>{
    facing=facing==="environment"?"user":"environment";
    flip.textContent="FLIP CAMERA ("+(facing==="environment"?"REAR":"FRONT")+")";

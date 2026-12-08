@@ -162,7 +162,7 @@ class FrontendControlTests(unittest.TestCase):
 
     def test_temporary_phone_camera_uses_local_stream_and_can_stop(self):
         self.assertIn("navigator.mediaDevices?.getUserMedia", self.phone_camera)
-        self.assertIn('let facing="environment"', self.phone_camera)  # rear camera remains the default
+        self.assertIn('let facing="user"', self.phone_camera)  # front camera default for immediate Face ID (flip switches to rear)
         self.assertIn('facingMode:{ideal:facing}', self.phone_camera)
         self.assertIn('phoneCameraFlipBtn', self.phone_camera)  # front/rear selection
         self.assertIn("created.srcObject=acquired", self.phone_camera)
@@ -170,7 +170,7 @@ class FrontendControlTests(unittest.TestCase):
         self.assertIn('window.__defenxSetPhoneCameraActive?.(true)', self.phone_camera)
         self.assertIn('window.__defenxSetPhoneCameraActive?.(false)', self.phone_camera)
         self.assertIn('id="phoneCameraBtn"', self.html)
-        self.assertIn('src="/phone-camera.js?v=20261118-auto-gps-01"', self.html)
+        self.assertIn('src="/phone-camera.js?v=20261208-facefix-01"', self.html)
         self.assertIn('href="/phone-camera.css?v=20261107-01"', self.html)
         self.assertIn("if(phoneCameraActive||window.__defenxRemoteCameraActive)return;", self.js)
         self.assertIn("!phoneCameraActive", self.js)
@@ -289,9 +289,10 @@ class FrontendControlTests(unittest.TestCase):
         self.assertIn('frame.dataset.defenxLiveStream="1";', self.js)
 
     def test_face_scan_and_object_detection_do_not_compete_for_mobile_cpu(self):
-        # one sequential scheduler: a task never starts while another is running, and both
-        # detectors back off in proportion to how long inference took
-        self.assertIn("if (!running || paused || busy || (browserSync() && !browserSync().owns())) return;", self.ai)
+        # independent non-overlapping locks so main-thread object detection never starves off-thread face recognition
+        self.assertIn("if (!running || paused || (browserSync() && !browserSync().owns())) return;", self.ai)
+        self.assertIn("if (faceOn && !faceBusy && now >= nextFace && faceFresh)", self.ai)
+        self.assertIn("if (objOn && !objBusy && now >= nextObj && objFresh)", self.ai)
         self.assertIn("nextObj = performance.now() + Math.max(OBJECT_DELAY, objMs * 2)", self.ai)
         self.assertIn("nextFace = performance.now() + Math.max(FACE_DELAY, ms * 1.3)", self.ai)
         self.assertIn("if (!active() || working) return lastFaces;", self.face)

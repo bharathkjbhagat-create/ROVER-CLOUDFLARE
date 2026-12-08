@@ -36,7 +36,7 @@ export function fuseLiveness({ challengeVerified, antispoof, pictureCue, policy 
   if (antispoof && antispoof.verdict === LIVENESS.SPOOF_SUSPECTED) reasons.push('anti-spoof model');
   if (reasons.length) return { live: false, spoof: true, verdict: LIVENESS.SPOOF_SUSPECTED, reasons };
   const passive = !!antispoof && antispoof.verdict === LIVENESS.LIVE_CANDIDATE;
-  const live = !!challengeVerified || (policy === 'passive_or_challenge' && passive);
+  const live = policy === 'instant' || !!challengeVerified || (policy === 'passive_or_challenge' && passive);
   return { live, spoof: false, verdict: live ? LIVENESS.LIVE_CANDIDATE : LIVENESS.UNVERIFIED, reasons: live ? [] : [challengeVerified === false && passive ? 'live action still required' : 'awaiting live action'] };
 }
 
@@ -49,14 +49,14 @@ export const MP_TO_68 = {
   30: 1, 33: 2, 19: 105, 24: 334, 4: 172, 12: 397, 8: 152,    // nose tip, nose base, brows, jaw
 };
 
-// points: 478 landmarks as {x,y} or [x,y] already in pixels. Returns a 68-slot array (unmapped slots = nose tip).
+// points: 478 landmarks as {x,y} or [x,y] in pixels -> 68-slot array.
 export function mediapipeTo68(points) {
   if (!Array.isArray(points) || points.length < 468) return null;
   const get = (i) => { const p = points[i]; return Array.isArray(p) ? [p[0], p[1]] : [p.x, p.y]; };
-  const nose = get(1);
-  const out = Array.from({ length: 68 }, () => nose.slice());
+  const nose = get(1), out = Array.from({ length: 68 }, () => nose.slice());
   for (const [k, v] of Object.entries(MP_TO_68)) out[Number(k)] = get(v);
-  // mouth ring points 49-50, 52-53, 55-56, 58-59 are read by mask analysis only: interpolate along the lip line
+  const iu = get(13), il = get(14);
+  if (Math.hypot(iu[0] - il[0], iu[1] - il[1]) > 0.01) { out[62] = iu; out[66] = il; }
   const lerp = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
   out[49] = lerp(out[48], out[51], 0.5); out[50] = lerp(out[48], out[51], 0.75);
   out[52] = lerp(out[51], out[54], 0.25); out[53] = lerp(out[51], out[54], 0.5);

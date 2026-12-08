@@ -70,7 +70,15 @@
     }
   }
 
-  function redraw() { for (const snapshot of snapshots.values()) drawPeer(snapshot); }
+  let redrawQueued = false;
+  function redraw() {
+    if (!snapshots.size || redrawQueued) return;
+    redrawQueued = true;
+    requestAnimationFrame(() => {
+      redrawQueued = false;
+      for (const snapshot of snapshots.values()) drawPeer(snapshot);
+    });
+  }
 
   window.addEventListener("defenx-remote-camera-left", event => {
     removePeer(event.detail && event.detail.peer_id);
@@ -81,6 +89,6 @@
     snapshots.set(String(snapshot.peer_id), snapshot);
     drawPeer(snapshot);
   });
-  window.addEventListener("resize", redraw);
-  window.addEventListener("scroll", redraw, true);
+  window.addEventListener("resize", redraw, { passive: true });
+  window.addEventListener("scroll", redraw, { passive: true, capture: true });
 })();

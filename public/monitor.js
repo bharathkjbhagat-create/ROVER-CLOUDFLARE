@@ -624,22 +624,22 @@
       if (newlyBound) render();
     }
     checkCamera();
-    if (document.body && window.MutationObserver) {
+    var camHost = $("cameraViewport");
+    if (camHost && window.MutationObserver) {
       var cameraObserver = new MutationObserver(function (records) {
         for (var i = 0; i < records.length; i++) {
           var nodes = records[i].addedNodes;
           for (var j = 0; j < nodes.length; j++) {
             var node = nodes[j];
             if (node.nodeType !== 1) continue;
-            if (node.id === "roverRealCamera" ||
-                (node.querySelector && node.querySelector("#roverRealCamera"))) {
+            if (node.id === "roverRealCamera") {
               checkCamera();
               return;
             }
           }
         }
       });
-      cameraObserver.observe(document.body, { childList: true, subtree: true });
+      cameraObserver.observe(camHost, { childList: true });
     }
     render();
   }

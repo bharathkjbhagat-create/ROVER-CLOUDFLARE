@@ -7,6 +7,7 @@
     "dev": "tsx src/server.ts",
     "build": "tsc",
     "lint": "tsc --noEmit",
+    "test": "node --test tests/*.test.js tests/*.test.mjs && npx --yes tsx --test tests/*.test.ts",
     "start": "node dist/server.js"
   },
   "dependencies": {

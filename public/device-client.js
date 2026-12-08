@@ -199,14 +199,24 @@
   function start() {
     deviceId = $("deviceId").value.trim(); secret = $("secret").value.trim();
     if (!/^[A-Za-z0-9][A-Za-z0-9_-]{2,31}$/.test(deviceId) || !/^[0-9a-f]{64}$/.test(secret)) { log("Enter the Device ID and the 64-character secret from the dashboard"); return; }
-    try { (($("remember").checked ? localStorage : sessionStorage)).setItem("defenx_device_cfg", JSON.stringify({ deviceId, secret })); if (!$("remember").checked) localStorage.removeItem("defenx_device_cfg"); } catch (_) {}
+    // Never persist the HMAC secret in localStorage or sessionStorage; store only the non-sensitive device ID.
+    try {
+      sessionStorage.setItem("defenx_device_id", deviceId);
+      localStorage.removeItem("defenx_device_cfg");
+      sessionStorage.removeItem("defenx_device_cfg");
+    } catch (_) {}
     bootId = Array.from(crypto.getRandomValues(new Uint8Array(4))).map(b => b.toString(16).padStart(2, "0")).join(""); seq = 0; evCounter = 0;
     loadQ(); renderQ(); running = true; setState("CONNECTING", "warn"); $("startBtn").disabled = true; $("stopBtn").disabled = false; startGps(); openSocket(); tick();
   }
   function stop() { running = false; clearTimeout(timer); clearTimeout(socketRetry); socketRetry = null; if (watchId !== null) navigator.geolocation.clearWatch(watchId); watchId = null; if (socket) { const ws = socket; socket = null; socketReady = false; ws.close(1000, "client stopped"); } rejectSocketPending(new Error("Device client stopped")); if (camStream) { camStream.getTracks().forEach(t => t.stop()); camStream = null; camOn = false; $("cam").textContent = "Camera status: off"; } setState("STOPPED"); $("startBtn").disabled = false; $("stopBtn").disabled = true; }
   window.addEventListener("online", () => { if (running) { clearTimeout(timer); backoff = 500; tick(); } });
   document.addEventListener("DOMContentLoaded", () => {
-    try { const c = JSON.parse(sessionStorage.getItem("defenx_device_cfg") || localStorage.getItem("defenx_device_cfg") || "null"); if (c) { $("deviceId").value = c.deviceId; $("secret").value = c.secret; } } catch (_) {}
+    try {
+      localStorage.removeItem("defenx_device_cfg");
+      sessionStorage.removeItem("defenx_device_cfg");
+      const savedId = sessionStorage.getItem("defenx_device_id");
+      if (savedId) $("deviceId").value = savedId;
+    } catch (_) {}
     $("startBtn").addEventListener("click", start); $("stopBtn").addEventListener("click", stop); $("camBtn").addEventListener("click", toggleCam); loadQ(); renderQ();
   });
 })();
