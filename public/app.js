@@ -357,6 +357,40 @@ const d=await r.json();
 setText("deviceMsg",d.ok?"Device added successfully.":(d.error||"Could not add device"));
 if(d.ok){$("newDeviceCode").value="";$("newDeviceName").value="";$("newDeviceNotes").value="";await loadDevices();}
 }
+async function registerSecureFleetDevice(){
+const button=$("secureFleetRegisterBtn"),msg=$("secureFleetMsg"),panel=$("fleetSecretPanel"),secretBox=$("fleetDeviceSecret");
+const id=$("fleetDeviceId").value.trim(),name=$("fleetDeviceName").value.trim(),role=$("fleetDeviceRole").value;
+if(!/^[A-Za-z0-9][A-Za-z0-9_-]{2,31}$/.test(id)){msg.textContent="Invalid device ID. Use 3–32 letters, numbers, _ or -.";return;}
+if(!name){msg.textContent="Enter a device name.";return;}
+if(!me||me.role!=="admin"){msg.textContent="Admin login required.";return;}
+if(!window.confirm("Register "+id+" as a secure Fleet API device? This creates a device credential. Continue?"))return;
+button.disabled=true;msg.textContent="Checking registration with the secure Fleet API…";panel.classList.add("hidden");secretBox.value="";
+try{
+const r=await api("/api/fleet/devices",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({id,name,role})});
+const d=await r.json();
+if(!r.ok||!d.ok){
+msg.textContent=r.status===409?"This device ID is already registered in Fleet. No key was changed. Use the separate key-rotation procedure only if the existing credential is intentionally being replaced.":(d.error||"Secure registration failed. No credential was displayed.");
+return;
+}
+if(typeof d.secret!=="string"||d.secret.length<32){msg.textContent="The server response did not contain a valid device secret. Contact the administrator; do not retry blindly.";return;}
+secretBox.value=d.secret;panel.classList.remove("hidden");
+msg.textContent="Secure Fleet registration succeeded for "+d.device.id+". Copy the one-time secret now; it will be cleared when Devices is closed.";
+recordActivity("FLEET_DEVICE_REGISTERED","Secure Fleet device registered: "+d.device.id);
+}catch(e){msg.textContent="Registration request failed: "+(e?.message||"network error")+". Check Fleet status before retrying.";}
+finally{button.disabled=false;}
+}
+async function copySecureFleetSecret(){
+const box=$("fleetDeviceSecret"),msg=$("secureFleetMsg");
+if(!box?.value){msg.textContent="No secret is available to copy.";return;}
+try{await navigator.clipboard.writeText(box.value);msg.textContent="Secret copied. Store it securely; do not paste it into GitHub or chat.";}
+catch(_){box.focus();box.select();msg.textContent="Clipboard access was blocked. The secret is selected; use Ctrl+C and store it securely.";}
+}
+function clearSecureFleetSecret(){
+const box=$("fleetDeviceSecret"),panel=$("fleetSecretPanel");
+if(box)box.value="";
+panel?.classList.add("hidden");
+}
+
 function realtimeEndpoint(){
 const proto=location.protocol==="https:"?"wss":"ws";
 return proto+"://"+location.host+"/api/ws";
@@ -1416,6 +1450,9 @@ $("profileBtn")?.addEventListener("click",()=>{if(!me){openModal("profileModal")
 $("adminBtn")?.addEventListener("click",async()=>{openModal("adminModal");recordActivity("ALERTS_OPENED","Admin activity centre opened");await loadUsers();await loadAudit();pollLoginAlerts();});
 $("deviceBtn")?.addEventListener("click",()=>{recordActivity("DEVICES_OPENED","Device management opened");openDevices()});
 $("createDeviceBtn")?.addEventListener("click",createDevice);
+$("secureFleetRegisterBtn")?.addEventListener("click",registerSecureFleetDevice);
+$("copyFleetSecretBtn")?.addEventListener("click",copySecureFleetSecret);
+document.querySelectorAll('[data-close="deviceModal"]').forEach(b=>b.addEventListener("click",clearSecureFleetSecret));
 $("alertBtn")?.addEventListener("click",async()=>{openModal("adminModal");hide("usersTab");show("auditTab");recordActivity("ALERTS_OPENED","Login alerts opened");await loadAudit();pollLoginAlerts();});
 $("enableAlertsBtn")?.addEventListener("click",enableBrowserAlerts);
 $("soundBtn")?.addEventListener("click",toggleNotificationSound);
