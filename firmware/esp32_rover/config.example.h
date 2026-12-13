@@ -1,13 +1,23 @@
-// Copy to config.h and fill in. NEVER commit config.h (it holds the device secret).
+// Copy to config.h and fill in local Wi-Fi + registered device credentials.
+// NEVER commit config.h (it contains your Wi-Fi password and device secret).
 #pragma once
 #define WIFI_SSID        "your-wifi"
 #define WIFI_PASSWORD    "your-wifi-password"
-#define DEFENX_HOST      "your-worker.your-subdomain.workers.dev"   // no scheme, no path
+
+// DEFENX production Cloudflare Worker (hostname only: no scheme or path).
+#define DEFENX_HOST      "defenx.bharathkj2906.workers.dev"
 #define DEFENX_PORT      443
-#define DEFENX_USE_TLS   1            // 0 only for a LAN test server
+#define DEFENX_USE_TLS   1
+
+// Register this ID in Dashboard > Fleet & Autonomy as a rover.
+// Copy the generated 64-character device secret immediately; it is shown only once.
 #define DEVICE_ID        "ROVER-01"
-#define DEVICE_SECRET    "paste-64-hex-chars-shown-once-in-dashboard"
-#define TLS_ROOT_CA      ""           // REQUIRED: set to your server CA PEM; empty makes HTTPS fail closed
+#define DEVICE_SECRET    "PASTE_REGISTERED_64_HEX_DEVICE_SECRET_HERE"
+
+// TLS verification is fail-closed. Paste the PEM CA certificate that validates
+// the current Cloudflare edge certificate chain. Do NOT use setInsecure().
+// Leaving this empty intentionally prevents an insecure HTTPS/WSS connection.
+#define TLS_ROOT_CA      ""
 
 // Pins (ESP32 DevKit). Motor driver: L298N / TB6612. ENA/ENB must have pull-downs so motors are OFF while the ESP32 boots/resets.
 #define PIN_MOTOR_L_IN1 26

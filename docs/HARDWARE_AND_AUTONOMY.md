@@ -4,7 +4,7 @@
 ```
 Dashboard (browser) --cookie session--> /api/fleet/*  (Flask on Cloudflare Python Worker)
 Phone (device-client.html) --single-use ticket + signed WebSocket--> heartbeat | events/upload | commands/ack; signed HTTPS fallback
-ESP32 rover (firmware)     --HMAC-signed HTTPS polling--> same endpoints, replies are HMAC-signed too
+ESP32 rover (firmware)     --ticket-authenticated WSS (signed frames), signed HTTPS fallback--> same device endpoints
 Persistence: Durable Object RealtimeHub.fleet_op -> src/fleet_do.py (registry, status, nonces, command queue, event ring)
 Autonomy: firmware/rover_core/nav_core.h  (runs ON the rover; no cloud dependency)
 ```
