@@ -148,8 +148,8 @@ class SecurityRegressionTests(unittest.TestCase):
     def test_logout_clears_both_session_and_auth_marker_cookies(self):
         self._set_admin_session()
         response = self.client.post("/api/logout")
-        self.assertEqual(response.status_code, 200, response.get_data(as_text=True))
-        self.assertTrue(response.get_json().get("ok"))
+        self.assertEqual(response.status_code, 302, response.get_data(as_text=True))
+        self.assertEqual(response.headers.get("Location"), "/login.html")
         self.assertEqual(self.client.get("/api/me").status_code, 401)
         set_cookie_headers = response.headers.getlist("Set-Cookie")
         self.assertTrue(any(value.startswith("rover_session=;") and ("Max-Age=0" in value or "Expires=" in value) for value in set_cookie_headers),
