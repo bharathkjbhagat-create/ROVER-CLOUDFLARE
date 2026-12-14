@@ -1344,6 +1344,7 @@ def secure_login():
     return redirect("/login.html", code=302)
 
 @app.get("/api/logout")
+@app.post("/api/logout")
 def logout_to_login():
     """Record an authenticated sign-out before clearing the browser session."""
     user = current_user()
