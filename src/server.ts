@@ -958,7 +958,6 @@ const logoutHandler = (req: Request, res: Response) => {
   res.setHeader("Pragma", "no-cache");
   res.redirect(302, "/login.html");
 };
-app.get("/api/logout", logoutHandler);
 app.post("/api/logout", logoutHandler);
 
 // Static assets from public/ (index: false so '/' stays behind auth)
