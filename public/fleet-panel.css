@@ -49,3 +49,20 @@
 .fleetSecretPanel[hidden]{display:none}
 .fleetSecretPanel{display:grid;gap:8px}
 .fleetSecretPanel input{font-family:monospace;font-size:12px}
+
+
+/* ESP32 provisioning lives in the Devices dialog, aligned at the upper-right on desktop. */
+.deviceModalBox{width:min(1180px,96vw)}
+.deviceModalLayout{display:grid;grid-template-columns:minmax(0,1.12fr) minmax(320px,.88fr);gap:14px;align-items:start}
+.deviceRegistryPane{min-width:0;padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--panel,#09131d)}
+.deviceProvisioningPane{min-width:0;position:sticky;top:0;align-self:start}
+.deviceProvisioningPane .fleetDeviceAdmin{margin:0;max-height:calc(90vh - 88px);overflow:auto}
+.deviceProvisioningPane .fleetDeviceAdmin .fleetBanner{margin:0}
+.deviceProvisioningPane .fleetDeviceAdmin .fleetSecretPanel{margin:0}
+.deviceProvisioningPane .fleetDeviceAdminList{max-height:260px;overflow:auto}
+@media(max-width:760px){
+  .deviceModalLayout{grid-template-columns:minmax(0,1fr)}
+  .deviceProvisioningPane{position:static;order:-1}
+  .deviceProvisioningPane .fleetDeviceAdmin{max-height:none}
+  .deviceProvisioningPane .fleetDeviceAdminList{max-height:none}
+}
