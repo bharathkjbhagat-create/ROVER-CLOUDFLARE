@@ -22,6 +22,7 @@ class Esp32ProvisioningUiTests(unittest.TestCase):
         self.assertIn('id="deviceProvisioningMount"', modal)
         self.assertIn("deviceProvisioningMount.replaceChildren(deviceAdmin)", source)
         self.assertNotIn("mount.appendChild(deviceAdmin)", source)
+        self.assertIn("deviceSay(\"Select and copy the secret manually.", source)
 
     def test_one_time_secret_is_not_persisted(self):
         source = (ROOT / "public/fleet-panel.js").read_text(encoding="utf-8")
