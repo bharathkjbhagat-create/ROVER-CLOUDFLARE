@@ -1077,18 +1077,28 @@ async function simulate(){if(!me||logoutSent)return;try{await api("/api/simulate
 async function logoutAction(){
 if(logoutSent)return;
 logoutSent=true;
-sessionStorage.removeItem("rover_user");
-document.querySelectorAll("#logoutBtn,#sideLogoutBtn,.mobileLogout").forEach(b=>{
+const buttons=document.querySelectorAll("#logoutBtn,#sideLogoutBtn,.mobileLogout");
+buttons.forEach(b=>{
 b.disabled=true;
 b.setAttribute("aria-disabled","true");
 });
 try{
-await Promise.race([
-fetch("/api/logout",{method:"POST",cache:"no-store",credentials:"same-origin",keepalive:true}),
-new Promise(resolve=>setTimeout(resolve,1500))
-]);
-}catch(_){}
+const response=await fetch("/api/logout",{method:"POST",cache:"no-store",credentials:"same-origin",keepalive:true});
+if(!response.ok){
+logoutSent=false;
+buttons.forEach(b=>{b.disabled=false;b.removeAttribute("aria-disabled");});
+addLog("SECURITY","Secure logout was not confirmed. You are still signed in; retry logout.");
+alert("Secure logout could not be confirmed. Please retry. You are still signed in.");
+return;
+}
+sessionStorage.removeItem("rover_user");
 location.replace("/login.html");
+}catch(_){
+logoutSent=false;
+buttons.forEach(b=>{b.disabled=false;b.removeAttribute("aria-disabled");});
+addLog("SECURITY","Logout connection failed. You are still signed in; retry logout.");
+alert("Logout could not reach the security service. Please check your connection and retry.");
+}
 }
 async function saveProfile(){
 const payload={display_name:$("profileName").value.trim(),new_password:$("profilePassword").value};
