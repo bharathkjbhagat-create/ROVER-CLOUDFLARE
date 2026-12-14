@@ -42,9 +42,9 @@ class AuthenticationRegressionTests(unittest.TestCase):
         rover_app.clear_login_failures("127.0.0.1")
 
     def test_post_logout_clears_session_and_protects_dashboard(self):
-        with patch.object(rover_app, "DATABASE_URL", None), \\
-             patch.object(rover_app, "_cf_hyperdrive", return_value=None), \\
-             patch.object(rover_app, "db_available", return_value=False), \\
+        with patch.object(rover_app, "DATABASE_URL", None), \
+             patch.object(rover_app, "_cf_hyperdrive", return_value=None), \
+             patch.object(rover_app, "db_available", return_value=False), \
              patch.object(rover_app, "ensure_db", return_value=None):
             login = self.client.post("/api/login", json={
                 "username": rover_app.ADMIN_USERNAME,
