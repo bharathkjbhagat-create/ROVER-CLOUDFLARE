@@ -39,3 +39,13 @@
 .deviceExtraMetrics span{display:block;color:var(--muted);font-size:10px;letter-spacing:.04em}
 .deviceExtraMetrics b{display:block;margin-top:4px;font-size:13px;overflow-wrap:anywhere}
 @media(max-width:420px){.deviceExtraMetrics{gap:6px;padding-inline:9px}.deviceExtraMetrics>div{padding:8px}}
+
+.fleetDeviceAdmin{margin:10px 12px;padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--panel,#09131d);display:grid;gap:7px}
+.fleetDeviceAdmin>p,.fleetSecretPanel p{margin:0;color:var(--muted);font-size:10px;line-height:1.5}
+.fleetDeviceAdmin input,.fleetDeviceAdmin select,.fleetSecretPanel input{width:100%;min-width:0;padding:9px;background:#071018;color:var(--text);border:1px solid var(--line);border-radius:7px}
+.fleetDeviceAdmin>button,.fleetSecretPanel button{min-height:38px}
+.fleetDeviceAdminList{display:grid;gap:5px}
+.fleetDeviceAdminList .fleetDev{align-items:center}
+.fleetSecretPanel[hidden]{display:none}
+.fleetSecretPanel{display:grid;gap:8px}
+.fleetSecretPanel input{font-family:monospace;font-size:12px}

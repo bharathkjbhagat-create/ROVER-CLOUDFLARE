@@ -222,3 +222,24 @@ These are the current firmware intervals, not a promise of one-second GPS hardwa
 ## Verification boundary
 
 The repository contains the integration implementation. A live deployment health check does not prove that a device has authenticated successfully. The first real end-to-end success criterion is: a registered device sends a signed heartbeat, receives a correctly signed response, and appears online with fresh telemetry in the Fleet dashboard. Physical sensor and motor validation is a separate step.
+
+
+## Dashboard device provisioning controls
+
+The authenticated administrator Fleet & Autonomy panel exposes device registration, key rotation, and revocation:
+
+1. Sign in with an administrator account and open Fleet & Autonomy.
+2. Register device ID `ROVER-01` with role `rover`. The panel calls `POST /api/fleet/devices` and displays the returned per-device secret once.
+3. Copy the secret directly into a local, untracked `firmware/esp32_rover/config.h` as `DEVICE_SECRET`. The panel does not save the secret in browser storage. Never paste it into GitHub, chat, or a committed file.
+4. If the secret is lost, use ROTATE KEY. This invalidates the previous key immediately; update the local ESP32 configuration before expecting it to reconnect.
+5. The panel also displays the production hostname and required TLS posture. Wi-Fi credentials and the trusted PEM CA remain local hardware configuration; they are never sent to the dashboard.
+
+The registration and rotation APIs require an authenticated administrator and return `Cache-Control: no-store`. The one-time secret is derived from the server-side `FLEET_MASTER_SECRET`; it is not the master secret itself.
+
+## Physical connection checklist
+
+- Configure the Worker secret `FLEET_MASTER_SECRET` with a cryptographically random value of at least 32 characters. Do not use `DEVICE_SECRET` or commit either secret.
+- In a local copy of `config.example.h`, set the Wi-Fi SSID/password, `DEVICE_ID`, the one-time device secret, and `TLS_ROOT_CA` to a trusted PEM root CA that validates the certificate chain presented by the deployed Worker hostname.
+- Keep certificate verification enabled. The firmware intentionally refuses HTTPS/WSS when `TLS_ROOT_CA` is empty.
+- NTP must establish a valid clock before signed requests are sent; signatures outside the server's ±60-second window are rejected.
+- Compile and flash the board, then confirm a fresh authenticated heartbeat. A successful GitHub build only proves compilation; it does not prove the physical board, Wi-Fi, sensors, or motors work.

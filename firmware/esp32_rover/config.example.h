@@ -16,7 +16,7 @@
 
 // TLS verification is fail-closed. Paste the PEM CA certificate that validates
 // the current Cloudflare edge certificate chain. Do NOT use setInsecure().
-// Leaving this empty intentionally prevents an insecure HTTPS/WSS connection.
+// REQUIRED: leaving this empty intentionally prevents an insecure HTTPS/WSS connection.
 #define TLS_ROOT_CA      ""
 
 // Pins (ESP32 DevKit). Motor driver: L298N / TB6612. ENA/ENB must have pull-downs so motors are OFF while the ESP32 boots/resets.

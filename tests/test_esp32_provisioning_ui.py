@@ -1,0 +1,30 @@
+"""Static checks for the admin-only ESP32 provisioning UI."""
+from pathlib import Path
+import unittest
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+class Esp32ProvisioningUiTests(unittest.TestCase):
+    def test_admin_ui_uses_registration_rotation_and_revocation_apis(self):
+        source = (ROOT / "public/fleet-panel.js").read_text(encoding="utf-8")
+        self.assertIn('me.role === "admin"', source)
+        self.assertIn('"/api/fleet/devices"', source)
+        self.assertIn('"/api/fleet/devices/" + encodeURIComponent(d.id) + "/rotate"', source)
+        self.assertIn('"/api/fleet/devices/" + encodeURIComponent(d.id)', source)
+        self.assertIn("showProvisioningSecret(j.secret", source)
+
+    def test_one_time_secret_is_not_persisted(self):
+        source = (ROOT / "public/fleet-panel.js").read_text(encoding="utf-8")
+        self.assertIn("never persisted", source)
+        self.assertIn("navigator.clipboard.writeText(secret)", source)
+        self.assertNotIn("localStorage.setItem(\"device_secret", source)
+
+    def test_asset_cache_versions_are_bumped(self):
+        html = (ROOT / "public/index.html").read_text(encoding="utf-8")
+        self.assertIn("fleet-panel.js?v=20261214-esp32-provisioning-01", html)
+        self.assertIn("fleet-panel.css?v=20261214-esp32-provisioning-01", html)
+
+
+if __name__ == "__main__":
+    unittest.main()

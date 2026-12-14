@@ -149,17 +149,101 @@
     const cancelDis = !canControl || !online;
     if (cancelBtn.disabled !== cancelDis) cancelBtn.disabled = cancelDis;
   }
+  // Admin-only one-time device provisioning. Secrets remain in memory and are never persisted.
+  let deviceAdmin, secretPanel, secretValue;
+  function showProvisioningSecret(secret, deviceId) {
+    secretPanel.hidden = false;
+    secretPanel.replaceChildren();
+    const heading = $("b", { textContent: "ONE-TIME DEVICE SECRET · " + deviceId });
+    const warning = $("p", { textContent: "Copy this now. It will not be shown again. Rotating the key immediately invalidates the previous firmware secret." });
+    const value = $("input", { type: "text", readOnly: true, value: secret, autocomplete: "off", spellcheck: false });
+    value.setAttribute("aria-label", "One-time device secret");
+    const copy = $("button", { type: "button", textContent: "COPY SECRET" });
+    copy.addEventListener("click", async () => {
+      try {
+        if (navigator.clipboard && window.isSecureContext) await navigator.clipboard.writeText(secret);
+        else { value.focus(); value.select(); if (!document.execCommand("copy")) throw new Error("copy unavailable"); }
+        say("Device secret copied. Store it securely and put it in the ESP32 local config.h.", "ok");
+      } catch (_) { value.focus(); value.select(); say("Select and copy the secret manually. Do not share it.", "warn"); }
+    });
+    const setup = $("p", { textContent: "ESP32 settings: DEVICE_ID=" + deviceId + " · DEFENX_HOST=defenx.bharathkj2906.workers.dev · port 443 · TLS verification ON. Add Wi-Fi credentials and the trusted TLS root CA in firmware/esp32_rover/config.h. Never commit config.h." });
+    secretPanel.append(heading, warning, value, copy, setup);
+  }
+  function buildDeviceAdmin() {
+    deviceAdmin = $("section", { className: "fleetDeviceAdmin" });
+    const heading = $("b", { textContent: "ESP32 DEVICE PROVISIONING" });
+    const help = $("p", { textContent: "Register ROVER-01 or rotate its key. The secret is displayed only once and is never saved in this browser." });
+    const id = $("input", { type: "text", value: "ROVER-01", maxLength: 40, placeholder: "ROVER-01", autocomplete: "off" });
+    id.setAttribute("aria-label", "Device ID");
+    const name = $("input", { type: "text", value: "DEFENX Rover 01", maxLength: 80, placeholder: "Device name", autocomplete: "off" });
+    name.setAttribute("aria-label", "Device name");
+    const role = $("select", {});
+    [["rover", "Rover"], ["phone", "Phone"]].forEach(([v, label]) => role.appendChild($("option", { value: v, textContent: label })));
+    role.setAttribute("aria-label", "Device role");
+    const register = $("button", { type: "button", textContent: "REGISTER DEVICE" });
+    register.addEventListener("click", async () => {
+      const deviceId = id.value.trim().toUpperCase();
+      if (!/^[A-Z0-9][A-Z0-9_-]{2,39}$/.test(deviceId)) { say("Use a valid device ID (3–40 letters, numbers, _ or -).", "bad"); return; }
+      register.disabled = true;
+      try {
+        const { r, j } = await api("/api/fleet/devices", { method: "POST", body: JSON.stringify({ id: deviceId, name: name.value.trim() || deviceId, role: role.value }) });
+        if (!r.ok) throw new Error(j.error || "Registration failed (" + r.status + ")");
+        showProvisioningSecret(j.secret, deviceId);
+        say("Device registered. Copy the one-time secret below and provision the ESP32.", "ok");
+        await poll(true);
+      } catch (e) { say(e.message || "Device registration failed.", "bad"); }
+      finally { register.disabled = false; }
+    });
+    const list = $("div", { className: "fleetDeviceAdminList" });
+    secretPanel = $("div", { className: "fleetSecret fleetSecretPanel" }); secretPanel.hidden = true;
+    deviceAdmin.append(heading, help, id, name, role, register, list, secretPanel);
+    mount.appendChild(deviceAdmin);
+    deviceAdmin.refresh = () => {
+      list.replaceChildren();
+      const devices = data && Array.isArray(data.devices) ? data.devices : [];
+      if (!devices.length) { list.appendChild($("small", { textContent: "No registered devices yet." })); return; }
+      devices.forEach(d => {
+        const item = $("div", { className: "fleetDev" });
+        const details = $("span", { textContent: d.id + " · " + (d.role || "device") + " · " + (d.online ? "ONLINE" : "OFFLINE") + " · key v" + (d.key_version || 1) });
+        const rotate = $("button", { type: "button", textContent: "ROTATE KEY" });
+        rotate.addEventListener("click", async () => {
+          if (!window.confirm("Rotate " + d.id + " key? Its currently installed secret will stop working immediately.")) return;
+          rotate.disabled = true;
+          try {
+            const { r, j } = await api("/api/fleet/devices/" + encodeURIComponent(d.id) + "/rotate", { method: "POST", body: "{}" });
+            if (!r.ok) throw new Error(j.error || "Key rotation failed (" + r.status + ")");
+            showProvisioningSecret(j.secret, d.id);
+            say("Key rotated. Update the ESP32 local config.h with the new secret before reconnecting.", "warn");
+            await poll(true);
+          } catch (e) { say(e.message || "Key rotation failed.", "bad"); }
+          finally { rotate.disabled = false; }
+        });
+        const revoke = $("button", { type: "button", textContent: "REVOKE" });
+        revoke.addEventListener("click", async () => {
+          if (!window.confirm("Revoke " + d.id + "? This permanently blocks its current key.")) return;
+          revoke.disabled = true;
+          try {
+            const { r, j } = await api("/api/fleet/devices/" + encodeURIComponent(d.id), { method: "DELETE" });
+            if (!r.ok) throw new Error(j.error || "Revoke failed (" + r.status + ")");
+            say(d.id + " revoked.", "warn"); await poll(true);
+          } catch (e) { say(e.message || "Device revoke failed.", "bad"); }
+          finally { revoke.disabled = false; }
+        });
+        item.append(details, rotate, revoke); list.appendChild(item);
+      });
+    };
+  }
   async function poll(now) {
     if (busy && !now) return; busy = true; clearTimeout(pollTimer);
     try {
       const { r, j } = await api("/api/fleet/state");
       if (!r.ok) throw new Error("http " + r.status);
-      data = j; primary = j.primary || primary; fails = 0; setAttr(conn, "s", "online"); setTxt(conn, "SYNCED"); render();
+      data = j; primary = j.primary || primary; fails = 0; setAttr(conn, "s", "online"); setTxt(conn, "SYNCED"); render(); if (deviceAdmin && deviceAdmin.refresh) deviceAdmin.refresh();
     } catch (_) { fails++; setAttr(conn, "s", fails > 2 ? "offline" : "reconnecting"); setTxt(conn, fails > 2 ? "API OFFLINE" : "RECONNECTING"); }
     busy = false; pollTimer = setTimeout(poll, document.hidden ? 10000 : 4000);
   }
   buildActions();
-  fetch("/api/me", { credentials: "same-origin" }).then(r => r.json()).then(j => { me = j.user || j; actionsState(false); poll(true); }).catch(() => poll(true));
+  fetch("/api/me", { credentials: "same-origin" }).then(r => r.json()).then(j => { me = j.user || j; actionsState(false); if (me && me.role === "admin") buildDeviceAdmin(); poll(true); }).catch(() => poll(true));
   window.DEFENX_FLEET = { active, command, returnToBase, saveBase, get primary() { return primary; } };
 })();
 
