@@ -171,7 +171,7 @@
         if (navigator.clipboard && window.isSecureContext) await navigator.clipboard.writeText(secret);
         else { value.focus(); value.select(); if (!document.execCommand("copy")) throw new Error("copy unavailable"); }
         deviceSay("Device secret copied. Store it securely and put it in the ESP32 local config.h.", "ok");
-      } catch (_) { value.focus(); value.select(); say("Select and copy the secret manually. Do not share it.", "warn"); }
+      } catch (_) { value.focus(); value.select(); deviceSay("Select and copy the secret manually. Do not share it.", "warn"); }
     });
     const setup = $("p", { textContent: "ESP32 settings: DEVICE_ID=" + deviceId + " · DEFENX_HOST=defenx.bharathkj2906.workers.dev · port 443 · TLS verification ON. Add Wi-Fi credentials and the trusted TLS root CA in firmware/esp32_rover/config.h. Never commit config.h." });
     secretPanel.append(heading, warning, value, copy, setup);
