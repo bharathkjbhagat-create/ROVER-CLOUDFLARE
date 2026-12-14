@@ -35,7 +35,7 @@ await page.route("**/api/face-enrollments", async route => {
         status: 503,
         contentType: "application/json",
         headers: { "Cache-Control": "no-store" },
-        body: JSON.stringify({ ok: false, storage: "unavailable", error: "synthetic transient test failure" })
+        body: JSON.stringify({ ok: false, error: "synthetic transient test failure" })
       });
       return;
     }
