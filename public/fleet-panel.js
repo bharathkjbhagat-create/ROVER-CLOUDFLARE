@@ -6,6 +6,7 @@
   // "/demo" and ?demo=1 are the read-only simulation views; authenticated dashboard runs at / and /index.html.
   const demo = location.pathname === "/demo" || new URLSearchParams(location.search).get("demo") === "1";
   const mount = document.getElementById("fleetMount");
+  const deviceProvisioningMount = document.getElementById("deviceProvisioningMount");
   if (!mount || demo) { if (mount) mount.hidden = true; return; }
   const $ = (t, props, kids) => { const e = document.createElement(t); Object.assign(e, props || {}); (kids || []).forEach(k => e.appendChild(k)); return e; };
   let data = null, fails = 0, pollTimer = null, me = null, primary = "ROVER-01", busy = false;
@@ -150,7 +151,13 @@
     if (cancelBtn.disabled !== cancelDis) cancelBtn.disabled = cancelDis;
   }
   // Admin-only one-time device provisioning. Secrets remain in memory and are never persisted.
-  let deviceAdmin, secretPanel, secretValue;
+  let deviceAdmin, secretPanel, secretValue, deviceAdminMessage;
+  function deviceSay(text, tone) {
+    if (!deviceAdminMessage) return;
+    deviceAdminMessage.textContent = text;
+    deviceAdminMessage.dataset.t = tone || "warn";
+    deviceAdminMessage.classList.toggle("show", !!text);
+  }
   function showProvisioningSecret(secret, deviceId) {
     secretPanel.hidden = false;
     secretPanel.replaceChildren();
@@ -163,13 +170,14 @@
       try {
         if (navigator.clipboard && window.isSecureContext) await navigator.clipboard.writeText(secret);
         else { value.focus(); value.select(); if (!document.execCommand("copy")) throw new Error("copy unavailable"); }
-        say("Device secret copied. Store it securely and put it in the ESP32 local config.h.", "ok");
+        deviceSay("Device secret copied. Store it securely and put it in the ESP32 local config.h.", "ok");
       } catch (_) { value.focus(); value.select(); say("Select and copy the secret manually. Do not share it.", "warn"); }
     });
     const setup = $("p", { textContent: "ESP32 settings: DEVICE_ID=" + deviceId + " · DEFENX_HOST=defenx.bharathkj2906.workers.dev · port 443 · TLS verification ON. Add Wi-Fi credentials and the trusted TLS root CA in firmware/esp32_rover/config.h. Never commit config.h." });
     secretPanel.append(heading, warning, value, copy, setup);
   }
   function buildDeviceAdmin() {
+    if (!deviceProvisioningMount) return;
     deviceAdmin = $("section", { className: "fleetDeviceAdmin" });
     const heading = $("b", { textContent: "ESP32 DEVICE PROVISIONING" });
     const help = $("p", { textContent: "Register ROVER-01 or rotate its key. The secret is displayed only once and is never saved in this browser." });
@@ -189,15 +197,16 @@
         const { r, j } = await api("/api/fleet/devices", { method: "POST", body: JSON.stringify({ id: deviceId, name: name.value.trim() || deviceId, role: role.value }) });
         if (!r.ok) throw new Error(j.error || "Registration failed (" + r.status + ")");
         showProvisioningSecret(j.secret, deviceId);
-        say("Device registered. Copy the one-time secret below and provision the ESP32.", "ok");
+        deviceSay("Device registered. Copy the one-time secret below and provision the ESP32.", "ok");
         await poll(true);
-      } catch (e) { say(e.message || "Device registration failed.", "bad"); }
+      } catch (e) { deviceSay(e.message || "Device registration failed.", "bad"); }
       finally { register.disabled = false; }
     });
+    deviceAdminMessage = $("div", { className: "fleetBanner", id: "deviceProvisioningMessage", role: "status" });
     const list = $("div", { className: "fleetDeviceAdminList" });
     secretPanel = $("div", { className: "fleetSecret fleetSecretPanel" }); secretPanel.hidden = true;
-    deviceAdmin.append(heading, help, id, name, role, register, list, secretPanel);
-    mount.appendChild(deviceAdmin);
+    deviceAdmin.append(heading, help, id, name, role, register, deviceAdminMessage, list, secretPanel);
+    deviceProvisioningMount.replaceChildren(deviceAdmin);
     deviceAdmin.refresh = () => {
       list.replaceChildren();
       const devices = data && Array.isArray(data.devices) ? data.devices : [];
@@ -213,9 +222,9 @@
             const { r, j } = await api("/api/fleet/devices/" + encodeURIComponent(d.id) + "/rotate", { method: "POST", body: "{}" });
             if (!r.ok) throw new Error(j.error || "Key rotation failed (" + r.status + ")");
             showProvisioningSecret(j.secret, d.id);
-            say("Key rotated. Update the ESP32 local config.h with the new secret before reconnecting.", "warn");
+            deviceSay("Key rotated. Update the ESP32 local config.h with the new secret before reconnecting.", "warn");
             await poll(true);
-          } catch (e) { say(e.message || "Key rotation failed.", "bad"); }
+          } catch (e) { deviceSay(e.message || "Key rotation failed.", "bad"); }
           finally { rotate.disabled = false; }
         });
         const revoke = $("button", { type: "button", textContent: "REVOKE" });
@@ -225,8 +234,8 @@
           try {
             const { r, j } = await api("/api/fleet/devices/" + encodeURIComponent(d.id), { method: "DELETE" });
             if (!r.ok) throw new Error(j.error || "Revoke failed (" + r.status + ")");
-            say(d.id + " revoked.", "warn"); await poll(true);
-          } catch (e) { say(e.message || "Device revoke failed.", "bad"); }
+            deviceSay(d.id + " revoked.", "warn"); await poll(true);
+          } catch (e) { deviceSay(e.message || "Device revoke failed.", "bad"); }
           finally { revoke.disabled = false; }
         });
         item.append(details, rotate, revoke); list.appendChild(item);
