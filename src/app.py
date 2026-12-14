@@ -1355,6 +1355,9 @@ def logout_to_login():
     response.delete_cookie(
         "rover_session", path="/", secure=True, httponly=True, samesite="Lax"
     )
+    response.delete_cookie(
+        "rover_auth", path="/", secure=True, httponly=True, samesite="Lax"
+    )
     response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
     response.headers["Pragma"] = "no-cache"
     return response
