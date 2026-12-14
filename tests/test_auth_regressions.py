@@ -41,6 +41,26 @@ class AuthenticationRegressionTests(unittest.TestCase):
     def tearDown(self):
         rover_app.clear_login_failures("127.0.0.1")
 
+    def test_post_logout_clears_session_and_protects_dashboard(self):
+        with patch.object(rover_app, "DATABASE_URL", None), \\
+             patch.object(rover_app, "_cf_hyperdrive", return_value=None), \\
+             patch.object(rover_app, "db_available", return_value=False), \\
+             patch.object(rover_app, "ensure_db", return_value=None):
+            login = self.client.post("/api/login", json={
+                "username": rover_app.ADMIN_USERNAME,
+                "password": rover_app.ADMIN_PASSWORD,
+            })
+            self.assertEqual(login.status_code, 200, login.get_data(as_text=True))
+            self.assertEqual(self.client.get("/api/me").status_code, 200)
+            logout = self.client.post("/api/logout")
+            self.assertEqual(logout.status_code, 302)
+            self.assertEqual(logout.headers.get("Location"), "/login.html")
+            self.assertIn("rover_session", logout.headers.get("Set-Cookie", ""))
+            self.assertEqual(self.client.get("/api/me").status_code, 401)
+            dashboard = self.client.get("/", follow_redirects=False)
+            self.assertEqual(dashboard.status_code, 302)
+            self.assertIn("/secure-login", dashboard.headers.get("Location", ""))
+
     def test_configured_admin_can_login_without_database(self):
         with patch.object(rover_app, "DATABASE_URL", None), \
              patch.object(rover_app, "_cf_hyperdrive", return_value=None), \
