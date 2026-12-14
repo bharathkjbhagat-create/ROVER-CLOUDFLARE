@@ -936,7 +936,7 @@ app.get("/secure-login", (_req: Request, res: Response) => {
   res.redirect(302, "/login.html");
 });
 
-app.get("/api/logout", (req: Request, res: Response) => {
+const logoutHandler = (req: Request, res: Response) => {
   const secFetchSite = String(req.headers["sec-fetch-site"] || "").trim().toLowerCase();
   if (secFetchSite === "cross-site") {
     res.status(403).json({ ok: false, error: "Cross-origin logout blocked" });
@@ -957,7 +957,9 @@ app.get("/api/logout", (req: Request, res: Response) => {
   res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate, max-age=0");
   res.setHeader("Pragma", "no-cache");
   res.redirect(302, "/login.html");
-});
+};
+app.get("/api/logout", logoutHandler);
+app.post("/api/logout", logoutHandler);
 
 // Static assets from public/ (index: false so '/' stays behind auth)
 app.use(
