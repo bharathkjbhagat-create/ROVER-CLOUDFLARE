@@ -173,14 +173,24 @@
         deviceSay("Device secret copied. Store it securely and put it in the ESP32 local config.h.", "ok");
       } catch (_) { value.focus(); value.select(); deviceSay("Select and copy the secret manually. Do not share it.", "warn"); }
     });
-    const setup = $("p", { textContent: "ESP32 settings: DEVICE_ID=" + deviceId + " · DEFENX_HOST=defenx.bharathkj2906.workers.dev · port 443 · TLS verification ON. Add Wi-Fi credentials and the trusted TLS root CA in firmware/esp32_rover/config.h. Never commit config.h." });
-    secretPanel.append(heading, warning, value, copy, setup);
+    const setup = $("p", { textContent: "Next: copy the local config template, paste this secret into DEVICE_SECRET, add your Wi-Fi and trusted TLS CA, then compile and flash. TLS checks stay enabled." });
+    const configCopy = $("button", { type: "button", textContent: "COPY DEVICE SETTINGS" });
+    configCopy.addEventListener("click", async () => {
+      const snippet = '#define DEVICE_ID ' + JSON.stringify(deviceId) + '\n#define DEVICE_SECRET ' + JSON.stringify(secret) + '\n#define DEFENX_HOST "defenx.bharathkj2906.workers.dev"\n#define DEFENX_PORT 443\n#define DEFENX_USE_TLS 1';
+      try {
+        if (!navigator.clipboard || !window.isSecureContext) throw new Error("clipboard unavailable");
+        await navigator.clipboard.writeText(snippet);
+        deviceSay("Device settings copied. Paste into your local config.h, then add Wi-Fi and TLS_ROOT_CA.", "ok");
+      } catch (_) { deviceSay("Use COPY SECRET, then paste DEVICE_ID, DEVICE_SECRET, and host into local config.h. Add Wi-Fi and TLS_ROOT_CA there.", "warn"); }
+    });
+    const guide = $("a", { textContent: "Open ESP32 setup guide", href: "https://github.com/bharathkjbhagat-create/ROVER-CLOUDFLARE/blob/main/firmware/esp32_rover/BUILDING.md", target: "_blank", rel: "noopener noreferrer" });
+    secretPanel.append(heading, warning, value, copy, configCopy, setup, guide);
   }
   function buildDeviceAdmin() {
     if (!deviceProvisioningMount) return;
     deviceAdmin = $("section", { className: "fleetDeviceAdmin" });
     const heading = $("b", { textContent: "ESP32 DEVICE PROVISIONING" });
-    const help = $("p", { textContent: "Register ROVER-01 or rotate its key. The secret is displayed only once and is never saved in this browser." });
+    const help = $("p", { textContent: "1. Register a rover ID. 2. Copy its one-time key into local config.h. 3. Add Wi-Fi and trusted TLS CA, then flash the ESP32. Secrets are never saved in this browser." });
     const id = $("input", { type: "text", value: "ROVER-01", maxLength: 40, placeholder: "ROVER-01", autocomplete: "off" });
     id.setAttribute("aria-label", "Device ID");
     const name = $("input", { type: "text", value: "DEFENX Rover 01", maxLength: 80, placeholder: "Device name", autocomplete: "off" });
@@ -233,7 +243,7 @@
           revoke.disabled = true;
           try {
             const { r, j } = await api("/api/fleet/devices/" + encodeURIComponent(d.id), { method: "DELETE" });
-            if (!r.ok) throw new Error(j.error || "Revoke failed (" + r.status + ")");
+            if (!r.ok) throw new Error(j.error || "Device revoke failed.", "bad"); 
             deviceSay(d.id + " revoked.", "warn"); await poll(true);
           } catch (e) { deviceSay(e.message || "Device revoke failed.", "bad"); }
           finally { revoke.disabled = false; }
@@ -255,4 +265,3 @@
   fetch("/api/me", { credentials: "same-origin" }).then(r => r.json()).then(j => { me = j.user || j; actionsState(false); if (me && me.role === "admin") buildDeviceAdmin(); poll(true); }).catch(() => poll(true));
   window.DEFENX_FLEET = { active, command, returnToBase, saveBase, get primary() { return primary; } };
 })();
-
