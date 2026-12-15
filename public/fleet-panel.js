@@ -243,7 +243,7 @@
           revoke.disabled = true;
           try {
             const { r, j } = await api("/api/fleet/devices/" + encodeURIComponent(d.id), { method: "DELETE" });
-            if (!r.ok) throw new Error(j.error || "Device revoke failed.", "bad"); 
+            if (!r.ok) throw new Error(j.error || "Device revoke failed.");
             deviceSay(d.id + " revoked.", "warn"); await poll(true);
           } catch (e) { deviceSay(e.message || "Device revoke failed.", "bad"); }
           finally { revoke.disabled = false; }
