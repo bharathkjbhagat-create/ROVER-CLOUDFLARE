@@ -183,7 +183,7 @@ jobs:
           print(f"Prepared {len(names)} supported application secrets; existing account secrets are preserved.")
           PY
           if [ -s /tmp/defenx-secrets.json ] && [ "$(cat /tmp/defenx-secrets.json)" != "{}" ]; then
-            uv run pywrangler secret bulk /tmp/defenx-secrets.json
+            uv run pywrangler versions secret bulk /tmp/defenx-secrets.json
           else
             echo "No new application secrets supplied by GitHub; existing Cloudflare Worker secrets will be preserved."
           fi
