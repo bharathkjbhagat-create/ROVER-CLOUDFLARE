@@ -2617,21 +2617,35 @@ _LOCAL_FACE_ENROLLMENTS = {}
 
 
 def _face_store(operation):
-    """Durable Object storage in Workers; in-memory adapter only for local tests."""
+    """Durable Object storage in Workers; in-memory adapter only for local tests.
+
+    JavaScript Promise/RPC failures can cross the Pyodide boundary as
+    BaseException subclasses rather than Exception. Normalize those failures
+    here so Flask can return a safe retryable 503 instead of an opaque Worker
+    1101/HTTP 500.
+    """
     if CF_ENV is not None:
-        stub = _realtime_stub()
-        if stub is None or run_sync is None:
-            raise RuntimeError("face_store_unavailable")
         try:
-            result = run_sync(stub.face_enrollment_op(json.dumps(operation, separators=(",", ":"))))
+            stub = _realtime_stub()
+            if stub is None or run_sync is None:
+                raise RuntimeError("face_store_unavailable")
+            result = run_sync(
+                stub.face_enrollment_op(json.dumps(operation, separators=(",", ":")))
+            )
             result = _to_native_python(result)
-        except Exception as exc:
-            print(f"DEFENX face enrollment Durable Object RPC failed: {type(exc).__name__}: {exc}")
+            if not isinstance(result, dict) or result.get("ok") is not True:
+                code = result.get("error") if isinstance(result, dict) else "face_store_unavailable"
+                raise RuntimeError(str(code or "face_store_unavailable"))
+            return result
+        except RuntimeError:
+            raise
+        except BaseException as exc:
+            detail = " ".join(str(exc).split())[:240]
+            print(
+                "DEFENX face enrollment Durable Object RPC failed: "
+                f"{type(exc).__name__}: {detail}"
+            )
             raise RuntimeError("face_store_unavailable") from exc
-        if not isinstance(result, dict) or result.get("ok") is not True:
-            code = result.get("error") if isinstance(result, dict) else "face_store_unavailable"
-            raise RuntimeError(str(code or "face_store_unavailable"))
-        return result
 
     # Flask development and unit tests have no Cloudflare bindings. This
     # adapter is deliberately never used inside a deployed Worker.
@@ -2666,7 +2680,6 @@ def _face_store(operation):
         del _LOCAL_FACE_ENROLLMENTS[ident]
         return {"ok": True, "id": ident}
     raise RuntimeError("bad_request")
-
 
 def _migrate_legacy_face_enrollments(key):
     """Encrypt existing consented PostgreSQL enrollments before removing plaintext rows.
@@ -2881,6 +2894,11 @@ def face_enrollments_list():
     except Exception as exc:
         print(f"DEFENX face enrollment list failed: {type(exc).__name__}: {exc}")
         return _face_storage_unavailable("Encrypted Durable Object storage is unavailable.")
+    except BaseException as exc:
+        # Pyodide may surface a rejected JavaScript Promise outside Exception.
+        detail = " ".join(str(exc).split())[:240]
+        print(f"DEFENX face enrollment list recovered from {type(exc).__name__}: {detail}")
+        return _face_storage_unavailable("Encrypted Durable Object storage is temporarily unavailable.")
 
 
 @app.post("/api/face-enrollments")
