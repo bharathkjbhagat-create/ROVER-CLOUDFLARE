@@ -17,6 +17,11 @@ class TabSessionGuardTests(unittest.TestCase):
         self.assertIn('sessionStorage.getItem("defenx_tab_auth")==="1"', script)
         self.assertIn('location.replace("/login.html?reason=tab-session")', script)
         self.assertIn('fetch("/api/logout"', script)
+        self.assertIn('if(!response.ok)throw new Error', script)
+        self.assertIn('Secure sign-out could not be confirmed', script)
+        refresh = (PUBLIC / "refresh-logout.js").read_text(encoding="utf-8")
+        self.assertIn('if(!response.ok)throw new Error', refresh)
+        self.assertIn('Secure sign-out could not be confirmed', refresh)
 
     def test_successful_login_sets_marker_in_current_tab(self):
         html = (PUBLIC / "login.html").read_text(encoding="utf-8")
