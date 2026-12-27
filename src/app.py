@@ -1345,14 +1345,20 @@ def secure_login():
 
 @app.get("/face-lab")
 @app.get("/face-lab/")
+@app.get("/face-lab/index.html")
 def face_lab_page():
     if not current_user():
         session.clear()
         response = redirect("/secure-login?ui=20261005", code=302)
+        response.delete_cookie("rover_auth", path="/")
         response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
+        response.headers["Pragma"] = "no-cache"
+        response.headers["Expires"] = "0"
         return response
     response = _asset_response("face-lab/index.html", "text/html; charset=utf-8")
     response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
+    response.headers["Pragma"] = "no-cache"
+    response.headers["Expires"] = "0"
     return response
 
 _FACE_LAB_PROFILES = {}

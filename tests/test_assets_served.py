@@ -82,6 +82,57 @@ class PublicAssetsServed(unittest.TestCase):
         resp = self.client.get("/index.html")
         self.assertIn(resp.status_code, (301, 302, 401, 403))
 
+    def test_face_lab_pages_require_login_and_serve_full_html_when_authenticated(self):
+        for path in ("/face-lab", "/face-lab/", "/face-lab/index.html"):
+            with self.subTest(anon_path=path):
+                resp = self.client.get(path, follow_redirects=False)
+                self.assertEqual(resp.status_code, 302)
+                self.assertTrue(resp.headers.get("Location", "").startswith("/secure-login"))
+
+        with self.client.session_transaction() as session:
+            admin = {
+                "id": "face-lab-test-admin",
+                "username": app_module.ADMIN_USERNAME,
+                "display_name": "Admin",
+                "role": "admin",
+                "enabled": True,
+                "can_control": True,
+                "can_manage_users": True,
+            }
+            session["fallback_user"] = dict(admin)
+            session["user_cache"] = dict(admin)
+
+        for path in ("/face-lab", "/face-lab/", "/face-lab/index.html"):
+            with self.subTest(auth_path=path):
+                resp = self.client.get(path, follow_redirects=False)
+                self.assertEqual(resp.status_code, 200)
+                body = resp.get_data(as_text=True)
+                self.assertIn("DEFENX Face Lab", body)
+                self.assertIn("/face-lab/lab-app.js", body)
+
+        for asset_path, mime in (
+            ("/face-lab/lab.css", "text/css"),
+            ("/face-lab/lab-app.js", "application/javascript"),
+            ("/face-lab/lab-core.js", "application/javascript"),
+            ("/face-lab/lab-worker.js", "application/javascript"),
+        ):
+            with self.subTest(asset=asset_path):
+                resp = self.client.get(asset_path)
+                self.assertEqual(resp.status_code, 200)
+                self.assertEqual(resp.mimetype, mime)
+                self.assertGreater(len(resp.data), 0)
+                resp.close()
+
+        blocked = self.client.get("/face-lab/.secret.js")
+        self.assertEqual(blocked.status_code, 404)
+        blocked.close()
+
+    def test_worker_streams_face_lab_assets_directly_from_assets_binding(self):
+        worker_src = (ROOT / "src" / "worker.py").read_text(encoding="utf-8")
+        self.assertIn('"/face-lab", "/face-lab/", "/face-lab/index.html"', worker_src)
+        self.assertIn('https://assets.local/{asset_path}', worker_src)
+        self.assertIn('https://assets.local/face-lab/{subpath}', worker_src)
+
 
 if __name__ == "__main__":
     unittest.main()

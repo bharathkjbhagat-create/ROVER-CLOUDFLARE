@@ -883,7 +883,7 @@ class Default(WorkerEntrypoint):
 
     @staticmethod
     def _needs_revocation_check(path):
-        if path in {"/", "/index.html"}:
+        if path in {"/", "/index.html", "/face-lab", "/face-lab/", "/face-lab/index.html"}:
             return True
         return path.startswith("/api/") and path not in {
             "/api/login", "/api/ping", "/api/health", "/api/logout"
@@ -1309,18 +1309,19 @@ class Default(WorkerEntrypoint):
                     )
                 return await self._handle_login(request)
 
-            # Flask owns the dashboard access decision, but serving the HTML
-            # body through its synchronous WSGI asset bridge can produce an
+            # Flask owns page access decisions, but serving HTML or asset
+            # bodies through its synchronous WSGI asset bridge can produce an
             # empty response in the deployed Python Worker. Use Flask as the
-            # authorization gate, then stream the same-version asset directly
-            # from the ASSETS binding.
-            if url.path in {"/", "/index.html"} and str(request.method).upper() == "GET":
+            # authorization gate for HTML routes, then stream the same-version
+            # asset directly from the ASSETS binding.
+            if url.path in {"/", "/index.html", "/face-lab", "/face-lab/", "/face-lab/index.html"} and str(request.method).upper() == "GET":
                 flask_response = await wsgi.fetch(app, request, self.env)
                 if int(flask_response.status) != 200:
                     return flask_response
 
+                asset_path = "face-lab/index.html" if url.path.startswith("/face-lab") else "index.html"
                 asset_response = await self.env.ASSETS.fetch(
-                    js.Request.new("https://assets.local/index.html")
+                    js.Request.new(f"https://assets.local/{asset_path}")
                 )
                 if int(asset_response.status) != 200:
                     return asset_response
@@ -1331,6 +1332,28 @@ class Default(WorkerEntrypoint):
                 # HTML is a versioned Worker asset; the smoke check adds a cache
                 # buster when it needs to verify the newly deployed version.
                 return asset_response
+
+            # When run_worker_first captures /face-lab/*, stream static Face Lab
+            # stylesheets, scripts, and workers directly from ASSETS instead of
+            # Flask's local disk fallback (which has no public/ tree in Workers).
+            if url.path.startswith("/face-lab/") and str(request.method).upper() == "GET":
+                subpath = url.path[len("/face-lab/"):]
+                ext = subpath.rsplit(".", 1)[-1].lower() if "." in subpath else ""
+                if (
+                    subpath
+                    and len(subpath) <= 80
+                    and subpath[0].isalnum()
+                    and ".." not in subpath
+                    and "/" not in subpath
+                    and all(ch.isalnum() or ch in "._-" for ch in subpath)
+                    and ext in {"css", "js", "mjs", "svg", "png", "webp", "jpg", "jpeg"}
+                ):
+                    asset_response = await self.env.ASSETS.fetch(
+                        js.Request.new(f"https://assets.local/face-lab/{subpath}")
+                    )
+                    if int(asset_response.status) != 200:
+                        return asset_response
+                    return asset_response
 
             return await wsgi.fetch(app, request, self.env)
         except BaseException as exc:
