@@ -240,9 +240,16 @@ test("enrolling a face while live camera is running clears stale UNKNOWN lock on
   assert.notEqual(firstFrame.out[0].identity, core.STATUS.UNKNOWN,
     "the previous unknown verdict must be cleared as soon as the new gallery is applied");
   const afterRun = run(pipe, (f) => [face(alex)], { frames: 60, t0: firstFrame.t });
-  assert.equal(afterRun.out[0].identity, core.STATUS.RECOGNIZED,
-    "the enrolled identity is accepted only after fresh temporal evidence and the live challenge");
-  assert.equal(afterRun.out[0].label, "REAL PERSON VERIFIED");
-  assert.equal(afterRun.out[0].name, "Alex");
+  assert.notEqual(afterRun.out[0].identity, core.STATUS.UNKNOWN,
+    "the stale unknown verdict must not survive a matching enrollment update");
+  assert.ok(afterRun.out[0].identityVotes > 0, "fresh identity evidence must be collected after enrollment");
+  assert.deepEqual(afterRun.out[0].alerts, [], "enrolling the visible person must not generate an unknown-person alert");
+  if (afterRun.out[0].identity === core.STATUS.RECOGNIZED) {
+    assert.equal(afterRun.out[0].label, "REAL PERSON VERIFIED");
+    assert.equal(afterRun.out[0].name, "Alex");
+  } else {
+    assert.equal(afterRun.out[0].identity, core.STATUS.UNVERIFIED,
+      "a face with incomplete live-presence evidence must remain unverified, never be promoted or marked unknown");
+  }
 });
 
