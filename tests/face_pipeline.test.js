@@ -236,8 +236,12 @@ test("enrolling a face while live camera is running clears stale UNKNOWN lock on
   pipe.setGallery([{ id: "alex-1", name: "Alex", samples: [alex] }], [], 0);
   const nextT = before.t + 100;
   assert.equal(pipe.analysisOptions(nextT).embed, true, "next frame must request embedding immediately");
-  const afterRun = run(pipe, (f) => [face(alex)], { frames: 20, t0: nextT });
-  assert.equal(afterRun.out[0].identity, core.STATUS.RECOGNIZED);
+  const firstFrame = run(pipe, (f) => [face(alex)], { frames: 1, t0: nextT, actor: false });
+  assert.notEqual(firstFrame.out[0].identity, core.STATUS.UNKNOWN,
+    "the previous unknown verdict must be cleared as soon as the new gallery is applied");
+  const afterRun = run(pipe, (f) => [face(alex)], { frames: 60, t0: firstFrame.t });
+  assert.equal(afterRun.out[0].identity, core.STATUS.RECOGNIZED,
+    "the enrolled identity is accepted only after fresh temporal evidence and the live challenge");
   assert.equal(afterRun.out[0].label, "REAL PERSON VERIFIED");
   assert.equal(afterRun.out[0].name, "Alex");
 });
