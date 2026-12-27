@@ -2277,12 +2277,15 @@ def audit_logs():
     for item in rows:
         action = str(item.get("action") or "").upper()
         if action in AUDIT_RETENTION_ACTIONS:
-            key = "|".join((
-                str(item.get("username") or ""),
-                str(item.get("session_id") or ""),
-                str(item.get("created_at") or ""),
-                action,
-            ))
+            session_id = str(item.get("session_id") or "")
+            key = (
+                "session:" + session_id + "|" + action
+                if session_id else "|".join((
+                    str(item.get("username") or ""),
+                    str(item.get("created_at") or ""),
+                    action,
+                ))
+            )
         elif item.get("id") is not None:
             key = "id:" + str(item.get("id"))
         else:
@@ -2367,7 +2370,12 @@ def login_events():
 
     dedup = {}
     for item in rows:
-        key = f'{item.get("username","")}|{item.get("created_at","")}|{item.get("action","")}'
+        session_id = str(item.get("session_id") or "")
+        action = str(item.get("action") or "").upper()
+        key = (
+            "session:" + session_id + "|" + action
+            if session_id else f'{item.get("username","")}|{item.get("created_at","")}|{action}'
+        )
         dedup[key] = item
     rows = list(dedup.values())
     rows.sort(key=lambda x: str(x.get("created_at", "")), reverse=True)
