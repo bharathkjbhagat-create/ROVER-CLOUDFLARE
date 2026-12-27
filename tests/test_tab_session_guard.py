@@ -10,10 +10,12 @@ PUBLIC = ROOT / "public"
 class TabSessionGuardTests(unittest.TestCase):
     def test_dashboard_hides_before_render_when_tab_has_no_login_marker(self):
         html = (PUBLIC / "index.html").read_text(encoding="utf-8")
-        guard = 'sessionStorage.getItem("defenx_tab_auth")==="1"'
+        guard = 'src="/tab-session-guard.js?v=20261227-01"'
         self.assertIn(guard, html)
-        self.assertIn('location.replace("/login.html?reason=tab-session")', html)
         self.assertLess(html.index(guard), html.index('src="/refresh-logout.js'))
+        script = (PUBLIC / "tab-session-guard.js").read_text(encoding="utf-8")
+        self.assertIn('sessionStorage.getItem("defenx_tab_auth")==="1"', script)
+        self.assertIn('location.replace("/login.html?reason=tab-session")', script)
 
     def test_successful_login_sets_marker_in_current_tab(self):
         html = (PUBLIC / "login.html").read_text(encoding="utf-8")
