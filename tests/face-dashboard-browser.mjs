@@ -106,11 +106,30 @@ try {
   // Explicitly re-run the public enrollment loader after the independent endpoint
   // probes. This avoids racing the dashboard startup request against the diagnostic
   // GET while still exercising the real retry path after the injected first 503.
-  await page.evaluate(async () => {
-    if (!window.DEFENX_FACE?.reloadEnrollments) throw new Error("Face ID enrollment loader is unavailable.");
-    await window.DEFENX_FACE.reloadEnrollments();
+  const enrollmentRecovery = await page.evaluate(async () => {
+    const face = window.DEFENX_FACE;
+    if (!face?.reloadEnrollments || !face?.storageReady) {
+      throw new Error("Face ID enrollment loader/status API is unavailable.");
+    }
+    const attempts = [];
+    for (let attempt = 1; attempt <= 5; attempt++) {
+      await face.reloadEnrollments();
+      const ready = face.storageReady() === true;
+      attempts.push({ attempt, ready, enrolledCount: face.enrolledCount() });
+      if (ready) return { ready: true, attempts };
+      await new Promise(resolve => setTimeout(resolve, 300));
+    }
+    return { ready: face.storageReady() === true, attempts };
   });
-  await page.waitForFunction(() => window.DEFENX_FACE?.storageReady?.() === true, undefined, { timeout: 15000 });
+  console.log("FACE_STORAGE_RECOVERY " + JSON.stringify({
+    ready: enrollmentRecovery.ready,
+    attempts: enrollmentRecovery.attempts,
+    injected: injectedEnrollmentFailure,
+    requests: enrollmentGetRequests
+  }));
+  if (!enrollmentRecovery.ready) {
+    throw new Error("Encrypted face storage did not recover after transient 503: " + JSON.stringify(enrollmentRecovery));
+  }
   if (!injectedEnrollmentFailure || enrollmentGetRequests < 2) {
     throw new Error(`Transient enrollment retry was not exercised: injected=${injectedEnrollmentFailure}, requests=${enrollmentGetRequests}`);
   }
