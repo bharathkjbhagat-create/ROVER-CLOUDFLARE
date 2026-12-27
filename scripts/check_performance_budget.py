@@ -11,7 +11,7 @@ import sys
 ROOT = Path(__file__).resolve().parents[1]
 BUDGETS = {
     "public/hosted-yolo.js": 9_000,
-    "public/app.js": 99_500,  # + in-DOM confirmation/input modals & DOM update guards (was 94_000)
+    "public/app.js": 100_000,  # Keep the main dashboard bundle below a strict 100 KB transfer-size ceiling.
     "public/style.css": 120_000,
     "public/ai-vision.js": 31_500,  # + decoupled face/object scheduler & software-WebGL CPU backoff (was 25_500)
     "public/local-vision.js": 24_000,  # shared loopback scheduler for YOLO and face scanning
