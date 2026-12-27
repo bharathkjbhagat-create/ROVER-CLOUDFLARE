@@ -1211,6 +1211,21 @@ class Default(WorkerEntrypoint):
                         headers={"Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store"},
                     )
                 if revoked:
+                    # Browser page navigations must return to the login screen,
+                    # not display the API-style JSON error as a blank website.
+                    # Keep JSON 401 responses for API callers.
+                    if url.path in {"/", "/index.html", "/face-lab", "/face-lab/", "/face-lab/index.html"}:
+                        return Response(
+                            "",
+                            status=302,
+                            headers={
+                                "Location": "/secure-login?ui=20261005",
+                                "Set-Cookie": "rover_session=; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT; Path=/; HttpOnly; Secure; SameSite=Lax",
+                                "Cache-Control": "no-store, no-cache, must-revalidate, max-age=0",
+                                "Pragma": "no-cache",
+                                "Expires": "0",
+                            },
+                        )
                     return Response(
                         json.dumps({"ok": False, "error": "Session expired. Please sign in again."}),
                         status=401,
