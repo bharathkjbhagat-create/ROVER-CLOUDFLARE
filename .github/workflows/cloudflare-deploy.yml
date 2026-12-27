@@ -413,13 +413,14 @@ jobs:
           curl -fsS -A 'Mozilla/5.0 (DEFENX online vision integration check)' "$base/browser-vision-sync.js" -o /tmp/defenx-browser-vision-sync.js
           curl -fsS -A 'Mozilla/5.0 (DEFENX online vision integration check)' "$base/local-vision.js" -o /tmp/defenx-local-vision.js
           grep -Fq 'ONLINE BROWSER AI • OBJECT + FACE' /tmp/defenx-online-vision-index.html
-          grep -Fq 'camera-webrtc.js?v=20261114-online-01' /tmp/defenx-online-vision-index.html
-          grep -Fq 'browser-vision-sync.js?v=20261115-fix-01' /tmp/defenx-online-vision-index.html
+          grep -Eq 'src="/camera-webrtc\.js\?v=[^"]+"' /tmp/defenx-online-vision-index.html
+          grep -Eq 'src="/browser-vision-sync\.js\?v=[^"]+"' /tmp/defenx-online-vision-index.html
           grep -Eq 'src="/ai-vision\.js\?v=[^"]+"' /tmp/defenx-online-vision-index.html
           grep -Eq 'src="/face-recognition\.js\?v=[^"]+"' /tmp/defenx-online-vision-index.html
           grep -Fq 'Start frame analysis now' /tmp/defenx-ai-vision.js
-          grep -Fq 'MATCHING FACE' /tmp/defenx-face-recognition.js
-          grep -Fq 'ACTION ' /tmp/defenx-face-recognition.js
+          grep -Fq 'function updateLiveBanner(results)' /tmp/defenx-face-recognition.js
+          grep -Fq 'REAL PERSON VERIFIED' /tmp/defenx-face-recognition.js
+          grep -Fq 'SPOOF SUSPECTED' /tmp/defenx-face-recognition.js
           grep -Fq 'window.DEFENX_VISION_SYNC.publish(result)' /tmp/defenx-browser-vision-sync.js
           grep -Fq 'defenx-remote-vision-snapshot' /tmp/defenx-local-vision.js
           ! grep -Eq '127\.0\.0\.1:8000|localhost:8000' /tmp/defenx-local-vision.js
