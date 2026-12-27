@@ -2,6 +2,13 @@
 let watchId=null,latest=null,marker=null,accuracyCircle=null,centered=false,following=true,mapBound=false,pendingRender=false,lastCenter=null,phoneIcon=null,renderQueued=false,staleTimer=null;
 let auditLocationBusy=false,auditLocationLastSent=0,auditLocationLastAccuracy=Infinity;
 const remoteLocations=new Map();
+window.DEFENX_AUDIT_LOCATION_HTML=event=>{
+ const loc=event?.location;if(!loc)return "Not shared";
+ const lat=Number(loc.latitude),lon=Number(loc.longitude),accuracy=Number(loc.accuracy_m);
+ if(!Number.isFinite(lat)||!Number.isFinite(lon)||!Number.isFinite(accuracy)||lat < -90||lat > 90||lon < -180||lon > 180)return "Unavailable";
+ const href="https://www.google.com/maps?q="+encodeURIComponent(lat+","+lon);
+ return lat.toFixed(6)+", "+lon.toFixed(6)+" • ±"+Math.round(accuracy)+" m <small><a href='"+href+"' target='_blank' rel='noopener noreferrer'>Open map</a></small>";
+};
 const isDemo=window.location.pathname==="/demo"||new URLSearchParams(window.location.search).get("demo")==="1";
 const $=id=>document.getElementById(id);
 const set=(id,value)=>{const el=$(id);if(el)el.textContent=value;};
