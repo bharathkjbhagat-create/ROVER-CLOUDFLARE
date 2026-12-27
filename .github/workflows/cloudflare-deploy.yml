@@ -610,7 +610,7 @@ jobs:
           test "$users_code" = "200"
           python - <<'PY'
           import json
-          expected = {"MAHANTESH", "DHANUSH", "MAMLESHWAR"}
+          expected = {"MAHANTESH", "DHANUSH", "MAMALESHWAR"}
           with open("/tmp/defenx-admin-users.json", encoding="utf-8") as handle:
               data = json.load(handle)
           assert data.get("ok") is True, data
@@ -704,7 +704,7 @@ jobs:
           import subprocess
           import tempfile
 
-          approved_accounts = ["MAHANTESH", "DHANUSH", "MAMLESHWAR"]
+          approved_accounts = ["MAHANTESH", "DHANUSH", "MAMALESHWAR"]
           base = os.environ["WORKER_URL"]
           for username in approved_accounts:
               with tempfile.TemporaryDirectory() as tmp:
