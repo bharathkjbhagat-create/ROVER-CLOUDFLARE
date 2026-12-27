@@ -1207,16 +1207,7 @@ if(metaTheme)metaTheme.setAttribute("content",light?"#f1f5f9":"#090e14");
 function syncAdminTabs(){
 ["users","audit","face"].forEach(name=>{const panel=$(name+"Tab"),btn=$(name+"TabBtn");if(panel&&btn){const active=!panel.classList.contains("hidden");btn.classList.toggle("active",active);btn.setAttribute("aria-selected",active?"true":"false")}});
 }
-function observeAdminTabs(){
-if(!window.MutationObserver)return;
-["usersTab","auditTab","faceTab"].forEach(id=>{
-const el=$(id);
-if(!el||el.dataset.tabObs==="1")return;
-el.dataset.tabObs="1";
-new MutationObserver(syncAdminTabs).observe(el,{attributes:true,attributeFilter:["class"]});
-});
-syncAdminTabs();
-}
+function observeAdminTabs(){if(!window.MutationObserver)return;["usersTab","auditTab","faceTab"].forEach(id=>{const el=$(id);if(el&&el.dataset.tabObs!=="1"){el.dataset.tabObs="1";new MutationObserver(syncAdminTabs).observe(el,{attributes:true,attributeFilter:["class"]})}});syncAdminTabs()}
 function toggleTheme(){
 const light=!document.body.classList.contains("light");
 localStorage.setItem("rover_theme",light?"light":"dark");
