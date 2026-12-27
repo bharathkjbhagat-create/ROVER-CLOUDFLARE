@@ -569,10 +569,41 @@ jobs:
           assert data.get("ok") is True, data
           PY
           echo "Valid-login/session checks: PASS"
-          db_code="$(curl -A 'Mozilla/5.0 (DEFENX read-only PostgreSQL check)' -sS -o /tmp/defenx-database-check.json -w '%{http_code}' -b /tmp/defenx-cookies.txt "$base/api/admin/database-check")"
-          echo "/api/admin/database-check -> HTTP $db_code"
-          cat /tmp/defenx-database-check.json
-          test "$db_code" = "200"
+          check_admin_database() {
+            local attempt db_code
+            for attempt in 1 2 3 4 5 6 7 8; do
+              db_code="$(curl --connect-timeout 10 --max-time 22 -A 'Mozilla/5.0 (DEFENX read-only PostgreSQL check)' -sS -o /tmp/defenx-database-check.json -w '%{http_code}' -b /tmp/defenx-cookies.txt "$base/api/admin/database-check" || true)"
+              echo "/api/admin/database-check -> HTTP $db_code (attempt $attempt/8)"
+              if [ "$db_code" = "200" ] && python - <<'PY'
+          import json
+          with open("/tmp/defenx-database-check.json", encoding="utf-8") as handle:
+              data = json.load(handle)
+          raise SystemExit(0 if data.get("ok") is True and data.get("database") == "connected" else 1)
+          PY
+              then
+                return 0
+              fi
+              python - <<'PY'
+          import json
+          try:
+              with open("/tmp/defenx-database-check.json", encoding="utf-8") as handle:
+                  data = json.load(handle)
+              diagnostics = data.get("diagnostics", {})
+              print("Database retry diagnostics:", {
+                  "error_class": data.get("error_class"),
+                  "cooldown_active": diagnostics.get("cooldown_active"),
+                  "initialization_stage": diagnostics.get("initialization_stage"),
+                  "initialization_error_code": diagnostics.get("initialization_error_code"),
+              })
+          except Exception:
+              pass
+          PY
+              if [ "$attempt" -lt 8 ]; then sleep 5; fi
+            done
+            cat /tmp/defenx-database-check.json || true
+            return 1
+          }
+          check_admin_database
           users_code="$(curl -A 'Mozilla/5.0 (DEFENX admin user-list check)' -sS -o /tmp/defenx-admin-users.json -w '%{http_code}' -b /tmp/defenx-cookies.txt "$base/api/users")"
           echo "/api/users with admin session -> HTTP $users_code"
           test "$users_code" = "200"
@@ -590,12 +621,7 @@ jobs:
           assert not pending, f"Approved accounts are placeholders, not persisted in Neon: {pending}"
           print("Admin user list contains all three approved accounts persisted in Neon: PASS")
           PY
-          db_code="$(curl -A 'Mozilla/5.0 (DEFENX read-only PostgreSQL check)' -sS -o /tmp/defenx-database-check.json -w '%{http_code}' -b /tmp/defenx-cookies.txt "$base/api/admin/database-check")"
-          echo "/api/admin/database-check -> HTTP $db_code"
-          if [ "$db_code" != "200" ]; then
-            cat /tmp/defenx-database-check.json
-            exit 1
-          fi
+          check_admin_database
           python - <<'PY'
           import json
           with open("/tmp/defenx-database-check.json", encoding="utf-8") as handle:
