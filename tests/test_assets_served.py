@@ -107,7 +107,8 @@ class PublicAssetsServed(unittest.TestCase):
                 resp = self.client.get(path, follow_redirects=False)
                 self.assertEqual(resp.status_code, 200)
                 body = resp.get_data(as_text=True)
-                self.assertIn("DEFENX Face Lab", body)
+                self.assertIn("DEFENX", body)
+                self.assertIn("Live Face Recognition Sandbox", body)
                 self.assertIn("/face-lab/lab-app.js", body)
 
         for asset_path, mime in (
