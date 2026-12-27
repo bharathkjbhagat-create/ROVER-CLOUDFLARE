@@ -1068,15 +1068,45 @@ def ensure_db():
                         (ADMIN_USERNAME, ADMIN_USERNAME, ADMIN_USERNAME),
                     )
                     stage = "normalize_admin_account"
+                    # Avoid rewriting an already-canonical ADMIN row on every cold
+                    # Worker start. The no-op UPDATE caused intermittent PostgreSQL
+                    # 22P02 failures through the Pyodide/pg8000 Hyperdrive adapter,
+                    # although the stored row already had the required values.
+                    # Read only text/boolean columns here; no UUID casts are needed.
                     cur.execute(
-                        """UPDATE users SET username=%s,role='admin',enabled=TRUE,
-                           can_control=TRUE,can_manage_users=TRUE,
-                           display_name=CASE
-                             WHEN COALESCE(NULLIF(TRIM(display_name),''),'') IN ('','ADMIN','ROVER Administrator','Administrator')
-                             THEN %s ELSE display_name END
-                           WHERE UPPER(username)=UPPER(%s)""",
-                        (ADMIN_USERNAME, ADMIN_DISPLAY_NAME, ADMIN_USERNAME),
+                        """SELECT username, role, enabled, can_control, can_manage_users, display_name
+                           FROM users WHERE UPPER(username)=UPPER(%s) LIMIT 1""",
+                        (ADMIN_USERNAME,),
                     )
+                    admin_row = cur.fetchone()
+                    if admin_row:
+                        admin_username = str(admin_row[0] or "")
+                        admin_role = str(admin_row[1] or "").lower()
+                        admin_enabled = bool(admin_row[2])
+                        admin_can_control = bool(admin_row[3])
+                        admin_can_manage = bool(admin_row[4])
+                        admin_display = str(admin_row[5] or "").strip()
+                        replace_display = admin_display.upper() in {
+                            "", "ADMIN", "ROVER ADMINISTRATOR", "ADMINISTRATOR"
+                        }
+                        needs_admin_normalization = (
+                            admin_username != ADMIN_USERNAME
+                            or admin_role != "admin"
+                            or not admin_enabled
+                            or not admin_can_control
+                            or not admin_can_manage
+                            or (replace_display and admin_display != ADMIN_DISPLAY_NAME)
+                        )
+                        if needs_admin_normalization:
+                            cur.execute(
+                                """UPDATE users SET username=%s,role='admin',enabled=TRUE,
+                                   can_control=TRUE,can_manage_users=TRUE,
+                                   display_name=CASE
+                                     WHEN COALESCE(NULLIF(TRIM(display_name),''),'') IN ('','ADMIN','ROVER Administrator','Administrator')
+                                     THEN %s ELSE display_name END
+                                   WHERE UPPER(username)=UPPER(%s)""",
+                                (ADMIN_USERNAME, ADMIN_DISPLAY_NAME, ADMIN_USERNAME),
+                            )
                     cur.execute(
                         """INSERT INTO users
                            (id,username,display_name,password_hash,role,enabled,can_control,can_manage_users)
