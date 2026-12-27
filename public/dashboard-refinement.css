@@ -363,3 +363,34 @@ body.defenx-drawer-open .defenx-drawer-backdrop {
     text-overflow: ellipsis !important;
   }
 }
+
+
+/* Final mobile header override: keep the menu control before the DEFENX wordmark. */
+@media (max-width: 650px) {
+  .topbar .brandCluster .brandWords {
+    display: flex !important;
+    flex-direction: row !important;
+    align-items: center !important;
+    justify-content: flex-start !important;
+    gap: 8px !important;
+    width: auto !important;
+    max-width: none !important;
+    padding-right: 0 !important;
+  }
+  .topbar .brandCluster .brandWords > #mobileMenuBtn {
+    position: relative !important;
+    inset: auto !important;
+    order: 0 !important;
+    flex: 0 0 28px !important;
+    width: 28px !important;
+    height: 25px !important;
+    margin: 0 !important;
+    z-index: 1400 !important;
+  }
+  .topbar .brandCluster .brandWords > .brandName {
+    order: 1 !important;
+    position: relative !important;
+    z-index: 2 !important;
+    white-space: nowrap !important;
+  }
+}
