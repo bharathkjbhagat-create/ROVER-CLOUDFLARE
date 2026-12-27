@@ -584,9 +584,35 @@ jobs:
           assert data.get("ok") is True, data
           assert data.get("storage") == "durable-object-encrypted", data
           for row in data.get("enrollments", []):
-              assert len(row.get("descriptor", [])) == 128, "Invalid decrypted descriptor"
               assert "photo" not in row, "Reference photograph must remain protected"
-          print("Encrypted registry read and safe legacy migration check: PASS")
+              model = row.get("model") or {}
+              descriptors = row.get("descriptors")
+              if row.get("legacy_removed") is True:
+                  assert descriptors == [], "Retired legacy descriptors must stay removed"
+                  supported_model_found = False
+                  for model_name, dimension in (("arcface", 512), ("sface", 128)):
+                      block = row.get(model_name)
+                      if not isinstance(block, dict):
+                          continue
+                      block_model = block.get("model") or {}
+                      block_descriptors = block.get("descriptors")
+                      valid_block = (
+                          block_model.get("name") == model_name
+                          and block_model.get("dim") == dimension
+                          and block.get("quant") == 127
+                          and isinstance(block_descriptors, list)
+                          and 1 <= len(block_descriptors) <= 12
+                          and all(isinstance(item, list) and len(item) == dimension for item in block_descriptors)
+                      )
+                      supported_model_found = supported_model_found or valid_block
+                  assert supported_model_found, "Legacy descriptors were removed without a valid ArcFace/SFace template"
+              else:
+                  dimension = model.get("dim")
+                  assert dimension in (128, 512), f"Unsupported enrollment model: {model}"
+                  assert isinstance(descriptors, list) and 1 <= len(descriptors) <= 3, "Invalid decrypted descriptor set"
+                  assert all(isinstance(item, list) and len(item) == dimension for item in descriptors), "Descriptor dimension does not match its model"
+                  assert row.get("descriptor") == descriptors[0], "Primary descriptor alias is inconsistent"
+          print("Encrypted registry read and model-aware biometric migration check: PASS")
           PY
 
       - name: Verify all approved rover login IDs reject invalid passwords
