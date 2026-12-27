@@ -2681,6 +2681,9 @@ def _face_store(operation):
         return {"ok": True, "id": ident}
     raise RuntimeError("bad_request")
 
+_FACE_MIGRATION_DIAGNOSTIC = {"stage": "not_started", "reason": "none", "rows": 0}
+
+
 def _migrate_legacy_face_enrollments(key):
     """Encrypt existing consented PostgreSQL enrollments before removing plaintext rows.
 
@@ -2688,36 +2691,44 @@ def _migrate_legacy_face_enrollments(key):
     valid encrypted Durable Object copy. It never deletes a partially migrated
     registry and never returns legacy plaintext to the browser.
     """
+    global _FACE_MIGRATION_DIAGNOSTIC
+    stage = "check_database"
+    row_count = 0
     if not db_available():
+        _FACE_MIGRATION_DIAGNOSTIC = {"stage": "database_unavailable", "reason": "skipped", "rows": 0}
         return True
     try:
-        # Do not call ensure_db() here. That function initializes the entire
-        # application schema (users, devices, audit tables, etc.) and can fail
-        # on unrelated DDL permissions even when the face registry's
-        # Durable Object is healthy. A read of the face registry must not
-        # depend on global database bootstrap.
+        # Do not call ensure_db() here. It initializes unrelated application
+        # tables and can fail on unrelated DDL permissions.
+        stage = "connect_database"
         with get_db() as conn:
+            stage = "check_legacy_table"
             with conn.cursor(row_factory=psycopg.rows.dict_row) as cur:
                 cur.execute("SELECT to_regclass('public.face_enrollments') AS table_name")
                 table_state = cur.fetchone()
                 if not table_state or not table_state.get("table_name"):
-                    # No legacy plaintext table exists; there is nothing to migrate.
+                    _FACE_MIGRATION_DIAGNOSTIC = {"stage": "no_legacy_table", "reason": "none", "rows": 0}
                     return True
+                stage = "read_legacy_rows"
                 cur.execute(
                     "SELECT id,name,consent,descriptor,photo_b64,created_by,created_at "
                     "FROM face_enrollments ORDER BY created_at ASC"
                 )
                 rows = cur.fetchall()
+                row_count = len(rows)
 
             if not rows:
+                _FACE_MIGRATION_DIAGNOSTIC = {"stage": "no_legacy_rows", "reason": "none", "rows": 0}
                 return True
 
+            stage = "read_encrypted_registry"
             existing = {
                 str(row.get("id")) for row in _face_store({"op": "list"})["enrollments"]
             }
             for row in rows:
                 if row.get("consent") is not True:
                     continue
+                stage = "validate_legacy_record"
                 enrollment_id = str(uuid.UUID(str(row["id"])))
                 name = " ".join(str(row.get("name") or "").split())[:80]
                 descriptor_value = row.get("descriptor")
@@ -2729,6 +2740,7 @@ def _migrate_legacy_face_enrollments(key):
                     raise BiometricCryptoError("legacy_biometric_record_invalid")
 
                 if enrollment_id in existing:
+                    stage = "verify_existing_encrypted_record"
                     stored = _face_store({"op": "get", "id": enrollment_id})["enrollment"]
                     stored_payload = json.loads(decrypt_biometric_bytes(
                         key, stored.get("blob"), _face_aad(enrollment_id)
@@ -2739,9 +2751,6 @@ def _migrate_legacy_face_enrollments(key):
                         raise BiometricCryptoError("legacy_biometric_record_conflict")
                     continue
 
-                # Preserve the legacy model identity and the current list API schema.
-                # A migrated record must be indistinguishable from a newly enrolled
-                # legacy face-api record after decryption.
                 payload = json.dumps(
                     {
                         "name": name,
@@ -2753,10 +2762,12 @@ def _migrate_legacy_face_enrollments(key):
                     },
                     separators=(",", ":"),
                 ).encode("utf-8")
+                stage = "encrypt_legacy_record"
                 blob = encrypt_biometric_bytes(key, payload, _face_aad(enrollment_id))
                 created_at = row.get("created_at")
                 if hasattr(created_at, "isoformat"):
                     created_at = created_at.isoformat()
+                stage = "write_encrypted_record"
                 result = _face_store({
                     "op": "add",
                     "enrollment": {
@@ -2770,18 +2781,26 @@ def _migrate_legacy_face_enrollments(key):
                     raise RuntimeError("legacy_biometric_migration_failed")
                 existing.add(enrollment_id)
 
-            # Only wipe the old table after all consented records have valid
-            # encrypted copies. Non-consented rows are removed as well because
-            # they must not remain as plaintext biometric material.
+            # Wipe the legacy table only after every consented record has a
+            # verified encrypted Durable Object copy.
+            stage = "remove_legacy_rows"
             with conn.cursor() as cur:
                 cur.execute("DELETE FROM face_enrollments")
+        _FACE_MIGRATION_DIAGNOSTIC = {"stage": "complete", "reason": "none", "rows": row_count}
         return True
     except Exception as exc:
-        # Keep migration fail-closed: never expose or delete legacy plaintext
-        # records when their encrypted Durable Object copy cannot be verified.
-        print(f"DEFENX legacy face enrollment migration failed: {type(exc).__name__}: {exc}")
+        if isinstance(exc, (BiometricCryptoError, RuntimeError)):
+            reason = " ".join(str(exc).split())[:96] or type(exc).__name__
+        elif getattr(exc, "sqlstate", None):
+            reason = "sqlstate_" + str(exc.sqlstate)
+        else:
+            reason = type(exc).__name__
+        _FACE_MIGRATION_DIAGNOSTIC = {"stage": stage, "reason": reason, "rows": row_count}
+        print(
+            "DEFENX legacy face enrollment migration failed: "
+            f"stage={stage} rows={row_count} reason={reason}"
+        )
         return False
-
 
 @app.get("/api/face-enrollments/crypto-check")
 @require_admin
@@ -2844,8 +2863,11 @@ def face_enrollments_list():
     if not biometric_key_is_valid(key):
         return _face_storage_unavailable()
     if not _migrate_legacy_face_enrollments(key):
+        diagnostic = _FACE_MIGRATION_DIAGNOSTIC
         return _face_storage_unavailable(
-            "Legacy biometric records could not all be encrypted. Existing records were preserved; no plaintext data was returned."
+            "Legacy biometric records could not all be encrypted "
+            f"({diagnostic.get('stage', 'unknown')}: {diagnostic.get('reason', 'unknown')}; "
+            f"rows={diagnostic.get('rows', 0)}). Existing records were preserved; no plaintext data was returned."
         )
     try:
         rows = _face_store({"op": "list"})["enrollments"]
