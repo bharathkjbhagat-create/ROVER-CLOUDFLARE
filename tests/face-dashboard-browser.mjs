@@ -103,7 +103,14 @@ try {
   if (!storageDiagnostics.crypto.ok || !storageDiagnostics.registry.ok) {
     throw new Error("Production encrypted face storage check failed: " + JSON.stringify(storageDiagnostics));
   }
-  await page.waitForFunction(() => window.DEFENX_FACE?.storageReady?.() === true, undefined, { timeout: 10000 });
+  // Explicitly re-run the public enrollment loader after the independent endpoint
+  // probes. This avoids racing the dashboard startup request against the diagnostic
+  // GET while still exercising the real retry path after the injected first 503.
+  await page.evaluate(async () => {
+    if (!window.DEFENX_FACE?.reloadEnrollments) throw new Error("Face ID enrollment loader is unavailable.");
+    await window.DEFENX_FACE.reloadEnrollments();
+  });
+  await page.waitForFunction(() => window.DEFENX_FACE?.storageReady?.() === true, undefined, { timeout: 15000 });
   if (!injectedEnrollmentFailure || enrollmentGetRequests < 2) {
     throw new Error(`Transient enrollment retry was not exercised: injected=${injectedEnrollmentFailure}, requests=${enrollmentGetRequests}`);
   }
