@@ -605,23 +605,47 @@ jobs:
             return 1
           }
           check_admin_database
-          users_code="$(curl -A 'Mozilla/5.0 (DEFENX admin user-list check)' -sS -o /tmp/defenx-admin-users.json -w '%{http_code}' -b /tmp/defenx-cookies.txt "$base/api/users")"
-          echo "/api/users with admin session -> HTTP $users_code"
-          test "$users_code" = "200"
-          python - <<'PY'
+          users_ok=false
+          for attempt in 1 2 3 4 5 6 7 8; do
+            users_code="$(curl --connect-timeout 10 --max-time 22 -A 'Mozilla/5.0 (DEFENX admin user-list check)' -sS -o /tmp/defenx-admin-users.json -w '%{http_code}' -b /tmp/defenx-cookies.txt "$base/api/users" || true)"
+            echo "/api/users with admin session -> HTTP $users_code (attempt $attempt/8)"
+            if [ "$users_code" = "200" ] && python - <<'PY'
           import json
           expected = {"MAHANTESH", "DHANUSH", "MAMALESHWAR"}
           with open("/tmp/defenx-admin-users.json", encoding="utf-8") as handle:
               data = json.load(handle)
-          assert data.get("ok") is True, data
-          assert data.get("db_connected") is True, f"Admin user list is not backed by Neon: {data}"
           names = {str(row.get("username", "")).strip().upper() for row in data.get("users", [])}
-          missing = sorted(expected - names)
-          assert not missing, f"Admin user list is missing approved accounts: {missing}; returned: {sorted(names)}"
-          pending = sorted(str(row.get("username", "")) for row in data.get("users", []) if row.get("database_pending"))
-          assert not pending, f"Approved accounts are placeholders, not persisted in Neon: {pending}"
-          print("Admin user list contains all three approved accounts persisted in Neon: PASS")
+          pending = [row for row in data.get("users", []) if row.get("database_pending")]
+          ok = (
+              data.get("ok") is True
+              and data.get("db_connected") is True
+              and expected.issubset(names)
+              and not pending
+          )
+          if not ok:
+              diagnostics = data.get("db_diagnostics", {})
+              print("Admin user list is not yet backed by Neon:", {
+                  "db_connected": data.get("db_connected"),
+                  "missing_users": sorted(expected - names),
+                  "pending_count": len(pending),
+                  "cooldown_active": diagnostics.get("cooldown_active"),
+                  "initialization_stage": diagnostics.get("initialization_stage"),
+                  "initialization_error_code": diagnostics.get("initialization_error_code"),
+              })
+          raise SystemExit(0 if ok else 1)
           PY
+            then
+              users_ok=true
+              break
+            fi
+            if [ "$attempt" -lt 8 ]; then sleep 5; fi
+          done
+          if [ "$users_ok" != true ]; then
+            echo "ERROR: admin user list did not recover to a Neon-backed list of all approved accounts."
+            cat /tmp/defenx-admin-users.json || true
+            exit 1
+          fi
+          echo "Admin user list contains all three approved accounts persisted in Neon: PASS"
           check_admin_database
           python - <<'PY'
           import json
