@@ -154,6 +154,7 @@ clearTimeout(timer);
 if(r.status===401){
 me=null;
 sessionStorage.removeItem("rover_user");
+sessionStorage.removeItem("defenx_tab_auth");
 location.replace("/login.html");
 throw new Error("Login required");
 }
