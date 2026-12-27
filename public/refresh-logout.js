@@ -1,0 +1,1 @@
+(function(){var n=performance.getEntriesByType("navigation");if(!n.length||n[0].type!=="reload")return;document.documentElement.style.visibility="hidden";fetch("/api/logout",{method:"POST",credentials:"same-origin",cache:"no-store",headers:{Accept:"text/html"}}).catch(function(){}).finally(function(){location.replace("/login.html?reason=refresh")})})();
