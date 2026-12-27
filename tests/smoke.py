@@ -77,7 +77,11 @@ assert "L.circle" in phone_gps_js
 assert "DEFENX_PHONE_GPS_CONTROL" in phone_gps_js
 assert 'type:"phone_gps"' in phone_gps_js  # Live coordinates relay only to other authenticated dashboard sessions.
 assert "window.DEFENX_PHONE_GPS_REMOTE=showRemote" in phone_gps_js
-assert "fetch(" not in phone_gps_js  # Coordinates use the authenticated, transient WebSocket relay, never a REST/database upload.
+assert 'fetch("/api/login-location"' in phone_gps_js  # Login GPS audit is saved through the authenticated same-origin endpoint.
+assert 'credentials:"same-origin"' in phone_gps_js
+assert 'cache:"no-store"' in phone_gps_js
+assert "latitude:fix.lat,longitude:fix.lon,accuracy_m:fix.accuracy" in phone_gps_js
+assert "if(response.ok&&result.saved)" in phone_gps_js
 assert "randomDemoPoint" in app_js
 assert '$("warningToggleBtn")?.addEventListener("click",toggleWarningDisplay)' in app_js
 assert "updateWarningControlUI({obstacle_cm:d.obstacle_cm,target:{detected}})" in app_js
