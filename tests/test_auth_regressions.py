@@ -266,6 +266,8 @@ class AuthenticationRegressionTests(unittest.TestCase):
         source = (ROOT / "src" / "app.py").read_text(encoding="utf-8")
         self.assertIn("DELETE FROM users WHERE UPPER(username)='ANIRUDH'", source)
         self.assertIn("role='admin',enabled=TRUE", source)
+        self.assertIn("needs_admin_normalization", source)
+        self.assertIn("SELECT username, role, enabled, can_control, can_manage_users, display_name", source)
         self.assertIn('KNOWN_FRIEND_USERNAMES = ("MAHANTESH", "DHANUSH", "MAMALESHWAR")', source)
         self.assertIn("runtime_users = {}", source)
         self.assertIn("runtime_password_hashes = {}", source)
