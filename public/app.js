@@ -1192,7 +1192,7 @@ else if(!row.logout||String(x.created_at)>String(row.logout.created_at))row.logo
 });
 const sessionRows=Array.from(sessions.values()).sort((a,b)=>String(b.login?.created_at||b.logout?.created_at||"").localeCompare(String(a.login?.created_at||a.logout?.created_at||"")));
 const fmt=x=>x&&x.created_at?new Date(x.created_at).toLocaleString():"—";
-$("auditTable").innerHTML="<div class='auditRetentionNote'>All users • administrators and standard users • successful logins and logouts retained for 7 days. "+(d.warning?esc(d.warning):"")+"</div><table><tr><th>User</th><th>Role</th><th>Login date &amp; time</th><th>Logout date &amp; time</th><th>IP address</th><th>Device / browser</th><th>GPS location</th></tr>"+
+$("auditTable").innerHTML="<div class='auditRetentionNote'>All users • administrators and standard users • successful logins and logouts retained for 7 days. "+(d.warning?esc(d.warning):"")+"</div><table><tr><th>User</th><th>Role</th><th>Login date &amp; time</th><th>Logout date &amp; time</th><th>IP address</th><th>Device</th><th>GPS</th></tr>"+
 sessionRows.map(s=>{const x=s.login||s.logout;return "<tr><td><b>"+esc(x.display_name||x.username||"Unknown")+"</b><small>"+esc(x.username||"")+"</small></td><td>"+esc(x.role||"—")+"</td><td>"+esc(fmt(s.login))+"</td><td>"+esc(fmt(s.logout))+"</td><td>"+esc(x.ip_address||"—")+"</td><td>"+esc(x.user_agent||"—")+"</td><td>"+window.DEFENX_AUDIT_LOCATION_HTML(s.login)+"</td></tr>"}).join("")+
 "</table>";
 }
