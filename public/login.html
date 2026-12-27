@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en">
-<head>
+<head><script>try{sessionStorage.removeItem("defenx_tab_auth")}catch(_){}</script>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#030914">
 <title>DEFENX Rover &amp; Face Lab | Login</title>
@@ -88,7 +88,7 @@ const controller=new AbortController(),timeout=setTimeout(()=>controller.abort()
 try{const response=await fetch("/api/login",{method:"POST",credentials:"include",cache:"no-store",signal:controller.signal,headers:{"Content-Type":"application/json","Accept":"application/json"},body:JSON.stringify({username,password})});clearTimeout(timeout);
 const raw=await response.text();let data={};try{data=raw?JSON.parse(raw):{}}catch(_){}
 if(!response.ok){error.textContent=data.error||("Login failed ("+response.status+").");button.disabled=false;button.textContent=original;return}
-sessionStorage.removeItem("rover_user");window.location.replace("/index.html");
+sessionStorage.setItem("defenx_tab_auth","1");sessionStorage.removeItem("rover_user");window.location.replace("/index.html");
 }catch(err){clearTimeout(timeout);error.textContent=err&&err.name==="AbortError"?"Login request timed out. Try again.":"Unable to contact the control centre. Check your connection.";button.disabled=false;button.textContent=original}
 })};
 submitLogin("desktop-form","desktop-username","desktop-password","desktop-submit","desktop-error");
