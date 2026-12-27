@@ -350,12 +350,27 @@ if(!r.ok){$("deviceTable").innerHTML="<div class='empty'>"+esc(d.error||"Could n
 $("deviceTable").innerHTML="<table><tr><th>Device</th><th>Type</th><th>Status</th><th>Notes</th></tr>"+
 d.devices.map(x=>"<tr><td><b>"+esc(x.name)+"</b><small>"+esc(x.device_code)+"</small></td><td>"+esc(x.type)+"</td><td>"+(x.enabled?"ENABLED":"DISABLED")+"</td><td>"+esc(x.notes||"")+"</td></tr>").join("")+"</table>";
 }
+async function withBusyButton(btn,pendingLabel,fn){
+if(!btn||btn.dataset.busy==="1")return false;
+btn.dataset.busy="1";
+const prevDisabled=btn.disabled,prevText=btn.textContent;
+btn.disabled=true;btn.setAttribute("aria-busy","true");
+if(pendingLabel)btn.textContent=pendingLabel;
+try{return await fn();}
+finally{
+btn.dataset.busy="0";btn.removeAttribute("aria-busy");
+if(pendingLabel&&btn.textContent===pendingLabel)btn.textContent=prevText;
+btn.disabled=prevDisabled;
+}
+}
 async function createDevice(){
+return withBusyButton($("createDeviceBtn"),"ADDING…",async()=>{
 const body={device_code:$("newDeviceCode").value.trim(),name:$("newDeviceName").value.trim(),type:$("newDeviceType").value,notes:$("newDeviceNotes").value.trim()};
 const r=await api("/api/devices",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
 const d=await r.json();
 setText("deviceMsg",d.ok?"Device added successfully.":(d.error||"Could not add device"));
 if(d.ok){$("newDeviceCode").value="";$("newDeviceName").value="";$("newDeviceNotes").value="";await loadDevices();}
+});
 }
 function realtimeEndpoint(){
 const proto=location.protocol==="https:"?"wss":"ws";
@@ -973,33 +988,28 @@ addLog("BASE",demoMode?"Simulated base saved in this browser; no rover movement 
 function showActionModal({title,message,fields=[],confirmText="Confirm",cancelText="Cancel",showCancel=true}){
 return new Promise(resolve=>{
 const prev=document.getElementById("defenxActionDialog");if(prev)prev.remove();
-const overlay=document.createElement("div");overlay.id="defenxActionDialog";
+const overlay=document.createElement("div");overlay.id="defenxActionDialog";overlay.className="defenxDialogBackdrop";
 overlay.setAttribute("role","dialog");overlay.setAttribute("aria-modal","true");
-overlay.style.cssText="position:fixed;inset:0;z-index:100000;display:flex;align-items:center;justify-content:center;padding:16px;background:rgba(3,9,20,.78);backdrop-filter:blur(4px)";
-const card=document.createElement("form");card.noValidate=true;
-card.style.cssText="width:min(420px,100%);padding:20px;border:1px solid #2b435c;border-radius:12px;background:#0a1524;color:#eef5ff;box-shadow:0 16px 48px rgba(0,0,0,.55);font-family:Inter,Segoe UI,Arial,sans-serif";
-const h=document.createElement("h3");h.textContent=title||"Confirm Action";h.style.cssText="margin:0 0 8px;font-size:16px;color:#fff";
-const p=document.createElement("p");p.textContent=message||"";p.style.cssText="margin:0 0 12px;font-size:13px;line-height:1.45;color:#b8c7d9";
-const err=document.createElement("div");err.setAttribute("role","alert");err.style.cssText="min-height:16px;margin-bottom:8px;font-size:12px;color:#ff8b96";
+const card=document.createElement("form");card.noValidate=true;card.className="defenxDialogCard";
+const h=document.createElement("h3");h.textContent=title||"Confirm Action";
+const p=document.createElement("p");p.textContent=message||"";
+const err=document.createElement("div");err.setAttribute("role","alert");err.className="defenxDialogError";
 card.append(h,p);
 const inputs={};
 for(const f of fields){
-const wrap=document.createElement("label");wrap.style.cssText="display:block;margin-bottom:10px;font-size:12px;color:#cfe0f5";
+const wrap=document.createElement("label");wrap.className="defenxDialogField";
 wrap.textContent=f.label||"";
 const inp=document.createElement("input");inp.type=f.type||"text";inp.value=f.value||"";inp.placeholder=f.placeholder||"";inp.autocomplete=f.autocomplete||"off";
-inp.style.cssText="display:block;width:100%;height:38px;margin-top:5px;padding:0 10px;border:1px solid #3c5674;border-radius:7px;background:#06101c;color:#fff;font-size:14px;box-sizing:border-box";
 wrap.appendChild(inp);card.appendChild(wrap);inputs[f.name]=inp;
 }
 card.appendChild(err);
-const actions=document.createElement("div");actions.style.cssText="display:flex;justify-content:flex-end;gap:8px;margin-top:6px";
+const actions=document.createElement("div");actions.className="defenxDialogActions";
 const finish=val=>{overlay.remove();resolve(val);};
 if(showCancel){
 const cancelBtn=document.createElement("button");cancelBtn.type="button";cancelBtn.textContent=cancelText;
-cancelBtn.style.cssText="height:36px;padding:0 14px;border:1px solid #35506d;border-radius:7px;background:#102236;color:#d6e4f4;font-weight:700;cursor:pointer";
 cancelBtn.addEventListener("click",()=>finish(null));actions.appendChild(cancelBtn);
 }
-const okBtn=document.createElement("button");okBtn.type="submit";okBtn.textContent=confirmText;
-okBtn.style.cssText="height:36px;padding:0 16px;border:1px solid #48a7ff;border-radius:7px;background:#135494;color:#fff;font-weight:700;cursor:pointer";
+const okBtn=document.createElement("button");okBtn.type="submit";okBtn.textContent=confirmText;okBtn.className="defenxDialogOk";
 actions.appendChild(okBtn);card.appendChild(actions);overlay.appendChild(card);document.body.appendChild(overlay);
 const firstInput=Object.values(inputs)[0];if(firstInput)firstInput.focus();else okBtn.focus();
 overlay.addEventListener("keydown",ev=>{if(ev.key==="Escape"&&showCancel)finish(null);});
@@ -1011,7 +1021,7 @@ const v=inputs[f.name].value;
 if(f.validate){const msg=f.validate(v,values);if(msg){err.textContent=msg;inputs[f.name].focus();return;}}
 values[f.name]=v;
 }
-finish(values);
+okBtn.disabled=true;finish(values);
 });
 });
 }
@@ -1101,9 +1111,11 @@ alert("Logout could not reach the security service. Please check your connection
 }
 }
 async function saveProfile(){
+return withBusyButton($("saveProfileBtn"),"SAVING…",async()=>{
 const payload={display_name:$("profileName").value.trim(),new_password:$("profilePassword").value};
 const r=await api("/api/profile",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)});const d=await r.json();
 setText("profileMsg",d.ok?"Profile saved.":(d.error||"Could not save profile"));if(d.ok){me=d.user;setText("who",me.display_name+" · "+me.role.toUpperCase());setTimeout(()=>closeModal("profileModal"),600)}
+});
 }
 async function loadUsers(){
 const r=await api("/api/users");const d=await r.json();
@@ -1127,6 +1139,7 @@ return "<tr><td><small>"+esc(u.id)+"</small></td><td><b>"+esc(u.display_name)+"<
 }).join("")+"</table>";
 }
 async function userAction(el){
+if(el.dataset.busy==="1")return;
 const id=el.dataset.user,action=el.dataset.action;let body={};
 if(action==="toggle")body.enabled=el.dataset.value==="true";
 if(action==="control")body.can_control=el.dataset.value==="true";
@@ -1143,20 +1156,25 @@ if(me?.role!=="admin"){setText("userMsg","Only the Admin can reset passwords.");
 const username=el.dataset.username||"this user";
 const res=await showActionModal({title:"Reset Password",message:"Set a new password for "+username+" (minimum 10 characters).",fields:[{name:"password",label:"New password",type:"password",autocomplete:"new-password",validate:v=>v.length>=10?"":"Password must be at least 10 characters."},{name:"confirm",label:"Confirm new password",type:"password",autocomplete:"new-password",validate:(v,all)=>v===all.password?"":"Passwords do not match."}],confirmText:"Reset Password"});
 if(!res)return;
+return withBusyButton(el,"SAVING…",async()=>{
 const r=await api("/api/users/"+encodeURIComponent(id)+"/reset-password",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({password:res.password})});
 const d=await r.json();
 setText("userMsg",r.ok?("Password reset successfully for "+username+"."):(d.error||"Password reset failed"));
 if(r.ok){await loadUsers();await loadAudit();}
-return;
+});
 }
+return withBusyButton(el,null,async()=>{
 const r=await api("/api/users/"+encodeURIComponent(id),{method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
 const d=await r.json();
 if(!r.ok)setText("userMsg",d.error||"Update failed");
 await loadUsers();await loadAudit();
+});
 }
 async function createUser(){
+return withBusyButton($("createUserBtn"),"CREATING…",async()=>{
 const body={username:$("newUsername").value.trim(),display_name:$("newDisplayName").value.trim(),password:$("newPassword").value,role:$("newRole").value,can_control:$("newControl").checked,can_manage_users:$("newManage").checked};
 const r=await api("/api/users",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});const d=await r.json();setText("userMsg",d.ok?"User created successfully.":(d.error||"Could not create user"));if(d.ok){["newUsername","newDisplayName","newPassword"].forEach(id=>$(id).value="");$("newControl").checked=false;$("newManage").checked=false;await loadUsers();await loadAudit()}
+});
 }
 async function loadAudit(){
 const r=await api("/api/audit?limit=5000");const d=await r.json();
@@ -1182,6 +1200,29 @@ function applyTheme(){
 const light=localStorage.getItem("rover_theme")==="light";
 document.body.classList.toggle("light",light);
 setText("themeBtn",light?"☀ Light":"☾ Dark");
+setText("sideThemeBtn",light?"☾ Switch to Dark Theme":"☀ Switch to Day Theme");
+const metaTheme=document.querySelector('meta[name="theme-color"]');
+if(metaTheme)metaTheme.setAttribute("content",light?"#f1f5f9":"#090e14");
+}
+function syncAdminTabs(){
+const map=[["usersTab","usersTabBtn"],["auditTab","auditTabBtn"],["faceTab","faceTabBtn"]];
+map.forEach(([panelId,btnId])=>{
+const panel=$(panelId),btn=$(btnId);
+if(!panel||!btn)return;
+const active=!panel.classList.contains("hidden");
+btn.classList.toggle("active",active);
+btn.setAttribute("aria-selected",active?"true":"false");
+});
+}
+function observeAdminTabs(){
+if(!window.MutationObserver)return;
+["usersTab","auditTab","faceTab"].forEach(id=>{
+const el=$(id);
+if(!el||el.dataset.tabObs==="1")return;
+el.dataset.tabObs="1";
+new MutationObserver(syncAdminTabs).observe(el,{attributes:true,attributeFilter:["class"]});
+});
+syncAdminTabs();
 }
 function toggleTheme(){
 const light=!document.body.classList.contains("light");
@@ -1251,9 +1292,10 @@ addLog("UI",on?"Night mode enabled":"Night mode disabled");recordActivity("NIGHT
 }
 function openQuickSettings(){
 const panel=document.querySelector(".foldCard");
-if(panel){panel.open=true;panel.scrollIntoView({behavior:"smooth",block:"center"});}
-const button=$("settingsBtn");if(button)button.setAttribute("aria-pressed","true");
-addLog("UI","Quick settings opened");
+const nextOpen=panel?!panel.open:true;
+if(panel){panel.open=nextOpen;if(nextOpen)panel.scrollIntoView({behavior:"smooth",block:"center"});}
+const button=$("settingsBtn");if(button)button.setAttribute("aria-pressed",String(nextOpen));
+addLog("UI",nextOpen?"Quick actions expanded":"Quick actions collapsed");
 }
 function setLiveTracking(){
 liveTracking=!liveTracking;
@@ -1280,7 +1322,7 @@ if(!grid.querySelector(".mobileLogout")){
 const logout=document.createElement("button");
 logout.type="button";
 logout.className="mobileLogout";
-logout.innerHTML="<span>⏻</span> Logout";
+logout.innerHTML='<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18.36 6.64a9 9 0 1 1-12.73 0"/><line x1="12" y1="2" x2="12" y2="12"/></svg> Logout';
 logout.addEventListener("click",logoutAction);
 grid.appendChild(logout);
 }
@@ -1467,6 +1509,7 @@ $("usersTabBtn")?.addEventListener("click",async()=>{show("usersTab");hide("audi
 $("devicesTabBtn")?.addEventListener("click",async()=>{closeModal("adminModal");await openDevices()});
 $("auditTabBtn")?.addEventListener("click",async()=>{hide("usersTab");show("auditTab");await loadAudit()});
 document.querySelectorAll(".navItem").forEach(b=>b.addEventListener("click",()=>{document.querySelectorAll(".navItem").forEach(x=>x.classList.remove("active"));b.classList.add("active");const a=b.dataset.action;if(a==="users"){openModal("adminModal");loadUsers();return}if(a==="devices"){openDevices();return}if(a==="settings"){openQuickSettings();return}if(b.dataset.scroll)scrollToSection(b.dataset.scroll)}));
+observeAdminTabs();
 initMobileNav();
 initCamera3DRoom();
 initRealCameraStream();

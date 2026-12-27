@@ -66,6 +66,41 @@
       }
     }
 
+    const sideTitle = sidebar.querySelector(".sideTitle");
+    if (sideTitle && !sidebar.querySelector(".sideHeadRow")) {
+      const headRow = document.createElement("div");
+      headRow.className = "sideHeadRow";
+      sideTitle.parentNode.insertBefore(headRow, sideTitle);
+      headRow.appendChild(sideTitle);
+      const closeBtn = document.createElement("button");
+      closeBtn.type = "button";
+      closeBtn.id = "sidebarCloseBtn";
+      closeBtn.className = "sidebarCloseBtn";
+      closeBtn.setAttribute("aria-label", "Close navigation");
+      closeBtn.title = "Close navigation";
+      closeBtn.textContent = "×";
+      closeBtn.addEventListener("click", () => setOpen(false));
+      headRow.appendChild(closeBtn);
+    }
+
+    const sideLogoutBtn = document.getElementById("sideLogoutBtn");
+    if (sideLogoutBtn && !sidebar.querySelector(".sideFooterActions")) {
+      const footerActions = document.createElement("div");
+      footerActions.className = "sideFooterActions";
+      sideLogoutBtn.parentNode.insertBefore(footerActions, sideLogoutBtn);
+      const themeToggle = document.createElement("button");
+      themeToggle.type = "button";
+      themeToggle.id = "sideThemeBtn";
+      themeToggle.className = "sideThemeBtn";
+      themeToggle.textContent = document.body.classList.contains("light")
+        ? "☾ Switch to Dark Theme"
+        : "☀ Switch to Day Theme";
+      themeToggle.addEventListener("click", () => {
+        document.getElementById("themeBtn")?.click();
+      });
+      footerActions.append(themeToggle, sideLogoutBtn);
+    }
+
     menu.addEventListener("click", (event) => {
       event.preventDefault();
       setOpen(!body.classList.contains("defenx-drawer-open"));

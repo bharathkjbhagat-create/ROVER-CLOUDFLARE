@@ -1,566 +1,1239 @@
-/* DEFENX light theme refinement — isolated overrides; dark theme is untouched. */
-body.light{
-  color-scheme:light;
-  --bg:#f3f6f8;--card:#ffffff;--line:#dce5ea;--text:#1c303a;--muted:#617681;
-  --rc-bg:#f3f6f8;--rc-bg2:#f8fafb;--rc-panel:#ffffff;--rc-panel2:#f7fafb;
-  --rc-line:#dce5ea;--rc-line2:#c7d5dc;--rc-text:#1c303a;--rc-muted:#617681;
-  --ui-text:#1c303a;--ui-muted:#617681;
-  background:#f3f6f8!important;color:#1c303a!important;
+/* DEFENX Day / Light Theme — cohesive daylight control-room palette.
+ * Strictly scoped to body.light so the dark theme remains completely untouched.
+ * Does not alter layout/drawer positioning owned by dashboard-refinement.css and mobile-layout-fix.css.
+ */
+
+body.light {
+  color-scheme: light;
+  --bg: #f1f5f9;
+  --card: #ffffff;
+  --panel: #f8fafc;
+  --panel2: #eef3f7;
+  --line: #d5e0ea;
+  --line2: #becdd9;
+  --text: #0f172a;
+  --muted: #475569;
+  --accent: #0f766e;
+  --danger: #dc2626;
+  --warn: #b45309;
+
+  --rc-bg: #f1f5f9;
+  --rc-bg2: #f8fafc;
+  --rc-panel: #ffffff;
+  --rc-panel2: #f8fafc;
+  --rc-line: #d5e0ea;
+  --rc-line2: #becdd9;
+  --rc-text: #0f172a;
+  --rc-muted: #475569;
+
+  --ui-text: #0f172a;
+  --ui-muted: #475569;
+
+  --ux-bg: #f1f5f9;
+  --ux-surface: #ffffff;
+  --ux-raised: #f8fafc;
+  --ux-line: #d5e0ea;
+  --ux-text: #0f172a;
+  --ux-secondary: #334155;
+  --ux-muted: #475569;
+  --ux-accent: #0f766e;
+
+  background: #f1f5f9 !important;
+  color: #0f172a !important;
 }
-body.light,
+
 body.light .appShell,
 body.light .dashboard,
-body.light main{background-color:#f3f6f8!important;color:#1c303a}
-body.light .topbar,
-body.light .sidebar{
-  background:#fff!important;color:#1c303a!important;
-  border-color:#dce5ea!important;box-shadow:0 2px 12px rgba(25,48,60,.06)!important;
+body.light main {
+  background: #f1f5f9 !important;
+  color: #0f172a !important;
 }
-body.light .topbar{backdrop-filter:blur(12px)}
+
+/* ── Topbar & Header ──────────────────────────────────────────────────────── */
+body.light .topbar {
+  background: #ffffff !important;
+  color: #0f172a !important;
+  border-bottom: 1px solid #d5e0ea !important;
+  box-shadow: 0 2px 10px rgba(15, 23, 42, .05) !important;
+}
+body.light .brandName,
+body.light .defenxBrandName {
+  color: #0f172a !important;
+  text-shadow: none !important;
+}
+body.light .brandSub {
+  color: #475569 !important;
+}
+body.light .brandWords > #mobileMenuBtn,
+body.light .mobileMenuBtn {
+  background: #f8fafc !important;
+  border: 1px solid #cbd5e1 !important;
+  color: #0f172a !important;
+  border-radius: 8px !important;
+}
+body.light .brandWords > #mobileMenuBtn:hover,
+body.light .mobileMenuBtn:hover {
+  background: #e2e8f0 !important;
+  border-color: #94a3b8 !important;
+}
+body.light .mobileMenuBtn span {
+  background: #0f172a !important;
+  box-shadow: none !important;
+}
+
+body.light .topStatus .statusBlock {
+  padding: 6px 14px;
+  border-left-color: #e2e8f0 !important;
+  border-right-color: #e2e8f0 !important;
+}
+body.light .topStatus .statusBlock b,
+body.light .profileWords b {
+  color: #0f172a !important;
+}
+body.light .topStatus .statusBlock small,
+body.light .profileWords span {
+  color: #475569 !important;
+}
+body.light .statusIcon {
+  color: #0284c7 !important;
+  text-shadow: none !important;
+}
+body.light .statusDot {
+  background: #10b981 !important;
+  box-shadow: 0 0 0 3px rgba(16, 185, 129, .18) !important;
+}
+
+body.light .topActions {
+  gap: 8px;
+}
+body.light .topActions button {
+  background: #f8fafc !important;
+  color: #0f172a !important;
+  border: 1px solid #cbd5e1 !important;
+  box-shadow: none !important;
+}
+body.light .topActions button:hover:not(:disabled) {
+  background: #eef2f6 !important;
+  border-color: #94a3b8 !important;
+  color: #0f172a !important;
+}
+body.light #themeBtn.themeTop {
+  background: #e6f4f1 !important;
+  border-color: #99d5c9 !important;
+  color: #0f5f56 !important;
+}
+body.light #themeBtn.themeTop:hover {
+  background: #d1ece6 !important;
+  border-color: #0f766e !important;
+}
+body.light .topActions .topLogout,
+body.light #logoutBtn {
+  background: #fef2f2 !important;
+  border-color: #fecaca !important;
+  color: #b91c1c !important;
+}
+body.light .topActions .topLogout:hover,
+body.light #logoutBtn:hover {
+  background: #fee2e2 !important;
+  border-color: #f87171 !important;
+  color: #991b1b !important;
+}
+
+/* ── Sidebar Drawer (color & state only; fixed-drawer layout stays intact) ── */
+body.light .sidebar {
+  background: #ffffff !important;
+  color: #0f172a !important;
+  border-right: 1px solid #d5e0ea !important;
+  box-shadow: 6px 0 28px rgba(15, 23, 42, .12) !important;
+}
+body.light .defenx-drawer-backdrop {
+  background: rgba(15, 23, 42, .34) !important;
+}
+body.light .sideTitle {
+  color: #475569 !important;
+}
+body.light .sidebar .navItem,
+body.light .sidebar a.navItem {
+  color: #334155 !important;
+  background: transparent !important;
+  border: 1px solid transparent !important;
+  box-shadow: none !important;
+}
+body.light .sidebar .navItem span {
+  color: #475569 !important;
+  background: transparent !important;
+}
+body.light .sidebar .navItem:hover {
+  background: #f1f5f9 !important;
+  border-color: #e2e8f0 !important;
+  color: #0f172a !important;
+}
+body.light .sidebar .navItem:hover span {
+  color: #0f766e !important;
+}
+body.light .sidebar .navItem.active {
+  background: #e6f4f1 !important;
+  border-color: #99d5c9 !important;
+  color: #0f5f56 !important;
+  box-shadow: inset 3px 0 0 #0f766e !important;
+}
+body.light .sidebar .navItem.active span {
+  color: #0f766e !important;
+}
+body.light .sidebar .sideLogout {
+  background: #fef2f2 !important;
+  border: 1px solid #fecaca !important;
+  color: #b91c1c !important;
+}
+body.light .sidebar .sideLogout:hover {
+  background: #fee2e2 !important;
+  border-color: #f87171 !important;
+  color: #991b1b !important;
+}
+body.light .sidebarCloseBtn,
+body.light .sideThemeBtn {
+  background: #f8fafc !important;
+  border: 1px solid #cbd5e1 !important;
+  color: #0f172a !important;
+}
+body.light .sidebarCloseBtn:hover,
+body.light .sideThemeBtn:hover {
+  background: #e2e8f0 !important;
+  border-color: #94a3b8 !important;
+}
+body.light .sidePromo {
+  background: linear-gradient(155deg, #f8fafc, #edf5f3) !important;
+  border: 1px solid #d5e0ea !important;
+  box-shadow: none !important;
+}
+body.light .sidePromo b {
+  color: #0f172a !important;
+}
+body.light .sidePromo span {
+  color: #475569 !important;
+}
+body.light .mobileNavPanel {
+  background: #ffffff !important;
+  border: 1px solid #cbd5e1 !important;
+  box-shadow: 0 12px 30px rgba(15, 23, 42, .14) !important;
+}
+body.light .mobileLogout {
+  background: #fef2f2 !important;
+  border: 1px solid #fecaca !important;
+  color: #b91c1c !important;
+}
+
+/* ── Mission Bar ──────────────────────────────────────────────────────────── */
+body.light .missionBar {
+  border-bottom-color: #d5e0ea !important;
+}
+body.light .eyebrow {
+  color: #0f766e !important;
+}
+body.light .missionBar h1 {
+  color: #0f172a !important;
+}
+body.light .missionLive {
+  background: #ffffff !important;
+  border: 1px solid #d5e0ea !important;
+  border-radius: 999px !important;
+  padding: 6px 12px !important;
+  color: #0f172a !important;
+  white-space: nowrap !important;
+  box-shadow: 0 1px 4px rgba(15, 23, 42, .05) !important;
+}
+body.light .missionLive b {
+  color: #047857 !important;
+}
+body.light .missionLive small {
+  color: #475569 !important;
+}
+body.light .livePulse {
+  background: #10b981 !important;
+  box-shadow: none !important;
+}
+
+/* ── Cards & Card Headers ─────────────────────────────────────────────────── */
 body.light .card,
-body.light .modalbox,
-body.light .quickCard,
-body.light .foldCard,
-body.light .sidePromo,
-body.light .missionBar{
-  color:#1c303a!important;background:#fff!important;
-  border:1px solid #dce5ea!important;
-  box-shadow:0 5px 18px rgba(25,48,60,.065)!important;
+body.light .quickCard {
+  background: #ffffff !important;
+  color: #0f172a !important;
+  border: 1px solid #d5e0ea !important;
+  box-shadow: 0 2px 10px rgba(15, 23, 42, .04) !important;
 }
-body.light .card:hover{box-shadow:0 7px 22px rgba(25,48,60,.09)!important}
+body.light .card:hover {
+  border-color: #b6c8d8 !important;
+  box-shadow: 0 4px 16px rgba(15, 23, 42, .06) !important;
+}
 body.light .cardHeader,
 body.light .cardhead,
-body.light .modalhead,
-body.light .adminTabs{
-  color:#263d48!important;background:#f7fafb!important;
-  border-color:#e0e8ed!important;
+body.light .dashboardGrid .cardHeader,
+body.light .dashboardGrid .cameraCard > .cardHeader,
+body.light .dashboardGrid .controlCard > .cardHeader,
+body.light .dashboardGrid .deviceCard > .cardHeader,
+body.light .cameraCard .cardHeader,
+body.light .controlCard .cardHeader,
+body.light .deviceCard .cardHeader {
+  background: #f8fafc !important;
+  color: #0f172a !important;
+  border-bottom: 1px solid #e2e8f0 !important;
 }
-body.light .cardHeader b,
+body.light .cardHeader > b,
+body.light .cardHeader > div > b,
 body.light .cardhead b,
-body.light .missionBar h1,
-body.light .brandName,
-body.light .profileWords b{color:#203742!important}
-body.light .cardHeader span,
-body.light .cardhead span,
-body.light .eyebrow,
-body.light .muted,
-body.light .tiny,
-body.light .sideTitle,
-body.light .missionBar small{color:#657b85!important}
-body.light p,
-body.light .dashboard label,
-body.light .statusBlock,
-body.light .targetData span,
-body.light .recentItem,
-body.light .navItem{color:#526b76}
-body.light .sidebar .navItem{color:#526b76!important}
-body.light .sidebar .navItem:hover{background:#edf5f6!important;color:#176c62!important}
-body.light .sidebar .navItem.active,
-body.light .sidebar .navItem.active span{
-  background:#147d70!important;color:#fff!important;
+body.light .dashboardGrid .cameraCard > .cardHeader > b,
+body.light .cameraCard .cardHeader > b,
+body.light .controlCard .cardHeader > b,
+body.light .deviceCard .cardHeader > b {
+  color: #0f172a !important;
 }
-body.light .sidebar .navItem.active{box-shadow:0 3px 9px rgba(20,125,112,.18)!important}
-body.light .brandSub,
-body.light .profileWords span{color:#71858e!important}
+body.light .cardHeader > span,
+body.light .cardhead span {
+  color: #475569 !important;
+}
+
+/* ── Shared Base Buttons & Form Controls ──────────────────────────────────── */
 body.light button,
-body.light .button,
-body.light select{
-  color:#29424d;background:#f1f6f8;border:1px solid #d1dee4;
-  box-shadow:none;
+body.light .button {
+  background: #f8fafc;
+  color: #1e293b;
+  border: 1px solid #cbd5e1;
+  box-shadow: none;
+  text-shadow: none;
 }
-body.light button:hover:not(:disabled){
-  color:#126c60;background:#e8f4f2;border-color:#91c8bd;
+body.light button:hover:not(:disabled),
+body.light .button:hover:not(:disabled) {
+  background: #eef2f6;
+  color: #0f172a;
+  border-color: #94a3b8;
+}
+body.light button:disabled {
+  background: #f1f5f9 !important;
+  color: #94a3b8 !important;
+  border-color: #e2e8f0 !important;
+  opacity: .72 !important;
 }
 body.light button:focus-visible,
+body.light a:focus-visible,
 body.light input:focus-visible,
 body.light select:focus-visible,
-body.light textarea:focus-visible{
-  outline:3px solid rgba(20,125,112,.2);outline-offset:1px;border-color:#268d7d;
+body.light textarea:focus-visible {
+  outline: 2px solid #0f766e !important;
+  outline-offset: 2px !important;
 }
-body.light button:disabled{opacity:.48}
+
 body.light input,
 body.light select,
 body.light textarea,
 body.light .deviceNotes,
 body.light .modalbox input,
 body.light .modalbox select,
-body.light .modalbox textarea{
-  color:#203742!important;background:#fbfcfd!important;border:1px solid #d3dfe5!important;
+body.light .modalbox textarea,
+body.light .fleetDeviceAdmin input,
+body.light .fleetDeviceAdmin select,
+body.light .fleetSecretPanel input {
+  background: #ffffff !important;
+  color: #0f172a !important;
+  border: 1px solid #cbd5e1 !important;
+  box-shadow: none !important;
+  color-scheme: light;
+}
+body.light input[type="file"]::file-selector-button {
+  background: #f1f5f9 !important;
+  color: #0f172a !important;
+  border: 1px solid #cbd5e1 !important;
 }
 body.light input::placeholder,
-body.light textarea::placeholder{color:#91a1a9!important}
-body.light .statusBlocks>div,
-body.light .coordsTiny>span,
-body.light .deviceChips span,
-body.light .permissionNotice,
-body.light .returnBaseControls,
-body.light .mapReadout,
-body.light .mapReadout>div,
-body.light .missiongrid>div,
-body.light .statusBlock,
-body.light .metric,
-body.light .deviceMetrics>div{
-  color:#425d68!important;background:#f5f9fa!important;border-color:#dce5ea!important;
+body.light textarea::placeholder {
+  color: #64748b !important;
 }
-body.light .statusBlocks b,
-body.light .coordsTiny b,
-body.light .targetData b,
-body.light .missiongrid strong,
-body.light .deviceMetrics b,
-body.light .deviceChips b,
-body.light .returnBaseStatus{color:#203b46!important}
+body.light input:disabled,
+body.light select:disabled,
+body.light textarea:disabled {
+  background: #eef2f6 !important;
+  color: #475569 !important;
+  border-color: #cbd5e1 !important;
+  cursor: not-allowed !important;
+}
+
+/* Primary action buttons */
+body.light #saveProfileBtn,
+body.light #createDeviceBtn,
+body.light #createUserBtn,
+body.light #faceEnrollBtn,
+body.light #faceEnrollLiveBtn,
+body.light #enableAlertsBtn,
+body.light .fleetDeviceAdmin > button,
+body.light .primaryBtn,
+body.light .buttonPrimary {
+  background: #0f766e !important;
+  border-color: #0f766e !important;
+  color: #ffffff !important;
+}
+body.light #saveProfileBtn:hover:not(:disabled),
+body.light #createDeviceBtn:hover:not(:disabled),
+body.light #createUserBtn:hover:not(:disabled),
+body.light #faceEnrollBtn:hover:not(:disabled),
+body.light #faceEnrollLiveBtn:hover:not(:disabled),
+body.light #enableAlertsBtn:hover:not(:disabled),
+body.light .fleetDeviceAdmin > button:hover:not(:disabled),
+body.light .primaryBtn:hover:not(:disabled),
+body.light .buttonPrimary:hover:not(:disabled) {
+  background: #0d625b !important;
+  border-color: #0d625b !important;
+  color: #ffffff !important;
+}
+
+/* Fold / Disclosure controls */
+body.light .inlineFold > summary,
+body.light .controlSubFold > summary,
+body.light .detectionSettingsFold > summary,
+body.light .foldCard > summary {
+  background: #ffffff !important;
+  border: 1px solid #cbd5e1 !important;
+  color: #1e293b !important;
+}
+body.light .inlineFold > summary:hover,
+body.light .controlSubFold > summary:hover,
+body.light .detectionSettingsFold > summary:hover,
+body.light .foldCard > summary:hover {
+  background: #f1f5f9 !important;
+  border-color: #94a3b8 !important;
+}
+body.light .inlineFold[open] > .mapControls {
+  background: #ffffff !important;
+  border-color: #cbd5e1 !important;
+  box-shadow: 0 12px 30px rgba(15, 23, 42, .14) !important;
+}
+
+/* ── Live Map ─────────────────────────────────────────────────────────────── */
+body.light .mapHeader > div:first-child span {
+  background: #eef2f6 !important;
+  border-color: #cbd5e1 !important;
+  color: #334155 !important;
+}
+body.light .mapTab,
+body.light .mapUtilityBtn {
+  background: #f8fafc !important;
+  border: 1px solid #cbd5e1 !important;
+  color: #334155 !important;
+}
+body.light .mapTab:hover,
+body.light .mapUtilityBtn:hover {
+  background: #eef2f6 !important;
+  border-color: #94a3b8 !important;
+  color: #0f172a !important;
+}
+body.light .mapTab.active,
+body.light .mapTab[aria-selected="true"],
+body.light .mapUtilityBtn.active,
+body.light .mapUtilityBtn[aria-pressed="true"] {
+  background: #0f766e !important;
+  border-color: #0f766e !important;
+  color: #ffffff !important;
+}
+body.light .mapTileStatus {
+  background: #f1f5f9 !important;
+  border-color: #cbd5e1 !important;
+  color: #334155 !important;
+}
+body.light .mapCard .leaflet-container {
+  background: #e2e8f0 !important;
+}
+body.light .mapCard .leaflet-control-zoom {
+  border-color: #cbd5e1 !important;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, .14) !important;
+}
+body.light .mapCard .leaflet-control-zoom a,
+body.light .mapToolRail button {
+  background: #ffffff !important;
+  color: #0f172a !important;
+  border-color: #cbd5e1 !important;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, .12) !important;
+}
+body.light .mapCard .leaflet-control-zoom a:hover,
+body.light .mapToolRail button:hover {
+  background: #f1f5f9 !important;
+  color: #0f766e !important;
+  border-color: #0f766e !important;
+}
+body.light .mapCard .leaflet-control-attribution {
+  background: rgba(255, 255, 255, .88) !important;
+  color: #334155 !important;
+}
+body.light .mapCard .leaflet-control-attribution a {
+  color: #0f766e !important;
+}
+body.light .mapCompass {
+  background: rgba(255, 255, 255, .92) !important;
+  border-color: #cbd5e1 !important;
+  box-shadow: 0 4px 12px rgba(15, 23, 42, .14) !important;
+}
+body.light .mapCompass:before {
+  border-color: #cbd5e1 !important;
+}
+body.light .mapCompass .compassN,
+body.light .mapCompass .compassE,
+body.light .mapCompass .compassS,
+body.light .mapCompass .compassW {
+  color: #0f172a !important;
+}
+body.light .mapCoordsHud {
+  background: rgba(255, 255, 255, .94) !important;
+  border: 1px solid #cbd5e1 !important;
+  box-shadow: 0 4px 14px rgba(15, 23, 42, .14) !important;
+}
+body.light .mapCoordsHud span {
+  color: #475569 !important;
+}
+body.light .mapCoordsHud b {
+  color: #0f172a !important;
+}
+body.light .mapPathLabel {
+  background: rgba(255, 255, 255, .94) !important;
+  border-color: #93c5fd !important;
+  color: #1d4ed8 !important;
+}
+body.light .mapfallback {
+  color: #475569 !important;
+  background: repeating-linear-gradient(0deg, #f1f5f9 0, #f1f5f9 29px, #e2e8f0 30px),
+              repeating-linear-gradient(90deg, #f1f5f9 0, #f1f5f9 29px, #e2e8f0 30px) !important;
+}
+body.light .mapReadout {
+  background: #f8fafc !important;
+  border-top: 1px solid #e2e8f0 !important;
+}
+body.light .mapReadout > div {
+  border-right-color: #e2e8f0 !important;
+}
+body.light .mapReadout span {
+  color: #475569 !important;
+}
+body.light .mapReadout b {
+  color: #0f172a !important;
+}
+body.light .mapReadout > div:nth-child(4) b {
+  color: #0f766e !important;
+}
+body.light .mapCard.mapFullscreenFallback,
+body.light .mapCard:fullscreen {
+  background: #f1f5f9 !important;
+}
+
+/* ── Live Camera, Face Scan & AI Vision Panels ────────────────────────────── */
+body.light .liveBadge {
+  background: #dcfce7 !important;
+  border-color: #86efac !important;
+  color: #166534 !important;
+}
+body.light .liveBadge i {
+  background: #16a34a !important;
+  box-shadow: none !important;
+}
+body.light .liveBadge.mvOff {
+  background: #fee2e2 !important;
+  border-color: #fca5a5 !important;
+  color: #991b1b !important;
+}
+body.light .liveBadge.mvOff i {
+  background: #dc2626 !important;
+}
+body.light .mvViewFull {
+  background: #eff6ff !important;
+  border: 1px solid #bfdbfe !important;
+  color: #1d4ed8 !important;
+}
+body.light .mvViewFull:hover {
+  background: #dbeafe !important;
+  border-color: #93c5fd !important;
+}
+
+body.light .cameraSyncStatus {
+  background: #f8fafc !important;
+  border-top: 1px solid #e2e8f0 !important;
+  border-bottom: 1px solid #e2e8f0 !important;
+  color: #334155 !important;
+}
+body.light .cameraSyncStatus[data-state="connected"] { color: #047857 !important; }
+body.light .cameraSyncStatus[data-state="waiting"] { color: #b45309 !important; }
+body.light .cameraSyncStatus[data-state="error"] { color: #b91c1c !important; }
+
+/* Keep the camera viewport dark so live/demo video frames have crisp contrast */
+body.light .cameraViewport {
+  border-color: #cbd5e1 !important;
+}
+body.light .camPlaceholder button {
+  background: #ffffff !important;
+  color: #0f172a !important;
+  border-color: #cbd5e1 !important;
+}
+
+body.light .cameraFooter {
+  background: #f8fafc !important;
+  border-top: 1px solid #e2e8f0 !important;
+}
+body.light .cameraFooter > span,
+body.light .dashboardGrid .cameraCard .cameraFooter > span {
+  color: #475569 !important;
+}
+body.light .cameraFooter button {
+  background: #ffffff !important;
+  border: 1px solid #cbd5e1 !important;
+  color: #1e293b !important;
+}
+body.light .cameraFooter button:hover:not(:disabled) {
+  background: #eef2f6 !important;
+  border-color: #94a3b8 !important;
+}
+body.light .cameraFooter .phoneCameraBtn {
+  background: #e6f4f1 !important;
+  border-color: #99d5c9 !important;
+  color: #0f5f56 !important;
+}
+body.light .cameraFooter .phoneCameraBtn:hover:not(:disabled) {
+  background: #d1ece6 !important;
+  border-color: #0f766e !important;
+}
+body.light .cameraFooter .phoneCameraBtn.active {
+  background: #fee2e2 !important;
+  border-color: #fca5a5 !important;
+  color: #991b1b !important;
+}
+body.light #camRecordBtn.active {
+  background: #fee2e2 !important;
+  border-color: #fca5a5 !important;
+  color: #dc2626 !important;
+}
+
+body.light .faceScanBar,
+body.light .aiVisionBar,
+body.light .detectionEventsPanel,
+body.light .localFacePanel,
+body.light .localYoloPanel {
+  background: #f8fafc !important;
+  border: 1px solid #d5e0ea !important;
+  color: #0f172a !important;
+}
+body.light .faceScanInfo b,
+body.light .aiVisionLead b,
+body.light .detectionEventsHead b,
+body.light .detectionEventsHead > b,
+body.light .dashboardGrid .cameraCard .aiVisionLead b,
+body.light .dashboardGrid .cameraCard .faceScanInfo b,
+body.light .dashboardGrid .cameraCard .detectionEventsHead > b,
+body.light .localFacePanel > div:first-child b,
+body.light .localYoloPanel > div b {
+  color: #0f172a !important;
+}
+body.light .faceScanInfo small,
+body.light .aiVisionLead small,
+body.light .faceScanNote,
+body.light .aiVisionNote,
+body.light #aiVisionState,
+body.light #faceScanState,
+body.light #detectionAlertStatus,
+body.light .detectionEmpty,
+body.light .detectionEvent small,
+body.light .dashboardGrid .cameraCard #aiVisionState,
+body.light .dashboardGrid .cameraCard #faceScanState,
+body.light .dashboardGrid .cameraCard #detectionAlertStatus,
+body.light .dashboardGrid .cameraCard .detectionEmpty,
+body.light .dashboardGrid .cameraCard .detectionEvent small,
+body.light .localFacePanel > div:first-child small,
+body.light .localFaceNote,
+body.light .localYoloPanel > div small {
+  color: #475569 !important;
+}
+body.light .faceScanCount,
+body.light .aiVisionCounts span,
+body.light .dashboardGrid .cameraCard .faceScanCount {
+  color: #334155 !important;
+}
+body.light .faceScanCount b,
+body.light .aiVisionCounts b {
+  color: #0f766e !important;
+}
+body.light .faceScanDot {
+  background: #94a3b8 !important;
+  box-shadow: 0 0 0 3px rgba(148, 163, 184, .2) !important;
+}
+body.light .faceScanBar[data-state="active"] .faceScanDot,
+body.light .aiVisionBar[data-state="active"] .aiVisionDot {
+  background: #10b981 !important;
+  box-shadow: 0 0 0 3px rgba(16, 185, 129, .2) !important;
+}
+body.light .faceScanBar[data-state="error"] .faceScanDot,
+body.light .aiVisionBar[data-state="error"] .aiVisionDot {
+  background: #dc2626 !important;
+}
+body.light #faceScanToggle,
+body.light #aiVisionToggle,
+body.light .faceScanBar button,
+body.light .detectionEventsActions button,
+body.light .detectionAuditTools button,
+body.light .localFacePanel button,
+body.light .localYoloPanel button {
+  background: #ffffff !important;
+  border: 1px solid #cbd5e1 !important;
+  color: #0f172a !important;
+}
+body.light #faceScanToggle:hover:not(:disabled),
+body.light #aiVisionToggle:hover:not(:disabled),
+body.light .faceScanBar button:hover:not(:disabled),
+body.light .detectionEventsActions button:hover:not(:disabled),
+body.light .detectionAuditTools button:hover:not(:disabled) {
+  background: #e6f4f1 !important;
+  border-color: #0f766e !important;
+  color: #0f5f56 !important;
+}
+body.light .faceStatusRow,
+body.light .detectionEvent,
+body.light .localFaceEvent,
+body.light .localFaceEnroll,
+body.light .localFacePerson {
+  background: #ffffff !important;
+  border: 1px solid #e2e8f0 !important;
+}
+body.light .faceStatusRow b,
+body.light .detectionEvent b {
+  color: #0f172a !important;
+}
+body.light .faceStatusRow span {
+  color: #475569 !important;
+}
+
+/* ── My Device & Status ───────────────────────────────────────────────────── */
+body.light .onlineLabel,
+body.light .greenPill {
+  background: #dcfce7 !important;
+  border-color: #86efac !important;
+  color: #166534 !important;
+}
+body.light .deviceView {
+  background: #f1f5f9 !important;
+  border-color: #d5e0ea !important;
+}
+body.light .deviceTag {
+  background: rgba(255, 255, 255, .92) !important;
+  border-color: #99d5c9 !important;
+  color: #0f5f56 !important;
+}
+body.light .deviceMetrics > div,
+body.light .deviceExtraMetrics > div,
+body.light .statusBlocks > div,
+body.light .coordsTiny > span,
+body.light .deviceChips span {
+  background: #f8fafc !important;
+  border-color: #e2e8f0 !important;
+  color: #475569 !important;
+}
+body.light .deviceMetrics,
+body.light .deviceMetrics > div {
+  border-color: #e2e8f0 !important;
+}
+body.light .deviceMetrics span,
+body.light .deviceExtraMetrics span,
 body.light .statusBlocks small,
 body.light .coordsTiny small,
-body.light .deviceMetrics span,
-body.light .deviceChips span,
-body.light .storageBar>span,
-body.light .returnBaseControls small{color:#617984!important}
-body.light .card :where(.panelTitle,.sectionLabel,.fieldLabel){color:#58717c!important}
-body.light .tablewrap,
-body.light .adminLogTable,
-body.light .tableContainer{border-color:#dce5ea!important}
-body.light .tablewrap th,
-body.light .adminLogTable th{
-  color:#435d68!important;background:#edf3f6!important;border-color:#dce5ea!important;
+body.light .storageBar > span {
+  color: #475569 !important;
 }
-body.light .tablewrap td,
-body.light .adminLogTable td{
-  color:#29434e!important;background:#fff;border-color:#e5ecef!important;
+body.light .deviceMetrics b,
+body.light .deviceExtraMetrics b,
+body.light .statusBlocks b,
+body.light .coordsTiny b,
+body.light .storageBar b {
+  color: #0f172a !important;
 }
-body.light .tablewrap tr:nth-child(even) td,
-body.light .adminLogTable tr:nth-child(even) td{background:#f8fafb!important}
-body.light .tablewrap td small{color:#71858e!important}
-body.light .alertbar,
-body.light .recentItem,
-body.light .quickGrid button,
-body.light .returnBaseActions button{
-  color:#38545f!important;background:#f5f9fa!important;border-color:#dce5ea!important;
+body.light .deviceChips b {
+  color: #0f766e !important;
 }
-body.light .recentItem span,
-body.light .recentItem time{color:#607781!important}
-body.light .mapfallback{
-  color:#607781!important;
-  background:repeating-linear-gradient(0deg,#f1f6f8 0,#f1f6f8 29px,#e7eff3 30px),repeating-linear-gradient(90deg,#f1f6f8 0,#f1f6f8 29px,#e7eff3 30px)!important;
+body.light .deviceMetrics i,
+body.light .storageBar > i {
+  background: #e2e8f0 !important;
 }
-body.light .mapToolRail button,
-body.light .mapTab,
-body.light .mapControl,
-body.light .camera360Controls button{background:#fff;color:#29434e;border-color:#d1dee4}
-body.light .mapTab.active,
-body.light .mapTab[aria-selected="true"]{background:#147d70;color:#fff;border-color:#147d70}
-body.light .greenPill,
-body.light .onlineLabel,
-body.light .targetPill{filter:saturate(.9)}
-body.light .safetyStrip,
-body.light .safetyStrip>div{border-color:#dce5ea!important}
-body.light .safetyStrip>div{background:#fff;color:#29434e}
-body.light .safetyStrip>div>b{color:#29434e}
-body.light .safetyStrip>div>small{color:#617984}
-body.light .modal{background:rgba(20,38,48,.38)!important}
-body.light .modalbox{background:#fff!important}
-body.light .adminTabs{border-bottom-color:#dce5ea}
-body.light .adminTabs button[aria-selected="true"],
-body.light .adminTabs button.active{background:#147d70!important;color:#fff!important}
-body.light .empty,
-body.light .emptyState{color:#71858e!important}
-body.light .bar,
-body.light .storageBar>i{background:#e4ecef!important}
-body.light .coordsTiny,
-body.light .deviceMetrics,
-body.light .missiongrid,
-body.light .statusBlocks{border-color:#dce5ea!important}
-body.light footer{color:#748791!important}
-body.light .loginToast{background:#fff;color:#203742;border-color:#a8cfc6;box-shadow:0 12px 30px rgba(25,48,60,.14)}
-body.light .loginToast span{color:#29434e}
-body.light .loginToast b{color:#147d70}
-/* Keep media, maps, camera previews, and status colors visually meaningful. */
-body.light .mapArea,
-body.light #map,
-body.light .cameraViewport,
-body.light .camera3DScene,
-body.light .videobox,
-body.light .deviceView,
-body.light .devicephoto,
-body.light .heroRings,
-body.light .heroGrid{isolation:isolate}
-body.light .roverHero{
-  background:linear-gradient(125deg,#e6f2f4 0%,#f8fbfc 54%,#e5f0f4 100%)!important;
-  border-color:#c9dce2!important;box-shadow:0 7px 20px rgba(25,48,60,.07)!important;
+body.light .deviceTelemetryFold {
+  background: #f8fafc !important;
+  border-color: #d5e0ea !important;
 }
-body.light .roverHero:before{opacity:.28}
-body.light .heroKicker{color:#55727d!important}
-body.light .heroText h1{color:#1b3b46!important;text-shadow:none!important}
-body.light .heroText p{color:#617984!important}
-body.light .heroMeta b{background:rgba(255,255,255,.82)!important;color:#42616c!important;border-color:#c9dce2!important}
-body.light .heroReadout{background:rgba(255,255,255,.9)!important;border-color:#c9dce2!important}
-body.light .heroReadout span,
-body.light .heroReadout em{color:#657e88!important}
-body.light .heroReadout b{color:#087d69!important;text-shadow:none!important}
-body.light .deviceTag{background:rgba(255,255,255,.9)!important;color:#126c60!important;border-color:#b8d9d0!important}
-body.light .deviceChips span{background:#f5f9fa!important}
-body.light .alertbar{background:#f5f9fa!important}
-body.light .alertbar button{background:#fff!important}
-body.light .returnBaseStatus{color:#126c60!important}
-body.light .returnBaseActions .returnBaseBtn{background:#e9f6f1!important;color:#126c60!important;border-color:#b9ded1!important}
-body.light .returnBaseActions .selectBaseBtn{background:#edf5f8!important;color:#31596a!important;border-color:#c5dbe4!important}
-body.light .emergency{background:#fff0f1!important;color:#a52f3c!important;border-color:#e6aeb5!important}
-body.light .lastKnownRecent{background:#fff5f5!important;border-color:#e8b9bf!important}
-body.light .lastKnownRecent>div:nth-child(2)>b{color:#a52f3c!important}
-body.light .lastKnownRecent>div:nth-child(2)>span{color:#394e57!important}
-body.light .lastKnownRecent>div:nth-child(2)>small,
-body.light .lastKnownActions time{color:#71858e!important}
-@media(prefers-reduced-motion:reduce){body.light *{animation:none!important;transition:none!important}}
-
-
-/* FINAL LIGHT-THEME COMFORT PASS — subdued contrast and consistent controls.
-   Scoped to body.light so the dark theme and functional/status colors remain intact. */
-body.light {
-  --bg:#f5f6f4; --card:#ffffff; --line:#e3e7e3; --text:#26343a; --muted:#748087;
-  --accent:#718f86;
-  background:#f5f6f4!important; color:#26343a!important;
+body.light .deviceTelemetryFold > summary {
+  background: #f8fafc !important;
+  color: #334155 !important;
 }
-body.light, body.light .appShell, body.light .dashboard, body.light main {
-  background:#f5f6f4!important; color:#26343a!important;
-}
-body.light .topbar, body.light .sidebar, body.light .card, body.light .modalbox,
-body.light .quickCard, body.light .foldCard, body.light .missionBar,
-body.light .sidePromo, body.light .safetyStrip {
-  background:#fff!important; color:#26343a!important;
-  border-color:#e3e7e3!important;
-  box-shadow:0 2px 10px rgba(35,48,48,.045)!important;
-}
-body.light .card:hover { box-shadow:0 3px 12px rgba(35,48,48,.06)!important; }
-body.light .cardHeader, body.light .cardhead, body.light .modalhead,
-body.light .adminTabs, body.light .alertbar {
-  background:#f8f9f7!important; color:#34434a!important; border-color:#e7ebe7!important;
-}
-body.light h1, body.light h2, body.light h3, body.light b,
-body.light .brandName, body.light .profileWords b,
-body.light .cardHeader b, body.light .missionBar h1 { color:#2c3a40; }
-body.light p, body.light small, body.light label, body.light .muted,
-body.light .eyebrow, body.light .sideTitle, body.light .brandSub,
-body.light .cardHeader span, body.light .cardhead span,
-body.light .missionBar small, body.light footer { color:#748087!important; }
-body.light .sidebar .navItem, body.light .navItem { color:#53636a!important; }
-body.light .sidebar .navItem:hover {
-  background:#f1f4f1!important; color:#415d55!important;
-}
-body.light .sidebar .navItem.active,
-body.light .sidebar .navItem.active span {
-  background:#e8efeb!important; color:#405d53!important;
-}
-body.light .sidebar .navItem.active { box-shadow:none!important; }
-body.light button, body.light .button, body.light select,
-body.light .mapTab, body.light .mapControl,
-body.light .mapToolRail button, body.light .camera360Controls button,
-body.light .quickGrid button, body.light .returnBaseActions button {
-  color:#425159!important; background:#f6f8f6!important;
-  border:1px solid #e0e6e1!important; box-shadow:none!important;
-  filter:none!important; text-shadow:none!important;
-}
-body.light button:hover:not(:disabled) {
-  color:#354f46!important; background:#eef3ef!important;
-  border-color:#cbd8cf!important; box-shadow:none!important;
-  filter:none!important; transform:none!important;
-}
-body.light button:focus-visible, body.light input:focus-visible,
-body.light select:focus-visible, body.light textarea:focus-visible {
-  outline:2px solid rgba(105,139,123,.28)!important;
-  outline-offset:2px!important; border-color:#9aafa2!important;
-}
-body.light .sidebar .navItem.active,
-body.light .mapTab.active, body.light .mapTab[aria-selected="true"],
-body.light .adminTabs button[aria-selected="true"],
-body.light .adminTabs button.active {
-  background:#e7efea!important; color:#3f5d50!important;
-  border-color:#cbd9cf!important; box-shadow:none!important;
-}
-body.light input, body.light select, body.light textarea,
-body.light .deviceNotes, body.light .modalbox input,
-body.light .modalbox select, body.light .modalbox textarea {
-  color:#33434a!important; background:#fff!important;
-  border:1px solid #e0e6e1!important; box-shadow:none!important;
-}
-body.light input::placeholder, body.light textarea::placeholder { color:#9aa4a3!important; }
-body.light .statusBlocks>div, body.light .coordsTiny>span,
-body.light .deviceChips span, body.light .permissionNotice,
-body.light .returnBaseControls, body.light .mapReadout,
-body.light .mapReadout>div, body.light .missiongrid>div,
-body.light .statusBlock, body.light .metric, body.light .deviceMetrics>div,
-body.light .recentItem, body.light .safetyStrip>div {
-  color:#4c5c62!important; background:#f8faf8!important;
-  border-color:#e5eae5!important; box-shadow:none!important;
-}
-body.light .statusBlocks b, body.light .coordsTiny b,
-body.light .targetData b, body.light .missiongrid strong,
-body.light .deviceMetrics b, body.light .deviceChips b,
-body.light .returnBaseStatus { color:#34464a!important; }
-body.light .statusBlocks small, body.light .coordsTiny small,
-body.light .deviceMetrics span, body.light .deviceChips span,
-body.light .storageBar>span, body.light .returnBaseControls small,
-body.light .recentItem span, body.light .recentItem time { color:#77858a!important; }
-body.light .tablewrap th, body.light .adminLogTable th {
-  color:#53636a!important; background:#f2f5f2!important; border-color:#e3e8e3!important;
-}
-body.light .tablewrap td, body.light .adminLogTable td {
-  color:#425159!important; background:#fff!important; border-color:#e9ede9!important;
-}
-body.light .tablewrap tr:nth-child(even) td,
-body.light .adminLogTable tr:nth-child(even) td { background:#fafbfa!important; }
-body.light .greenPill, body.light .onlineLabel, body.light .targetPill {
-  filter:saturate(.55)!important; box-shadow:none!important;
-}
-body.light .heroReadout b, body.light .heroText h1 { text-shadow:none!important; }
-body.light .roverHero {
-  background:linear-gradient(125deg,#f0f4f1 0%,#fafbfa 55%,#eef3f0 100%)!important;
-  border-color:#e0e8e1!important; box-shadow:0 3px 12px rgba(35,48,48,.05)!important;
-}
-body.light .heroReadout, body.light .heroMeta b, body.light .deviceTag {
-  background:rgba(255,255,255,.94)!important; border-color:#e0e7e1!important;
-  box-shadow:none!important;
-}
-body.light .modal { background:rgba(31,43,43,.24)!important; }
-body.light .mapfallback {
-  color:#78868a!important;
-  background:repeating-linear-gradient(0deg,#f5f7f5 0,#f5f7f5 29px,#edf1ed 30px),
-             repeating-linear-gradient(90deg,#f5f7f5 0,#f5f7f5 29px,#edf1ed 30px)!important;
-}
-/* Keep live camera/map imagery and clear danger/success meaning; remove decorative glow. */
-body.light .card, body.light button, body.light .statusBlocks>div,
-body.light .deviceMetrics>div { text-shadow:none!important; }
-@media(prefers-reduced-motion:reduce) {
-  body.light *, body.light *::before, body.light *::after {
-    animation:none!important; transition:none!important;
-  }
+body.light .deviceTelemetryFold > .statusCard {
+  border-top-color: #e2e8f0 !important;
 }
 
-/* Button colour system: quiet neutrals, muted primary actions, clear safety states. */
-body.light button, body.light .button, body.light select {
-  background-color:#f5f7f5!important; color:#46564f!important;
-  border-color:#dce5de!important; box-shadow:none!important;
+/* ── Control Panel ────────────────────────────────────────────────────────── */
+body.light .commandChip {
+  background: #e6f4f1 !important;
+  border-color: #99d5c9 !important;
+  color: #0f5f56 !important;
 }
-body.light button:hover:not(:disabled), body.light .button:hover:not(:disabled) {
-  background-color:#edf2ee!important; color:#354d43!important;
-  border-color:#c7d6cb!important;
-}
-/* Main actions use a restrained sage fill, not bright teal. */
-body.light #saveProfileBtn, body.light #createDeviceBtn, body.light #createUserBtn,
-body.light #faceEnrollBtn, body.light #faceEnrollLiveBtn,
-body.light #enableAlertsBtn, body.light #phoneCameraBtn,
-body.light .primaryBtn, body.light .buttonPrimary {
-  background:#718f82!important; color:#fff!important; border-color:#718f82!important;
-}
-body.light #saveProfileBtn:hover:not(:disabled), body.light #createDeviceBtn:hover:not(:disabled),
-body.light #createUserBtn:hover:not(:disabled), body.light #faceEnrollBtn:hover:not(:disabled),
-body.light #faceEnrollLiveBtn:hover:not(:disabled), body.light #enableAlertsBtn:hover:not(:disabled),
-body.light #phoneCameraBtn:hover:not(:disabled), body.light .primaryBtn:hover:not(:disabled),
-body.light .buttonPrimary:hover:not(:disabled) {
-  background:#5e7c6f!important; color:#fff!important; border-color:#5e7c6f!important;
-}
-/* Rover movement controls retain clear, restrained action meanings. */
-body.light .drivePad .control.forward, body.light .drivePad .control.reverse {
-  background:#e8f0eb!important; color:#426653!important; border-color:#cbdcd0!important;
-}
-body.light .drivePad .control.left, body.light .drivePad .control.right {
-  background:#edf1f4!important; color:#496273!important; border-color:#d3dfe5!important;
-}
-body.light .drivePad .control.stop, body.light .emergency,
-body.light #warningOffBtn {
-  background:#f8e9e9!important; color:#9a454b!important; border-color:#e8c5c7!important;
+body.light .drivePad .control.forward,
+body.light .drivePad .control.reverse {
+  background: #ecfdf5 !important;
+  border-color: #a7f3d0 !important;
+  color: #065f46 !important;
 }
 body.light .drivePad .control.forward:hover:not(:disabled),
-body.light .drivePad .control.reverse:hover:not(:disabled) {background:#dce9e0!important;color:#355b45!important;}
+body.light .drivePad .control.reverse:hover:not(:disabled) {
+  background: #d1fae5 !important;
+  border-color: #6ee7b7 !important;
+}
+body.light .drivePad .control.left,
+body.light .drivePad .control.right {
+  background: #eff6ff !important;
+  border-color: #bfdbfe !important;
+  color: #1e40af !important;
+}
 body.light .drivePad .control.left:hover:not(:disabled),
-body.light .drivePad .control.right:hover:not(:disabled) {background:#e4ebef!important;color:#3d596b!important;}
-body.light .drivePad .control.stop:hover:not(:disabled), body.light .emergency:hover:not(:disabled) {
-  background:#f2dede!important;color:#87383f!important;border-color:#dcaeb2!important;
+body.light .drivePad .control.right:hover:not(:disabled) {
+  background: #dbeafe !important;
+  border-color: #93c5fd !important;
 }
-/* Selected modes and tabs are softly filled, with readable text. */
-body.light .modeBtn.active, body.light .adminTabs button.active,
+body.light .drivePad .control.stop {
+  background: #fef2f2 !important;
+  border-color: #fecaca !important;
+  color: #991b1b !important;
+}
+body.light .drivePad .control.stop:hover:not(:disabled) {
+  background: #fee2e2 !important;
+  border-color: #fca5a5 !important;
+}
+body.light .drivePad .modeOpen {
+  background: #f1f5f9 !important;
+  border-color: #cbd5e1 !important;
+  color: #1e293b !important;
+}
+body.light .drivePad .modeOpen:hover:not(:disabled) {
+  background: #e2e8f0 !important;
+}
+body.light .controlCard .modeRow button,
+body.light .controlCard .modeRow .modeBtn,
+body.light .dashboardGrid .controlCard .modeRow .modeBtn {
+  background: #f8fafc !important;
+  border: 1px solid #cbd5e1 !important;
+  color: #334155 !important;
+  box-shadow: none !important;
+}
+body.light .controlCard .modeRow button:hover:not(:disabled),
+body.light .controlCard .modeRow .modeBtn:hover:not(:disabled),
+body.light .dashboardGrid .controlCard .modeRow .modeBtn:hover:not(:disabled) {
+  background: #eef2f6 !important;
+  border-color: #94a3b8 !important;
+  color: #0f172a !important;
+}
+body.light .controlCard .modeRow button.active,
+body.light .controlCard .modeRow .modeBtn.active,
+body.light .dashboardGrid .controlCard .modeRow .modeBtn.active {
+  background: #0f766e !important;
+  border-color: #0f766e !important;
+  color: #ffffff !important;
+}
+body.light .returnBaseControls,
+body.light .permissionNotice {
+  background: #f8fafc !important;
+  border: 1px solid #d5e0ea !important;
+  color: #475569 !important;
+}
+body.light .returnBaseStatus {
+  color: #0f172a !important;
+}
+body.light .returnBaseControls small {
+  color: #475569 !important;
+}
+body.light .returnBaseActions .selectBaseBtn {
+  background: #eff6ff !important;
+  border-color: #bfdbfe !important;
+  color: #1d4ed8 !important;
+}
+body.light .returnBaseActions .returnBaseBtn {
+  background: #f8fafc !important;
+  border-color: #cbd5e1 !important;
+  color: #1e293b !important;
+}
+body.light .returnBaseActions .returnBaseBtn:hover:not(:disabled) {
+  background: #ecfdf5 !important;
+  border-color: #0f766e !important;
+  color: #0f5f56 !important;
+}
+body.light .returnBaseActions .routePreviewBtn {
+  background: #ffffff !important;
+  border-color: #cbd5e1 !important;
+  color: #334155 !important;
+}
+
+/* ── Fleet & Autonomy ─────────────────────────────────────────────────────── */
+body.light .fleetConn {
+  background: #f8fafc !important;
+  border-color: #cbd5e1 !important;
+  color: #475569 !important;
+}
+body.light .fleetConn[data-s="online"] {
+  background: #dcfce7 !important;
+  border-color: #86efac !important;
+  color: #166534 !important;
+}
+body.light .fleetConn[data-s="connecting"],
+body.light .fleetConn[data-s="reconnecting"] {
+  background: #fef3c7 !important;
+  border-color: #fcd34d !important;
+  color: #92400e !important;
+}
+body.light .fleetConn[data-s="offline"] {
+  background: #fee2e2 !important;
+  border-color: #fca5a5 !important;
+  color: #991b1b !important;
+}
+body.light .fleetGrid > div,
+body.light .fleetAdvanced {
+  background: #f8fafc !important;
+  border-color: #d5e0ea !important;
+  color: #0f172a !important;
+}
+body.light .fleetAdvanced > summary {
+  color: #0f766e !important;
+}
+body.light .fleetAdvanced[open] > summary {
+  border-bottom-color: #e2e8f0 !important;
+}
+body.light .fleetGrid span,
+body.light .fleetDev small,
+body.light .fleetEvents {
+  color: #475569 !important;
+}
+body.light .fleetGrid b {
+  color: #0f172a !important;
+}
+body.light .fleetGrid b[data-t="ok"] { color: #047857 !important; }
+body.light .fleetGrid b[data-t="warn"] { color: #b45309 !important; }
+body.light .fleetGrid b[data-t="bad"] { color: #b91c1c !important; }
+body.light .fleetBanner[data-t="warn"] {
+  background: #fffbeb !important;
+  border-color: #fde68a !important;
+  color: #92400e !important;
+}
+body.light .fleetBanner[data-t="bad"] {
+  background: #fef2f2 !important;
+  border-color: #fecaca !important;
+  color: #991b1b !important;
+}
+body.light .fleetBanner[data-t="ok"] {
+  background: #ecfdf5 !important;
+  border-color: #a7f3d0 !important;
+  color: #065f46 !important;
+}
+body.light .fleetActions .estop {
+  background: #dc2626 !important;
+  border-color: #b91c1c !important;
+  color: #ffffff !important;
+}
+body.light .fleetActions .estop:hover:not(:disabled) {
+  background: #b91c1c !important;
+  border-color: #991b1b !important;
+}
+body.light .fleetDev,
+body.light .fleetEvents div {
+  border-bottom-color: #e2e8f0 !important;
+}
+
+/* ── Target Info, Recent Activity, Event Log, Quick Actions, Safety, Footer ─ */
+body.light .targetPill {
+  background: #fee2e2 !important;
+  border-color: #fca5a5 !important;
+  color: #991b1b !important;
+}
+body.light .targetPill.clear {
+  background: #dcfce7 !important;
+  border-color: #86efac !important;
+  color: #166534 !important;
+}
+body.light .targetIcon {
+  background: #fef2f2 !important;
+  border-color: #fca5a5 !important;
+  color: #dc2626 !important;
+  box-shadow: none !important;
+}
+body.light .targetData > div {
+  border-bottom-color: #e2e8f0 !important;
+}
+body.light .targetData span {
+  color: #475569 !important;
+}
+body.light .targetData b {
+  color: #0f172a !important;
+}
+body.light .targetData > div:nth-child(2) b,
+body.light .targetData > div:nth-child(3) b {
+  color: #b91c1c !important;
+}
+
+body.light .recentItem {
+  background: #ffffff !important;
+  border-bottom: 1px solid #e2e8f0 !important;
+  color: #334155 !important;
+}
+body.light .recentIcon {
+  background: #e6f4f1 !important;
+  color: #0f766e !important;
+}
+body.light .recentItem b {
+  color: #0f766e !important;
+}
+body.light .recentItem span {
+  color: #0f172a !important;
+}
+body.light .recentItem time {
+  color: #475569 !important;
+}
+body.light .viewAll {
+  color: #0284c7 !important;
+  background: transparent !important;
+  border: 0 !important;
+}
+body.light .lastKnownRecent {
+  background: #fef2f2 !important;
+  border-color: #fecaca !important;
+}
+body.light .lastKnownRecent .lastKnownIcon {
+  background: #fee2e2 !important;
+  border-color: #fca5a5 !important;
+  color: #dc2626 !important;
+}
+body.light .lastKnownRecent > div:nth-child(2) > b {
+  color: #b91c1c !important;
+}
+body.light .lastKnownRecent > div:nth-child(2) > span {
+  color: #0f172a !important;
+}
+body.light .lastKnownRecent > div:nth-child(2) > small,
+body.light .lastKnownActions time {
+  color: #475569 !important;
+}
+body.light .lastKnownRemove {
+  background: #ffffff !important;
+  border-color: #fca5a5 !important;
+  color: #b91c1c !important;
+}
+
+body.light .tablewrap,
+body.light .adminLogTable {
+  border-color: #d5e0ea !important;
+}
+body.light .tablewrap th,
+body.light .adminLogTable th {
+  background: #f1f5f9 !important;
+  color: #334155 !important;
+  border-bottom: 1px solid #d5e0ea !important;
+}
+body.light .tablewrap td,
+body.light .adminLogTable td {
+  background: #ffffff !important;
+  color: #1e293b !important;
+  border-bottom: 1px solid #e2e8f0 !important;
+}
+body.light .tablewrap tr:nth-child(even) td,
+body.light .adminLogTable tr:nth-child(even) td {
+  background: #f8fafc !important;
+}
+body.light .tablewrap td small,
+body.light .adminLogTable td small {
+  display: block;
+  margin-top: 2px;
+  color: #475569 !important;
+}
+body.light .empty,
+body.light .emptyState {
+  color: #475569 !important;
+}
+
+body.light .quickGrid button {
+  background: #f8fafc !important;
+  border-color: #d5e0ea !important;
+  color: #1e293b !important;
+}
+body.light .quickGrid button span {
+  color: #0f766e !important;
+  text-shadow: none !important;
+}
+body.light .quickGrid button.active {
+  background: #e6f4f1 !important;
+  border-color: #0f766e !important;
+  color: #0f5f56 !important;
+}
+
+body.light .safetyStrip {
+  background: #ffffff !important;
+  border-color: #d5e0ea !important;
+}
+body.light .safetyStrip > div {
+  background: #ffffff !important;
+  border-color: #e2e8f0 !important;
+}
+body.light .safetyIcon {
+  background: #dcfce7 !important;
+  border-color: #86efac !important;
+  color: #166534 !important;
+}
+body.light .safetyStrip b {
+  color: #0f172a !important;
+}
+body.light .safetyStrip small {
+  color: #0f766e !important;
+}
+
+body.light footer {
+  background: #ffffff !important;
+  border-top: 1px solid #d5e0ea !important;
+  color: #475569 !important;
+}
+body.light .footerRight {
+  color: #0f766e !important;
+}
+
+/* ── Modals (Profile, Devices, Admin Control Panel) & Simulation Lab ──────── */
+body.light .modal {
+  background: rgba(15, 23, 42, .38) !important;
+}
+body.light .modalbox {
+  background: #ffffff !important;
+  color: #0f172a !important;
+  border: 1px solid #cbd5e1 !important;
+  box-shadow: 0 20px 50px rgba(15, 23, 42, .18) !important;
+}
+body.light .modalhead {
+  background: #f8fafc !important;
+  border-bottom: 1px solid #e2e8f0 !important;
+  color: #0f172a !important;
+  margin: -18px -18px 14px !important;
+  padding: 14px 18px !important;
+}
+body.light .modalhead b {
+  color: #0f172a !important;
+}
+body.light .modalbox label,
+body.light .panelTitle,
+body.light .checks,
+body.light .auditRetentionNote,
+body.light .detectionAuditTools small {
+  color: #475569 !important;
+}
+body.light .formmsg {
+  color: #0f766e !important;
+}
+body.light .deviceRegistryPane,
+body.light .deviceProvisioningPane .fleetDeviceAdmin {
+  background: #f8fafc !important;
+  border: 1px solid #d5e0ea !important;
+  color: #0f172a !important;
+}
+body.light .fleetDeviceAdmin p,
+body.light .fleetSecretPanel p {
+  color: #475569 !important;
+}
+body.light .deviceForm {
+  grid-template-columns: minmax(175px, 1.2fr) minmax(140px, 1fr) minmax(110px, .8fr);
+}
+@media (max-width: 700px) {
+  body.light .deviceForm {
+    grid-template-columns: 1fr;
+  }
+}
+
+body.light .adminTabs {
+  background: #f8fafc !important;
+  border: 1px solid #e2e8f0 !important;
+  border-radius: 10px !important;
+  padding: 6px !important;
+}
+body.light .adminTabs button {
+  background: #ffffff !important;
+  border: 1px solid #cbd5e1 !important;
+  color: #334155 !important;
+}
+body.light .adminTabs button:hover {
+  background: #eef2f6 !important;
+  color: #0f172a !important;
+}
+body.light .adminTabs button.active,
 body.light .adminTabs button[aria-selected="true"] {
-  background:#e6eee8!important;color:#3f5c4b!important;border-color:#c9d8cd!important;
+  background: #0f766e !important;
+  border-color: #0f766e !important;
+  color: #ffffff !important;
 }
-/* Warning controls are toned down without hiding their safety meaning. */
-body.light .warningButtonRow #warningOnBtn {background:#e6f0e9!important;color:#426b50!important;border-color:#c7ddce!important;}
-body.light .warningButtonRow #warningOffBtn {background:#f8e9e9!important;color:#98464b!important;border-color:#e8c5c7!important;}
-body.light .warningButtonRow #warningToggleBtn {background:#eef1ef!important;color:#4d5b55!important;border-color:#d7dfd9!important;}
-body.light button:disabled {background:#f0f2f0!important;color:#a0aaa4!important;border-color:#e5e9e5!important;opacity:1!important;}
-
-
-/* ACCESSIBILITY FIX: keep every sidebar navigation label visible at tablet/mobile widths. */
-body.light .sidebar .sideTitle {font-size:10px!important;line-height:1.3!important;color:#46565d!important;}
-body.light .sidebar .sideNav {display:flex!important;flex-direction:column!important;align-items:stretch!important;gap:5px!important;}
-body.light .sidebar .navItem,
-body.light .sidebar .navItem:link,
-body.light .sidebar .navItem:visited {
-  display:flex!important;flex-direction:row!important;justify-content:flex-start!important;
-  align-items:center!important;gap:10px!important;width:100%!important;min-width:0!important;
-  height:auto!important;min-height:43px!important;padding:8px 11px!important;
-  font-size:12px!important;line-height:1.25!important;font-weight:700!important;
-  white-space:normal!important;text-align:left!important;overflow:visible!important;
-  color:#34454c!important;-webkit-text-fill-color:#34454c!important;
+body.light .alertbar {
+  background: #f8fafc !important;
+  border: 1px solid #d5e0ea !important;
+  color: #334155 !important;
 }
-body.light .sidebar .navItem span {
-  display:grid!important;place-items:center!important;flex:0 0 22px!important;
-  width:22px!important;min-width:22px!important;height:22px!important;
-  padding:0!important;margin:0!important;font-size:19px!important;line-height:1!important;
-  color:#526c63!important;-webkit-text-fill-color:#526c63!important;background:transparent!important;
+body.light .faceEnrollRow {
+  background: #f8fafc !important;
+  border-color: #d5e0ea !important;
 }
-body.light .sidebar .navItem:hover {background:#edf2ee!important;color:#263d34!important;-webkit-text-fill-color:#263d34!important;}
-body.light .sidebar .navItem.active,
-body.light .sidebar .navItem.active span {
-  background:#e5eee8!important;color:#304f40!important;-webkit-text-fill-color:#304f40!important;
-  border-color:#cbd9cf!important;box-shadow:none!important;
-}
-body.light .sidebar .sideLogout {font-size:12px!important;color:#42544b!important;}
-body.light .sidebar .sideLogout span {font-size:12px!important;}
-
-/* At tablet widths retain a real text sidebar instead of the icon-only 72px rail. */
-@media (max-width:900px) {
-  body.light .appShell {grid-template-columns:190px minmax(0,1fr)!important;}
-  body.light .sidebar {width:auto!important;min-width:0!important;padding:12px 9px!important;}
-}
-@media (max-width:650px) {
-  body.light .appShell {grid-template-columns:minmax(0,1fr)!important;}
-  body.light .sidebar {
-    position:relative!important;top:auto!important;height:auto!important;max-height:none!important;
-    display:flex!important;flex-direction:column!important;overflow:visible!important;
-    padding:8px!important;border-right:0!important;border-bottom:1px solid #e1e7e2!important;
-  }
-  body.light .sidebar .sideNav {
-    display:flex!important;flex-direction:row!important;align-items:stretch!important;
-    overflow-x:auto!important;overflow-y:hidden!important;padding:2px 0 6px!important;
-    scrollbar-width:thin!important;
-  }
-  body.light .sidebar .navItem {
-    flex:0 0 auto!important;width:auto!important;min-width:122px!important;
-    min-height:42px!important;padding:7px 9px!important;font-size:11px!important;
-  }
-  body.light .sidebar .sideTitle {display:block!important;font-size:10px!important;}
+body.light .faceEnrollRow img {
+  background: #e2e8f0 !important;
 }
 
-/* Improve contrast inside dashboard information panels without changing camera/map imagery. */
-body.light .dashboard .cardHeader span,
-body.light .dashboard .cardhead span,
-body.light .dashboard .targetData span,
-body.light .dashboard .deviceMetrics span,
-body.light .dashboard .deviceChips span,
-body.light .dashboard .statusBlocks small,
-body.light .dashboard .coordsTiny small,
-body.light .dashboard .storageBar>span,
-body.light .dashboard .returnBaseControls small,
-body.light .dashboard .recentItem span,
-body.light .dashboard .recentItem time,
-body.light .dashboard .permissionNotice,
-body.light .dashboard .mapReadout span,
-body.light .dashboard .missionBar small,
-body.light .dashboard .eyebrow,
-body.light .dashboard .panelTitle,
-body.light .dashboard .detectionEventsPanel small,
-body.light .dashboard .aiVisionBar small,
-body.light .dashboard .faceScanBar small,
-body.light .dashboard .safetyStrip small {
-  color:#59676d!important;
+body.light .loginToast {
+  background: #ffffff !important;
+  color: #0f172a !important;
+  border-color: #99d5c9 !important;
+  box-shadow: 0 12px 30px rgba(15, 23, 42, .14) !important;
 }
-body.light .dashboard .targetData b,
-body.light .dashboard .deviceMetrics b,
-body.light .dashboard .deviceChips b,
-body.light .dashboard .statusBlocks b,
-body.light .dashboard .coordsTiny b,
-body.light .dashboard .storageBar b,
-body.light .dashboard .mapReadout b,
-body.light .dashboard .recentItem b,
-body.light .dashboard .cardHeader b,
-body.light .dashboard .cardhead b,
-body.light .dashboard .safetyStrip b,
-body.light .dashboard .missionBar h1 {
-  color:#26383e!important;
-}
-body.light .dashboard .statusBlocks>div,
-body.light .dashboard .deviceMetrics>div,
-body.light .dashboard .deviceChips span,
-body.light .dashboard .targetData>div,
-body.light .dashboard .mapReadout>div,
-body.light .dashboard .coordsTiny>span,
-body.light .dashboard .recentItem,
-body.light .dashboard .missiongrid>div,
-body.light .dashboard .metric,
-body.light .dashboard .permissionNotice,
-body.light .dashboard .returnBaseControls {
-  color:#4b5b61!important;
-}
-body.light .dashboard .tablewrap td,
-body.light .dashboard .adminLogTable td,
-body.light .dashboard .tablewrap th,
-body.light .dashboard .adminLogTable th {
-  color:#35464d!important;
-}
-body.light .dashboard .tablewrap td small,
-body.light .dashboard .adminLogTable td small {color:#59676d!important;}
+body.light .loginToast b { color: #0f766e !important; }
+body.light .loginToast span { color: #334155 !important; }
 
-/* Phone-first dashboard layout: prevent desktop columns from being squeezed on narrow screens.
-   Light-theme only; leave the dark theme and dashboard functionality untouched. */
-@media (max-width:700px) {
-  body.light .dashboardGrid,
-  body.light .lowerGrid {
-    display:grid!important;
-    grid-template-columns:minmax(0,1fr)!important;
-    gap:10px!important;
-  }
-  body.light .rightStack {
-    display:grid!important;
-    grid-template-columns:minmax(0,1fr)!important;
-    gap:10px!important;
-  }
-  body.light .dashboardGrid > *,
-  body.light .lowerGrid > *,
-  body.light .rightStack > * {
-    grid-column:1/-1!important;
-    min-width:0!important;
-    width:100%!important;
-  }
-  body.light .mapCard,
-  body.light .cameraCard,
-  body.light .controlCard,
-  body.light .deviceCard,
-  body.light .fleetCard,
-  body.light .recentCard,
-  body.light .statusCard,
-  body.light .targetCard,
-  body.light .adminLogCard {
-    min-width:0!important;
-    max-width:100%!important;
-  }
-  body.light .mapCard #map,
-  body.light .mapArea {
-    height: min(88vw,390px)!important;
-    min-height:260px!important;
-    max-height:390px!important;
-  }
-  body.light .cameraViewport {
-    height: min(62vw,280px)!important;
-    min-height:210px!important;
-    max-height:280px!important;
-  }
-  body.light .mapReadout {
-    grid-template-columns:repeat(2,minmax(0,1fr))!important;
-    height:auto!important;
-  }
-  body.light .safetyStrip {
-    grid-template-columns:repeat(2,minmax(0,1fr))!important;
-  }
-  body.light .tablewrap,
-  body.light .adminLogTable {
-    max-width:100%!important;
-    overflow-x:auto!important;
-  }
+body.light .simLabPage {
+  background: #f1f5f9 !important;
+  color: #0f172a !important;
 }
-@media (max-width:390px) {
-  body.light .dashboard {padding:7px!important;}
-  body.light .cardhead,
-  body.light .cardHeader {padding-left:9px!important;padding-right:9px!important;}
-  body.light .mapCard #map,
-  body.light .mapArea {height:84vw!important;min-height:235px!important;}
-  body.light .safetyStrip {grid-template-columns:minmax(0,1fr)!important;}
+body.light .simLabPageHeader {
+  background: #ffffff !important;
+  border-color: #d5e0ea !important;
+  color: #0f172a !important;
 }
-
+body.light .simLabPageHeader small,
+body.light .simNote,
+body.light .simRowLabel,
+body.light .simLogTitle,
+body.light .simLogRow,
+body.light .simChk,
+body.light .simGrid span {
+  color: #475569 !important;
+}
+body.light .simGrid > div {
+  background: #f8fafc !important;
+  border-color: #d5e0ea !important;
+}
+body.light .simGrid b { color: #0f172a !important; }
+body.light .simBtn,
+body.light .simSel,
+body.light .simNum {
+  background: #ffffff !important;
+  border-color: #cbd5e1 !important;
+  color: #0f172a !important;
+}
+body.light .simPrimary {
+  background: #0f766e !important;
+  border-color: #0f766e !important;
+  color: #ffffff !important;
+}
+body.light .simDanger {
+  background: #dc2626 !important;
+  border-color: #b91c1c !important;
+  color: #ffffff !important;
+}
+body.light .defenxDialogBackdrop {
+  background: rgba(15, 23, 42, .42) !important;
+}
+body.light .defenxDialogCard {
+  background: #ffffff !important;
+  border-color: #cbd5e1 !important;
+  color: #0f172a !important;
+  box-shadow: 0 20px 50px rgba(15, 23, 42, .2) !important;
+}
+body.light .defenxDialogCard h3 { color: #0f172a !important; }
+body.light .defenxDialogCard p,
+body.light .defenxDialogField { color: #475569 !important; }
+body.light .defenxDialogError { color: #dc2626 !important; }

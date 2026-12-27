@@ -1,33 +1,41 @@
-/* DEFENX Simulation Lab - uses the dashboard palette (style.css variables). Software simulation only. */
-.simLabCard{padding-bottom:12px}
+/* DEFENX Simulation Lab — software-only autonomy & offline-sync simulator. */
+.simLabCard{padding-bottom:16px}
 .simLabCard .cardHeader{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
 .simChips{display:inline-flex;gap:6px;flex-wrap:wrap}
-.simChip{font-size:10px;font-weight:800;letter-spacing:.06em;padding:3px 8px;border-radius:99px;border:1px solid var(--line);color:var(--muted)}
-.simChipOk{color:var(--accent);border-color:var(--accent)}.simChipWarn{color:#f5b942;border-color:#f5b942}.simChipBad{color:var(--danger);border-color:var(--danger)}
-.simNote{padding:6px 12px;font-size:11px;color:var(--muted);line-height:1.4}
-.simCanvasWrap{padding:4px 12px;display:flex;justify-content:center}
-.simCanvas{width:100%;max-width:560px;border:1px solid var(--line);border-radius:10px;background:#050b11;touch-action:manipulation;cursor:crosshair}
-.simGrid{display:grid;grid-template-columns:1fr 1fr;gap:6px;padding:8px 12px}
-.simGrid>div{background:#09131d;border:1px solid var(--line);border-radius:8px;padding:7px 8px;min-width:0}
+.simChip{font-size:10px;font-weight:800;letter-spacing:.06em;padding:3px 9px;border-radius:99px;border:1px solid var(--line);color:var(--muted)}
+.simChipOk{color:var(--accent);border-color:var(--accent)}.simChipWarn{color:#f59e0b;border-color:#f59e0b}.simChipBad{color:var(--danger);border-color:var(--danger)}
+.simNote{padding:12px 18px 8px;font-size:12px;color:var(--muted);line-height:1.45}
+.simWorkspace{display:grid;grid-template-columns:minmax(0,1fr);gap:14px;padding:8px 18px 0;align-items:start}
+@media(min-width:960px){
+  .simWorkspace{grid-template-columns:minmax(360px,520px) minmax(0,1fr);gap:20px}
+}
+.simStageCol{min-width:0;display:grid;gap:10px}
+.simControlCol{min-width:0;display:grid;gap:8px}
+.simCanvasWrap{display:flex;justify-content:center}
+.simCanvas{width:100%;max-width:520px;aspect-ratio:1/1;height:auto!important;border:1px solid var(--line2,var(--line));border-radius:10px;background:#050b11;touch-action:manipulation;cursor:crosshair;display:block}
+.simGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.simGrid>div{background:var(--panel,#151e29);border:1px solid var(--line);border-radius:8px;padding:8px 10px;min-width:0}
 .simGrid span{display:block;color:var(--muted);font-size:9px;letter-spacing:.08em}
-.simGrid b{display:block;font-size:12px;overflow-wrap:anywhere}
-.simGrid b[data-t=ok]{color:var(--accent)}.simGrid b[data-t=warn]{color:#f5b942}.simGrid b[data-t=bad]{color:var(--danger)}
-.simMsg{margin:0 12px 6px;padding:7px 10px;border-radius:8px;border:1px solid var(--line);font-size:12px;min-height:18px;overflow-wrap:anywhere}
-.simMsg[data-k=ok]{border-color:var(--accent);color:var(--accent)}.simMsg[data-k=warn]{border-color:#f5b942;color:#f5b942}.simMsg[data-k=bad]{border-color:var(--danger);color:var(--danger)}
-.simRow{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:4px 12px}
-.simRowLabel{flex:0 0 100%;font-size:9px;letter-spacing:.1em;color:var(--muted)}
-.simBtn,.simSel,.simNum{min-height:38px;border-radius:8px;border:1px solid var(--line);background:#0b1824;color:var(--text,#e8f2f8);font-size:11px;font-weight:700;letter-spacing:.03em;padding:6px 10px;font-family:inherit}
+.simGrid b{display:block;margin-top:2px;font-size:12px;overflow-wrap:anywhere}
+.simGrid b[data-t=ok]{color:var(--accent)}.simGrid b[data-t=warn]{color:#f59e0b}.simGrid b[data-t=bad]{color:var(--danger)}
+.simMsg{margin:0;padding:9px 12px;border-radius:8px;border:1px solid var(--line);background:var(--panel,#151e29);font-size:12px;min-height:20px;overflow-wrap:anywhere}
+.simMsg[data-k=ok]{border-color:var(--accent);color:var(--accent)}.simMsg[data-k=warn]{border-color:#f59e0b;color:#f59e0b}.simMsg[data-k=bad]{border-color:var(--danger);color:var(--danger)}
+.simRow{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.simRowLabel{flex:0 0 100%;font-size:10px;font-weight:700;letter-spacing:.08em;color:var(--muted);margin-top:2px}
+.simBtn,.simSel,.simNum{min-height:38px;border-radius:8px;border:1px solid var(--line2,var(--line));background:var(--panel,#151e29);color:var(--text,#ebf1f6);font-size:11px;font-weight:700;letter-spacing:.03em;padding:6px 11px;font-family:inherit}
 .simBtn{cursor:pointer}.simBtn:hover:not(:disabled){border-color:var(--accent)}
-.simBtn:disabled{opacity:.4;cursor:not-allowed}
-.simBtn.on,.simBtn[aria-pressed=true]{border-color:#f5b942;color:#f5b942}
-.simPrimary{border-color:var(--accent);color:var(--accent)}
-.simDanger{border-color:var(--danger);color:var(--danger)}
-.simNum{width:72px}
+.simBtn:disabled{opacity:.82;color:#7e94a6;background:#0d141d;border-color:rgba(148,179,204,.16);cursor:not-allowed}
+.simBtn.on,.simBtn[aria-pressed=true]{border-color:#f59e0b;color:#f59e0b}
+.simPrimary{background:#0f766e!important;border-color:#14b8a6!important;color:#ffffff!important}
+.simPrimary:hover:not(:disabled){background:#0d9488!important;border-color:#2dd4bf!important}
+.simDanger{background:#b91c1c!important;border-color:#ef4444!important;color:#ffffff!important}
+.simDanger:hover:not(:disabled){background:#dc2626!important}
+.simNum{width:76px}
 .simChk{display:inline-flex;gap:6px;align-items:center;font-size:11px;color:var(--muted);min-height:32px}
-.simLogTitle{padding:8px 12px 2px;font-size:9px;letter-spacing:.1em;color:var(--muted)}
-.simLog{padding:2px 12px;font-size:11px;display:grid;gap:3px}
+.simLogTitle{padding:4px 0 0;font-size:10px;font-weight:700;letter-spacing:.08em;color:var(--muted)}
+.simLog{padding:4px 0 0;font-size:11px;display:grid;gap:4px;max-height:170px;overflow:auto}
 .simLogRow{display:flex;gap:6px;align-items:flex-start;overflow-wrap:anywhere;color:var(--muted)}
 .simLogRow i{font-style:normal;color:var(--accent);flex:0 0 14px}
-.simLogRow[data-sev=warn] span{color:#f5b942}.simLogRow[data-sev=critical] span{color:var(--danger)}
+.simLogRow[data-sev=warn] span{color:#f59e0b}.simLogRow[data-sev=critical] span{color:var(--danger)}
 .simRoverIcon div{width:26px;height:26px;line-height:26px;text-align:center;font-size:20px;color:#fff;text-shadow:0 0 4px #000,0 0 8px #168fff;transform-origin:50% 50%}
-@media (max-width:520px){.simBtn{flex:1 1 calc(50% - 6px)}.simSel{flex:1 1 100%}}
+@media (max-width:520px){.simWorkspace{padding:8px 12px 0}.simBtn{flex:1 1 calc(50% - 6px)}.simSel{flex:1 1 100%}}

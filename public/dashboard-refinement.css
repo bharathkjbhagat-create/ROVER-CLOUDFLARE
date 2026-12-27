@@ -29,17 +29,23 @@
   align-items: center;
   justify-content: center;
   flex-direction: column;
+  gap: 4px;
 }
 .brandWords > #mobileMenuBtn {
   width: 34px;
   min-width: 34px;
   height: 34px;
   padding: 0;
+  gap: 4px !important;
+  background: #172026;
+  border: 1px solid rgba(235,239,235,.16);
+  color: #ecefeb;
 }
 .mobileMenuBtn span {
   display: block;
   width: 17px;
   height: 2px;
+  flex: 0 0 2px;
   border-radius: 2px;
   background: currentColor;
 }
@@ -71,6 +77,8 @@ body.defenx-drawer-open .sidebar {
   width: 100% !important;
   min-width: 0 !important;
   height: 44px !important;
+  font-size: 13px !important;
+  line-height: 1.25 !important;
   justify-content: flex-start !important;
   flex-direction: row !important;
   gap: 12px !important;
@@ -140,7 +148,7 @@ body.defenx-drawer-open .defenx-drawer-backdrop {
   position: absolute;
   right: 0;
   top: calc(100% + 8px);
-  z-index: 30;
+  z-index: 650 !important;
   min-width: min(470px, calc(100vw - 34px));
   padding: 12px;
   border: 1px solid var(--line, currentColor);
@@ -265,9 +273,13 @@ body.defenx-drawer-open .defenx-drawer-backdrop {
 
 /* Separate, sidebar-opened Simulation Lab workspace. */
 .simLabPage[hidden]{display:none!important}
-.simLabPage{position:fixed;inset:0;z-index:1200;overflow:auto;padding:clamp(14px,3vw,32px);background:var(--bg,#04090f)}
-.simLabPageHeader{display:flex;align-items:center;justify-content:space-between;gap:14px;max-width:1100px;margin:0 auto 16px;padding:14px 16px;border:1px solid var(--line);border-radius:12px;background:var(--panel,#09131d)}
-.simLabPageHeader b,.simLabPageHeader small{display:block}.simLabPageHeader small{margin-top:5px;color:var(--muted);font-size:12px}.simLabPageHeader button{min-height:40px;white-space:nowrap}
+.simLabPage{position:fixed;inset:0;z-index:1200;overflow:auto;padding:clamp(14px,3vw,28px);background:var(--bg,#090e14)}
+.simLabPageHeader{display:flex;align-items:center;justify-content:space-between;gap:14px;width:100%;max-width:1200px;margin:0 auto 14px;padding:14px 18px;border:1px solid var(--line);border-radius:12px;background:var(--card,#101720)}
+.simLabPageHeader b,.simLabPageHeader small{display:block}.simLabPageHeader small{margin-top:4px;color:var(--muted);font-size:12px}.simLabPageHeader button{min-height:40px;white-space:nowrap}
+#simLabMount.simLabCard{width:100%;max-width:1200px;margin:0 auto!important;padding-bottom:16px}
+#simLabMount .simNote{padding:14px 18px 10px;font-size:12px;color:var(--muted);line-height:1.5}
+#simLabMount .simRow{padding:4px 18px 8px}
+#simLabMount .simMsg{margin:8px 18px 4px;font-size:12px;color:var(--muted)}
 .fleetAdvanced{margin:8px 12px 4px;border:1px solid var(--line);border-radius:9px;background:#07111a}
 .fleetAdvanced>summary{cursor:pointer;padding:11px 12px;color:var(--accent);font-size:11px;font-weight:800;letter-spacing:.05em}
 .fleetAdvanced[open]>summary{border-bottom:1px solid var(--line)}
@@ -321,4 +333,30 @@ body.defenx-drawer-open .defenx-drawer-backdrop {
   .lowerGrid > .statusCard { grid-area: status !important; }
   .lowerGrid > .targetCard { grid-area: target !important; }
   .lowerGrid > .adminLogCard { grid-area: event !important; }
+}
+
+/* Keep the control pad and 3-way mode buttons cleanly inside the Control Panel at all desktop widths. */
+@media (min-width: 901px) {
+  .controlCard {
+    grid-template-columns: minmax(205px, 260px) minmax(0, 1fr) !important;
+  }
+  .controlCard > .drivePad {
+    min-width: 0 !important;
+    padding: 10px 8px 10px 10px !important;
+  }
+  .controlCard > .modeRow {
+    min-width: 0 !important;
+    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+    gap: 6px !important;
+    padding: 12px 12px 0 0 !important;
+  }
+  .controlCard .modeRow .modeBtn {
+    min-width: 0 !important;
+    padding: 6px 4px !important;
+    font-size: 9.5px !important;
+    letter-spacing: .03em !important;
+    white-space: nowrap !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+  }
 }

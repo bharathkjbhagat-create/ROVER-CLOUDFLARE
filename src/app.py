@@ -1343,6 +1343,91 @@ def login_page():
 def secure_login():
     return redirect("/login.html", code=302)
 
+@app.get("/face-lab")
+@app.get("/face-lab/")
+def face_lab_page():
+    if not current_user():
+        session.clear()
+        response = redirect("/secure-login?ui=20261005", code=302)
+        response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
+        return response
+    response = _asset_response("face-lab/index.html", "text/html; charset=utf-8")
+    response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
+    return response
+
+_FACE_LAB_PROFILES = {}
+
+@app.get("/api/face-lab/enrollments")
+def face_lab_list():
+    if not current_user():
+        return jsonify({"ok": False, "error": "Unauthorized"}), 401
+    resp = jsonify({"ok": True, "enrollments": list(_FACE_LAB_PROFILES.values())})
+    resp.headers["Cache-Control"] = "no-store"
+    return resp
+
+@app.post("/api/face-lab/enrollments")
+def face_lab_create():
+    if not current_user():
+        return jsonify({"ok": False, "error": "Unauthorized"}), 401
+    body = request.get_json(silent=True) or {}
+    name = str(body.get("name") or "").strip()[:60]
+    if not name:
+        return jsonify({"ok": False, "error": "Person name is required."}), 400
+    raw_desc = body.get("descriptors") if isinstance(body.get("descriptors"), list) else []
+    if not (1 <= len(raw_desc) <= 3):
+        return jsonify({"ok": False, "error": "Provide 1 to 3 SFace 128-dim templates."}), 400
+    descriptors = []
+    for d in raw_desc:
+        if not isinstance(d, list) or len(d) != 128:
+            return jsonify({"ok": False, "error": "Each SFace template must have 128 values."}), 400
+        try:
+            clean = [max(-127, min(127, round(float(v)))) for v in d]
+        except (TypeError, ValueError):
+            return jsonify({"ok": False, "error": "SFace template contains invalid numbers."}), 400
+        if not any(clean):
+            return jsonify({"ok": False, "error": "SFace template cannot be all zeros."}), 400
+        descriptors.append(clean)
+    thumb = str(body.get("thumb") or "")
+    if thumb and not thumb.startswith("data:image/jpeg;base64,"):
+        return jsonify({"ok": False, "error": "Invalid JPEG thumbnail."}), 400
+    model_version = str(body.get("modelVersion") or "sface-2021dec-int8")[:64]
+    existing = next((p for p in _FACE_LAB_PROFILES.values() if p["name"].lower() == name.lower()), None)
+    if existing:
+        existing["descriptors"] = (existing["descriptors"] + descriptors)[-6:]
+        if thumb:
+            existing["thumb"] = thumb
+        existing["modelVersion"] = model_version
+        return jsonify({"ok": True, "id": existing["id"], "updated": True})
+    if len(_FACE_LAB_PROFILES) >= 25:
+        return jsonify({"ok": False, "error": "Sandbox limit of 25 profiles reached."}), 400
+    pid = str(uuid.uuid4())
+    _FACE_LAB_PROFILES[pid] = {
+        "id": pid, "name": name, "thumb": thumb, "modelVersion": model_version,
+        "descriptors": descriptors, "createdAt": datetime.now(timezone.utc).isoformat(),
+    }
+    return jsonify({"ok": True, "id": pid, "updated": False})
+
+@app.delete("/api/face-lab/enrollments/<profile_id>")
+def face_lab_delete(profile_id):
+    if not current_user():
+        return jsonify({"ok": False, "error": "Unauthorized"}), 401
+    existed = _FACE_LAB_PROFILES.pop(str(profile_id), None) is not None
+    return jsonify({"ok": True, "deleted": existed})
+
+@app.get("/device-client.html")
+def device_client_page():
+    response = _asset_response("device-client.html", "text/html; charset=utf-8")
+    response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
+    response.headers["Pragma"] = "no-cache"
+    response.headers["Expires"] = "0"
+    return response
+
+@app.get("/fleet-panel.js")
+def fleet_panel_js():
+    response = _asset_response("fleet-panel.js", "application/javascript")
+    response.headers["Cache-Control"] = "no-cache"
+    return response
+
 @app.post("/api/logout")
 def logout_to_login():
     """Record an authenticated sign-out before clearing the browser session."""
@@ -1421,7 +1506,7 @@ def nested_public_asset(asset_path):
     static trees used by face AI; no directory browsing, dotfiles, traversal, or arbitrary extensions.
     """
     parts = Path(asset_path).parts
-    if (not parts or parts[0] not in {"arcface", "models", "vendor"}
+    if (not parts or parts[0] not in {"arcface", "models", "vendor", "face-lab"}
             or any(part in {"", ".", ".."} or part.startswith(".") for part in parts)):
         return jsonify({"ok": False, "error": "Not found"}), 404
     mimetype = _PUBLIC_ASSET_TYPES.get(Path(parts[-1]).suffix.lower())

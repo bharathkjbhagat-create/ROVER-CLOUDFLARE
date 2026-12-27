@@ -5,7 +5,7 @@
   const mount = document.getElementById("simLabMount");
   if (!mount) return;
   if (demo) { mount.hidden = true; return; }
-  const V = "20261110-01", mk = (t, p) => Object.assign(document.createElement(t), p || {});
+  const V = "20261227-day-03", mk = (t, p) => Object.assign(document.createElement(t), p || {});
   const title = mk("div", { className: "cardHeader" }); title.append(mk("b", { textContent: "SIMULATION LAB" }), mk("span", { className: "simChip simChipWarn", textContent: "SOFTWARE ONLY" }));
   const note = mk("div", { className: "simNote", textContent: "Autonomous exploration, 15-minute offline operation, event sync and return-to-base, simulated entirely in your browser. Loads on demand." });
   const msg = mk("div", { className: "simMsg", role: "status" });

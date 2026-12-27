@@ -1,242 +1,251 @@
-/* DEFENX Unslop refinement
-   Adapted from unslop by Damir Sokolovsky (CC BY 4.0).
-   Visual-only overrides: no DOM, API, event, permission, storage, or device logic.
-   Direction: precise, restrained, operational; graphite control-room surfaces,
-   muted sage accent, live camera/map as the product's defining visual moments.
-*/
+/* DEFENX Unified Operations Design System (Dark Command Theme)
+ * Precision security operations palette, cohesive typography, consistent button
+ * hierarchy (primary / secondary / warning / destructive), accessible contrast,
+ * native dark controls & scrollbars, and balanced SOC spacing.
+ * Light/Day overrides live cleanly in light-theme.css (loaded after this file).
+ */
 :root {
-  --ux-bg: #111315;
-  --ux-surface: #191b1e;
-  --ux-raised: #222529;
-  --ux-line: rgba(235,239,235,.09);
-  --ux-text: #ecefeb;
-  --ux-secondary: #b3bbb5;
-  --ux-muted: #929b95;
-  --ux-accent: #a8bd8c;
+  color-scheme: dark;
+  --bg: #090e14;
+  --card: #101720;
+  --panel: #151e29;
+  --panel2: #1a2532;
+  --line: rgba(148, 179, 204, .16);
+  --line2: rgba(148, 179, 204, .28);
+  --text: #ebf1f6;
+  --muted: #93a6b6;
+  --accent: #14b8a6;
+  --danger: #ef4444;
+  --warn: #f59e0b;
+
+  --ux-bg: #090e14;
+  --ux-surface: #101720;
+  --ux-raised: #16202b;
+  --ux-line: rgba(148, 179, 204, .16);
+  --ux-text: #ebf1f6;
+  --ux-secondary: #b6c5d1;
+  --ux-muted: #8ca0b0;
+  --ux-accent: #14b8a6;
 }
-html { scroll-behavior: auto; }
+
+html {
+  scroll-behavior: auto;
+  color-scheme: dark;
+  scrollbar-color: #2c3e50 #0b1118;
+}
+body.light {
+  color-scheme: light;
+  scrollbar-color: #cbd5e1 #f1f5f9;
+}
+
 body {
   background: var(--ux-bg) !important;
   color: var(--ux-text);
+  font-family: Inter, "Segoe UI", system-ui, -apple-system, Roboto, sans-serif !important;
   letter-spacing: 0;
+  -webkit-font-smoothing: antialiased;
 }
+
+/* ── Topbar & Navigation Header ───────────────────────────────────────────── */
 .topbar {
-  background: #141618 !important;
+  background: #0d141c !important;
   border-bottom: 1px solid var(--ux-line) !important;
-  box-shadow: none !important;
+  box-shadow: 0 1px 0 rgba(255,255,255,.02) !important;
   backdrop-filter: none !important;
 }
 .brandName, .defenxBrandName {
   color: var(--ux-text) !important;
-  letter-spacing: .04em !important;
+  letter-spacing: .12em !important;
   text-shadow: none !important;
-  font-weight: 600 !important;
+  font-weight: 800 !important;
 }
-.brandSub { color: var(--ux-muted) !important; letter-spacing: 0 !important; }
-.topStatus .statusBlock { border-left-color: var(--ux-line) !important; }
+.brandSub {
+  color: var(--ux-muted) !important;
+  letter-spacing: .04em !important;
+}
+.topStatus {
+  min-width: 0;
+  overflow: hidden;
+}
+.topStatus .statusBlock {
+  padding: 6px 13px !important;
+  border-left-color: var(--ux-line) !important;
+  border-right-color: var(--ux-line) !important;
+  min-width: 0;
+}
 .topStatus .statusBlock b {
   color: var(--ux-secondary) !important;
-  letter-spacing: .015em !important;
+  letter-spacing: .03em !important;
 }
-.topStatus .statusBlock small { color: var(--ux-muted) !important; }
+.topStatus .statusBlock small {
+  color: var(--ux-muted) !important;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .statusDot, .livePulse {
   box-shadow: none !important;
   filter: none !important;
 }
+.topActions {
+  gap: 7px !important;
+  flex: 0 0 auto;
+}
+.profileTop {
+  min-width: 132px !important;
+  max-width: 190px;
+}
+.profileWords b {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+@media (max-width: 1360px) {
+  .topbar {
+    grid-template-columns: auto minmax(0, 1fr) auto !important;
+    gap: 10px !important;
+  }
+  .topStatus .statusBlock {
+    padding: 6px 10px !important;
+  }
+  .profileTop {
+    min-width: 112px !important;
+  }
+}
+
+/* ── Sidebar Drawer ───────────────────────────────────────────────────────── */
 .sidebar {
-  background: #151719 !important;
+  background: #0d141c !important;
   border-right: 1px solid var(--ux-line) !important;
+  box-shadow: 8px 0 32px rgba(0, 0, 0, .45) !important;
+}
+.sideHeadRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0 4px 6px;
+  border-bottom: 1px solid var(--ux-line);
 }
 .sideTitle, .eyebrow {
   color: var(--ux-muted) !important;
-  letter-spacing: .045em !important;
-  font-weight: 500 !important;
+  letter-spacing: .09em !important;
+  font-weight: 700 !important;
+  padding: 0 !important;
+}
+.sidebar .sideTitle {
+  display: block !important;
+  font-size: 10px !important;
+}
+.sidebar .sideLogout span {
+  display: inline !important;
+  font-size: 12px !important;
+}
+.sidebarCloseBtn {
+  width: 30px !important;
+  min-width: 30px !important;
+  min-height: 30px !important;
+  height: 30px !important;
+  padding: 0 !important;
+  display: inline-grid !important;
+  place-items: center !important;
+  border-radius: 7px !important;
+  font-size: 16px !important;
+  line-height: 1 !important;
 }
 .navItem {
-  min-height: 36px;
+  min-height: 38px !important;
+  height: auto !important;
+  padding: 8px 11px !important;
   border-radius: 8px !important;
   color: var(--ux-secondary) !important;
   letter-spacing: 0 !important;
-  transition: color .16s ease, background-color .16s ease, border-color .16s ease !important;
+  font-size: 13px !important;
+  font-weight: 600 !important;
+  transition: color .15s ease, background-color .15s ease, border-color .15s ease !important;
 }
-.navItem:hover, .navItem.active {
+.navItem:hover {
   color: var(--ux-text) !important;
-  background: #222629 !important;
-  border-color: var(--ux-line) !important;
-  box-shadow: inset 2px 0 0 var(--ux-accent) !important;
+  background: #17212c !important;
+  border-color: var(--ux-line2) !important;
 }
-.navItem.active span { color: var(--ux-accent) !important; }
+.navItem.active {
+  color: #f0fdfa !important;
+  background: rgba(20, 184, 166, .16) !important;
+  border-color: rgba(20, 184, 166, .42) !important;
+  box-shadow: inset 3px 0 0 var(--ux-accent) !important;
+}
+.navItem.active span { color: #2dd4bf !important; }
+.sideFooterActions {
+  margin-top: auto;
+  display: grid;
+  gap: 8px;
+}
+.sideThemeBtn {
+  width: 100%;
+  min-height: 38px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  font-size: 12px;
+  font-weight: 700;
+}
+.sideLogout {
+  margin-top: 0 !important;
+  min-height: 40px !important;
+}
 .sidePromo {
-  background: #1b1e20 !important;
+  background: #131b25 !important;
   border: 1px solid var(--ux-line) !important;
   box-shadow: none !important;
 }
 .sidePromoGlow { display: none !important; }
-.sidePromo b { color: var(--ux-text) !important; letter-spacing: .04em !important; }
+.sidePromo b { color: var(--ux-text) !important; letter-spacing: .08em !important; }
 .sidePromo span { color: var(--ux-muted) !important; }
+
+/* ── Main Dashboard & Cards ───────────────────────────────────────────────── */
 .dashboard { background: transparent !important; }
 .missionBar {
   border-bottom: 1px solid var(--ux-line) !important;
-  padding-bottom: 20px !important;
+  padding-bottom: 16px !important;
 }
 .missionBar h1 {
   color: var(--ux-text) !important;
   letter-spacing: -.02em !important;
-  font-weight: 500 !important;
+  font-weight: 700 !important;
 }
 .missionLive {
   background: var(--ux-surface) !important;
-  border: 1px solid var(--ux-line) !important;
-  border-radius: 9px !important;
+  border: 1px solid var(--ux-line2) !important;
+  border-radius: 999px !important;
+  padding: 6px 12px !important;
   box-shadow: none !important;
+  white-space: nowrap !important;
 }
 .card {
   background: var(--ux-surface) !important;
   border: 1px solid var(--ux-line) !important;
-  border-radius: 14px !important;
-  box-shadow: none !important;
+  border-radius: 12px !important;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, .22) !important;
   backdrop-filter: none !important;
-  transition: border-color .16s ease !important;
+  transition: border-color .15s ease !important;
+  min-width: 0 !important;
+  overflow: hidden !important;
+  contain: layout style;
 }
 .card:hover {
-  border-color: rgba(168,189,140,.28) !important;
-  box-shadow: none !important;
+  border-color: var(--ux-line2) !important;
+  box-shadow: 0 4px 18px rgba(0, 0, 0, .28) !important;
 }
 .cardHeader {
-  background: #1c1f21 !important;
-  border-bottom: 1px solid var(--ux-line) !important;
-}
-.cardHeader > b {
-  color: var(--ux-text) !important;
-  letter-spacing: .035em !important;
-  font-weight: 500 !important;
-}
-.cardHeader > span { color: var(--ux-muted) !important; }
-.mapArea, .cameraViewport {
-  border-color: var(--ux-line) !important;
-}
-.mapCoordsHud, .mapTargetHud, .mapCompass, .mapToolRail {
-  box-shadow: none !important;
-}
-.mapCoordsHud span, .mapPathLabel {
-  color: var(--ux-secondary) !important;
-  letter-spacing: .025em !important;
-}
-.mapReadout {
-  background: #171a1c !important;
-  border-top-color: var(--ux-line) !important;
-}
-.mapReadout > div { border-right-color: var(--ux-line) !important; }
-.mapReadout span, .deviceMetrics span, .targetData span { color: var(--ux-muted) !important; }
-.mapReadout b, .deviceMetrics b, .targetData b { color: var(--ux-text) !important; }
-.cameraViewport { background: #0c0e10 !important; }
-.cameraOverlayTop, .cameraOverlayBottom { color: #d4dbd5 !important; }
-.cameraFooter { border-top-color: var(--ux-line) !important; }
-.aiVisionBar { background: #171a1c !important; border-top-color: var(--ux-line) !important; }
-.aiVisionLead b { color: var(--ux-text) !important; }
-.aiVisionNote { color: var(--ux-muted) !important; }
-button, select, input, textarea, .mapTab {
-  border-radius: 8px;
-  letter-spacing: 0 !important;
-}
-button {
-  box-shadow: none !important;
-  transition: color .16s ease, background-color .16s ease, border-color .16s ease !important;
-}
-button:hover:not(:disabled) {
-  transform: none !important;
-  box-shadow: none !important;
-}
-button:focus-visible, a:focus-visible, input:focus-visible,
-select:focus-visible, textarea:focus-visible {
-  outline: 2px solid var(--ux-accent) !important;
-  outline-offset: 2px !important;
-}
-.mapTab.active, .modeBtn.active {
-  background: rgba(168,189,140,.14) !important;
-  border-color: rgba(168,189,140,.42) !important;
-  color: #e8eee1 !important;
-}
-.commandChip, .greenPill, .onlineLabel { letter-spacing: 0 !important; }
-.adminLogTable th {
-  background: #202326 !important;
-  color: var(--ux-secondary) !important;
-}
-.adminLogTable td { color: #d5dbd6 !important; }
-.foldCard > summary {
-  color: var(--ux-secondary) !important;
-  letter-spacing: .025em !important;
-}
-.modalbox {
-  background: #191c1f !important;
-  border-color: var(--ux-line) !important;
-  box-shadow: 0 12px 36px rgba(0,0,0,.28) !important;
-}
-.modalhead, .adminTabs { border-color: var(--ux-line) !important; }
-input, select, textarea {
-  border-color: var(--ux-line) !important;
-}
-@media (min-width: 1100px) {
-  .dashboard { padding-left: 28px !important; padding-right: 28px !important; }
-  .dashboardGrid { gap: 16px !important; }
-}
-@media (max-width: 700px) {
-  .dashboard { padding-left: 12px !important; padding-right: 12px !important; }
-  .dashboardGrid { gap: 12px !important; }
-  .card { border-radius: 12px !important; }
-  .missionBar { gap: 12px !important; }
-  .topbar { box-shadow: none !important; }
-}
-@media (prefers-reduced-motion: reduce) {
-  html { scroll-behavior: auto; }
-  *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
-}
-/* Login form polish only; the supplied DEFENX background composition and field positions remain unchanged. */
-.scene .field {
-  background: rgba(8,15,24,.92) !important;
-  border-color: rgba(168,189,140,.55) !important;
-  box-shadow: none !important;
-}
-.scene .field input::placeholder { color: #d5ddd6 !important; }
-.scene .field input:focus {
-  outline: 2px solid var(--ux-accent) !important;
-  outline-offset: 1px !important;
-}
-
-
-/* Full Unslop layout pass: align the primary operational surfaces and normalize
-   spacing without changing DOM structure, feature behavior, or responsive flow. */
-@media (min-width: 1100px) {
-  .dashboard {
-    max-width: 1600px !important;
-    padding: 24px 28px 32px !important;
-  }
-  .dashboardGrid {
-    grid-template-columns: minmax(0, .92fr) minmax(0, 1.08fr) !important;
-    column-gap: 16px !important;
-    row-gap: 16px !important;
-    align-items: stretch !important;
-  }
-  .dashboardGrid > .mapCard,
-  .dashboardGrid .cameraCard,
-  .dashboardGrid .controlCard,
-  .dashboardGrid .deviceCard,
-  .dashboardGrid .fleetCard,
-  .dashboardGrid .simLabCard,
-  .lowerGrid > .card {
-    min-width: 0 !important;
-    align-self: stretch !important;
-  }
-}
-.dashboardGrid,
-.lowerGrid { gap: 16px !important; }
-.cardHeader {
-  min-height: 48px !important;
-  padding: 12px 16px !important;
+  min-height: 46px !important;
+  padding: 10px 14px !important;
   display: flex !important;
   align-items: center !important;
   justify-content: space-between !important;
-  gap: 12px !important;
+  gap: 10px !important;
+  background: #141c26 !important;
+  border-bottom: 1px solid var(--ux-line) !important;
 }
 .cardHeader > div,
 .cardHeader .mvHeadRight {
@@ -247,73 +256,346 @@ input, select, textarea {
 }
 .cardHeader > b,
 .cardHeader > div > b {
-  line-height: 1.35 !important;
+  color: var(--ux-text) !important;
+  letter-spacing: .06em !important;
+  font-weight: 700 !important;
+  line-height: 1.3 !important;
 }
-.dashboard .card {
-  min-width: 0 !important;
-  overflow: hidden !important;
+.cardHeader > span { color: var(--ux-muted) !important; }
+
+/* ── Map, Camera, Metrics, Readouts ───────────────────────────────────────── */
+.mapArea, .cameraViewport { border-color: var(--ux-line) !important; }
+.mapCoordsHud, .mapTargetHud, .mapCompass, .mapToolRail { box-shadow: 0 4px 14px rgba(0,0,0,.35) !important; }
+.mapCoordsHud span, .mapPathLabel { color: var(--ux-secondary) !important; letter-spacing: .04em !important; }
+.mapReadout { background: #121a23 !important; border-top-color: var(--ux-line) !important; }
+.mapReadout > div { border-right-color: var(--ux-line) !important; min-width: 0 !important; }
+.mapCard .mapReadout b {
+  white-space: normal !important;
+  overflow: visible !important;
+  text-overflow: clip !important;
+  line-height: 1.25 !important;
 }
-.dashboard button,
-.dashboard input,
-.dashboard select,
-.dashboard textarea {
-  min-height: 36px;
-}
-.dashboard .navItem {
-  min-height: 36px !important;
-  padding-inline: 10px !important;
-}
-.dashboard .mapReadout > div,
-.dashboard .deviceMetrics > div,
-.dashboard .targetData > div {
-  min-width: 0 !important;
-}
-.dashboard .mapReadout b,
-.dashboard .deviceMetrics b,
-.dashboard .targetData b {
+.mapReadout span, .deviceMetrics span, .targetData span, .deviceExtraMetrics span { color: var(--ux-muted) !important; }
+.mapReadout b, .deviceMetrics b, .targetData b, .deviceExtraMetrics b {
+  color: var(--ux-text) !important;
   overflow-wrap: anywhere;
   font-variant-numeric: tabular-nums;
 }
-@media (max-width: 1099px) {
-  .dashboardGrid,
-  .lowerGrid { gap: 14px !important; }
+.deviceExtraMetrics > div,
+.fleetGrid > div,
+.deviceTelemetryFold {
+  background: var(--ux-raised) !important;
+  border-color: var(--ux-line) !important;
 }
-@media (max-width: 700px) {
-  .dashboardGrid,
-  .lowerGrid { gap: 12px !important; }
-  .cardHeader { padding: 10px 12px !important; }
-  .dashboard .card { border-radius: 12px !important; }
+.cameraViewport { background: #070b10 !important; }
+.cameraOverlayTop, .cameraOverlayBottom { color: #d4dfe8 !important; }
+.cameraFooter { background: #121a23 !important; border-top-color: var(--ux-line) !important; }
+.aiVisionBar, .faceScanBar, .detectionEventsPanel {
+  background: #131c26 !important;
+  border-color: var(--ux-line) !important;
+}
+.aiVisionLead b, .faceScanInfo b, .detectionEventsHead b { color: var(--ux-text) !important; }
+.aiVisionNote, .faceScanNote, #detectionAlertStatus, .detectionEmpty { color: var(--ux-muted) !important; }
+
+/* ── Unified Button Hierarchy & States (Dark Mode) ────────────────────────── */
+button, .button, select, input, textarea, .mapTab {
+  border-radius: 8px;
+  letter-spacing: 0 !important;
+  font-family: inherit;
+}
+button, .button {
+  min-height: 36px;
+  background: #192430;
+  border: 1px solid rgba(148, 179, 204, .24);
+  color: #e2ebf2;
+  font-weight: 600;
+  box-shadow: none !important;
+  transition: color .15s ease, background-color .15s ease, border-color .15s ease, transform .1s ease !important;
+}
+button:hover:not(:disabled), .button:hover:not(:disabled) {
+  background: #213040;
+  border-color: rgba(20, 184, 166, .55);
+  color: #ffffff;
+  transform: none !important;
+  box-shadow: none !important;
+}
+button:active:not(:disabled), .button:active:not(:disabled) {
+  transform: translateY(1px) !important;
+}
+button:disabled, .button:disabled {
+  background: #131b24 !important;
+  border-color: rgba(148, 179, 204, .16) !important;
+  color: #7c90a1 !important;
+  opacity: 0.88 !important;
+  filter: none !important;
+  cursor: not-allowed !important;
+}
+button[aria-busy="true"] {
+  opacity: 0.78 !important;
+  cursor: wait !important;
+}
+button:focus-visible, a:focus-visible, input:focus-visible,
+select:focus-visible, textarea:focus-visible, summary:focus-visible {
+  outline: 2px solid var(--ux-accent) !important;
+  outline-offset: 2px !important;
 }
 
-/* Performance hardening: eliminate full-viewport repaint loops, GPU backdrop-filter readbacks,
-   and idle compositing layers so scrolling and live telemetry stay locked at 60 FPS. */
-body:before,
-body:after {
-  animation: none !important;
-  display: none !important;
+/* Primary action buttons */
+#saveProfileBtn, #createDeviceBtn, #createUserBtn,
+#faceEnrollBtn, #faceEnrollLiveBtn, #enableAlertsBtn,
+.fleetDeviceAdmin > button, .primaryBtn, .buttonPrimary {
+  background: #0f766e !important;
+  border-color: #14b8a6 !important;
+  color: #ffffff !important;
+  font-weight: 700 !important;
 }
-.livePulse,
-.targetMapMarker,
-.heroRings i,
-.heroPulse {
-  animation: none !important;
+#saveProfileBtn:hover:not(:disabled), #createDeviceBtn:hover:not(:disabled),
+#createUserBtn:hover:not(:disabled), #faceEnrollBtn:hover:not(:disabled),
+#faceEnrollLiveBtn:hover:not(:disabled), #enableAlertsBtn:hover:not(:disabled),
+.fleetDeviceAdmin > button:hover:not(:disabled),
+.primaryBtn:hover:not(:disabled), .buttonPrimary:hover:not(:disabled) {
+  background: #0d9488 !important;
+  border-color: #2dd4bf !important;
 }
-.camera360Controls,
-.defenx-face-hud,
-.modal,
-.defenx-drawer-backdrop,
-.devicephotoTag,
-.heroReadout {
+
+/* Active states for mode buttons, map tabs, admin tabs */
+.mapTab.active, .modeBtn.active, .controlCard .modeRow .modeBtn.active {
+  background: rgba(20, 184, 166, .2) !important;
+  border-color: #14b8a6 !important;
+  color: #99f6e4 !important;
+}
+.adminTabs {
+  background: #131c26 !important;
+  border: 1px solid var(--ux-line) !important;
+  border-radius: 10px !important;
+  padding: 6px !important;
+}
+.adminTabs button {
+  background: #182330 !important;
+  border: 1px solid var(--ux-line) !important;
+  color: var(--ux-secondary) !important;
+}
+.adminTabs button:hover:not(:disabled) {
+  background: #202e3e !important;
+  color: #ffffff !important;
+}
+.adminTabs button.active,
+.adminTabs button[aria-selected="true"] {
+  background: #0f766e !important;
+  border-color: #14b8a6 !important;
+  color: #ffffff !important;
+}
+
+/* Destructive / E-STOP buttons */
+.fleetActions .estop {
+  background: #b91c1c !important;
+  border-color: #ef4444 !important;
+  color: #ffffff !important;
+  font-weight: 800 !important;
+}
+.fleetActions .estop:hover:not(:disabled) {
+  background: #dc2626 !important;
+}
+.dangerMini, .lastKnownRemove, .topLogout, .sideLogout {
+  border-color: rgba(239, 68, 68, .45) !important;
+  color: #fca5a5 !important;
+}
+
+/* Control Panel: Return-to-base button honest state + route tools */
+.controlCard .returnBaseActions .returnBaseBtn {
+  background: #17212c !important;
+  border-color: rgba(148, 179, 204, .28) !important;
+  color: #dbe5ee !important;
+}
+.controlCard .returnBaseActions .returnBaseBtn:hover:not(:disabled) {
+  background: #1d2f36 !important;
+  border-color: #14b8a6 !important;
+  color: #ccfbf1 !important;
+}
+.controlSubFold > summary {
+  white-space: nowrap !important;
+  justify-content: space-between !important;
+  padding: 8px 12px !important;
+  background: #151f2b !important;
+  border-color: var(--ux-line2) !important;
+  color: var(--ux-secondary) !important;
+}
+.controlCard .drivePad .forward {
+  background: #113a35 !important;
+  border-color: #14b8a6 !important;
+  color: #ccfbf1 !important;
+}
+.controlCard .drivePad .forward:hover:not(:disabled) {
+  background: #164e47 !important;
+}
+.controlCard .drivePad .stop {
+  background: #4c1720 !important;
+  border-color: #ef4444 !important;
+  color: #fee2e2 !important;
+}
+
+/* Recent Activity Icons */
+.recentIcon {
+  display: inline-grid !important;
+  place-items: center !important;
+  line-height: 1 !important;
+  padding: 0 !important;
+  background: rgba(20, 184, 166, .16) !important;
+  color: #2dd4bf !important;
+  border: 1px solid rgba(20, 184, 166, .32) !important;
+}
+.targetTrackLine { display: none !important; }
+.deviceRegistryPane .tablewrap table { min-width: 0 !important; }
+
+/* Quick Actions: balanced 4-column row on desktop */
+@media (min-width: 701px) {
+  .quickCard .quickGrid,
+  .quickGrid {
+    grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+  }
+}
+
+/* Admin Tables, Modals, Inputs & Native Dark Controls */
+.adminLogTable th, .tablewrap th {
+  background: #16202b !important;
+  color: var(--ux-secondary) !important;
+  border-color: var(--ux-line) !important;
+}
+.adminLogTable td, .tablewrap td {
+  color: #d7e1ea !important;
+  border-color: var(--ux-line) !important;
+}
+.adminLogTable td small, .tablewrap td small {
+  display: block;
+  margin-top: 2px;
+  color: var(--ux-muted) !important;
+  overflow-wrap: anywhere;
+}
+.foldCard > summary {
+  color: var(--ux-secondary) !important;
+  letter-spacing: .05em !important;
+  background: var(--ux-surface) !important;
+  border-color: var(--ux-line) !important;
+}
+.modalbox {
+  background: #101720 !important;
+  border-color: var(--ux-line2) !important;
+  box-shadow: 0 20px 56px rgba(0, 0, 0, .55) !important;
+}
+.modalhead, .adminTabs { border-color: var(--ux-line) !important; }
+input, select, textarea {
+  background: #0c1219 !important;
+  border-color: var(--ux-line2) !important;
+  color: var(--ux-text) !important;
+  color-scheme: dark;
+}
+input[type="checkbox"] {
+  accent-color: #14b8a6;
+}
+input[type="file"]::file-selector-button {
+  background: #192430;
+  color: #e2ebf2;
+  border: 1px solid rgba(148, 179, 204, .28);
+  border-radius: 6px;
+  padding: 5px 10px;
+  margin-right: 8px;
+  cursor: pointer;
+}
+
+/* Login Toast positioned bottom-right so it never obscures the topbar READY pill */
+.loginToast {
+  top: auto !important;
+  bottom: 20px !important;
+  right: 20px !important;
+  z-index: 7000 !important;
+}
+
+/* Reusable Action Modal (matches both Dark & Light themes) */
+.defenxDialogBackdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 100000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: rgba(6, 10, 15, .74);
+}
+.defenxDialogCard {
+  width: min(420px, 100%);
+  padding: 20px;
+  border: 1px solid var(--ux-line2);
+  border-radius: 12px;
+  background: var(--ux-surface);
+  color: var(--ux-text);
+  box-shadow: 0 20px 50px rgba(0, 0, 0, .48);
+  font-family: inherit;
+}
+.defenxDialogCard h3 { margin: 0 0 8px; font-size: 16px; color: var(--ux-text); }
+.defenxDialogCard p { margin: 0 0 12px; font-size: 13px; line-height: 1.45; color: var(--ux-secondary); }
+.defenxDialogError { min-height: 16px; margin-bottom: 8px; font-size: 12px; color: #f87171; }
+.defenxDialogField { display: block; margin-bottom: 10px; font-size: 12px; color: var(--ux-secondary); }
+.defenxDialogField input { display: block; width: 100%; height: 38px; margin-top: 5px; padding: 0 10px; }
+.defenxDialogActions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 8px; }
+.defenxDialogOk {
+  background: #0f766e !important;
+  border-color: #14b8a6 !important;
+  color: #ffffff !important;
+}
+
+/* Lock page scroll when Simulation Lab overlay is open (prevents double vertical scrollbar) */
+html:has(body.simLabOpen),
+body.simLabOpen {
+  overflow: hidden !important;
+}
+
+/* ── Desktop & Mobile Spacing ─────────────────────────────────────────────── */
+@media (min-width: 1100px) {
+  .dashboard { max-width: 1600px !important; padding: 22px 26px 30px !important; }
+  .dashboardGrid, .lowerGrid { gap: 16px !important; }
+}
+@media (max-width: 1099px) {
+  .dashboardGrid, .lowerGrid { gap: 14px !important; }
+}
+@media (max-width: 700px) {
+  .dashboard { padding: 10px 10px 22px !important; }
+  .dashboardGrid, .lowerGrid { gap: 12px !important; }
+  .cardHeader { padding: 10px 12px !important; }
+  .card { border-radius: 12px !important; }
+  .missionBar { gap: 10px !important; }
+  .deviceModalBox .tablewrap { max-width: 100% !important; overflow-x: auto !important; }
+  .mapHeader { flex-wrap: nowrap !important; }
+  .inlineFold { flex: 0 0 auto !important; margin-left: auto !important; }
+  .mapCard .mapReadout b { white-space: normal !important; text-overflow: clip !important; line-height: 1.25 !important; font-size: 12px !important; }
+  .targetBody { grid-template-columns: 44px minmax(0, 1fr) !important; gap: 10px !important; }
+  .targetIcon { width: 42px !important; height: 42px !important; font-size: 20px !important; }
+  .adminLogTable td { word-break: break-word !important; }
+}
+@media (min-width: 651px) and (max-width: 1099px) {
+  .deviceCard .deviceView { min-height: 140px !important; max-height: 180px !important; }
+}
+
+/* Login page field polish */
+.scene .field {
+  background: #071222 !important;
+  border-color: rgba(114, 178, 240, .82) !important;
+  box-shadow: none !important;
+}
+.scene .field input::placeholder { color: #b7c8dc !important; }
+.scene .field input:focus {
+  outline: 2px solid var(--ux-accent) !important;
+  outline-offset: 1px !important;
+}
+
+/* Performance hardening */
+body:before, body:after { animation: none !important; display: none !important; }
+.livePulse, .targetMapMarker, .heroRings i, .heroPulse { animation: none !important; }
+.camera360Controls, .defenx-face-hud, .modal, .defenx-drawer-backdrop, .devicephotoTag, .heroReadout {
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
 }
-.camera3DRoom {
-  will-change: auto !important;
+.camera3DRoom { will-change: auto !important; }
+.camera3DRoom.isDragging { will-change: transform !important; }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
 }
-.camera3DRoom.isDragging {
-  will-change: transform !important;
-}
-.dashboard .card {
-  contain: layout style;
-}
-

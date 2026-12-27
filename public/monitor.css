@@ -7,7 +7,7 @@ html.mv-lock,html.mv-lock body{overflow:hidden!important}
 #mvRoot.mv-open{display:flex}
 
 .mv-top{flex:0 0 auto;display:flex;align-items:center;gap:8px;min-height:44px;padding:env(safe-area-inset-top,0px) max(10px,env(safe-area-inset-right,0px)) 0 max(10px,env(safe-area-inset-left,0px));background:#070f17;border-bottom:1px solid var(--mv-line);overflow:hidden}
-.mv-brand{font-weight:900;letter-spacing:3px;font-size:17px;line-height:1}
+.mv-brand{font-weight:900;letter-spacing:3px;font-size:17px;line-height:1;color:#f1f5f9!important}
 .mv-sep{width:1px;height:20px;background:var(--mv-line)}
 .mv-grow{flex:1}
 .mv-clock{font:11px ui-monospace,monospace;color:var(--mv-muted);white-space:nowrap}
@@ -26,6 +26,8 @@ html.mv-lock,html.mv-lock body{overflow:hidden!important}
 .mv-btn:hover,.mv-btn:focus-visible{border-color:#2ba4ff;background:#10293a;outline:none}
 .mv-btn.sm{width:32px;height:32px;border-radius:8px}
 .mv-top .mv-btn{width:34px;height:34px;flex:0 0 auto}
+#mvClose{background:rgba(239,68,68,.16)!important;border-color:rgba(239,68,68,.48)!important;color:#fca5a5!important}
+#mvClose:hover,#mvClose:focus-visible{background:rgba(239,68,68,.28)!important;border-color:#ef4444!important;color:#ffffff!important}
 [data-tip]:hover::after,[data-tip]:focus-visible::after{content:attr(data-tip);position:absolute;bottom:calc(100% + 8px);left:50%;transform:translateX(-50%);white-space:nowrap;padding:4px 8px;border-radius:6px;background:#000d;color:#fff;font-size:10px;pointer-events:none;z-index:5}
 .mv-top .mv-btn[data-tip]:hover::after{bottom:auto;top:calc(100% + 6px);left:auto;right:0;transform:none}
 .mv-mapbar .mv-btn[data-tip]:hover::after{bottom:auto;top:50%;left:auto;right:calc(100% + 8px);transform:translateY(-50%)}
@@ -34,8 +36,9 @@ html.mv-lock,html.mv-lock body{overflow:hidden!important}
 .mv-cam{position:relative;min-width:0;min-height:0;background:#000;overflow:hidden}
 .mv-stage{position:absolute;inset:0;background:#000}
 #mvStage #roverRealCamera{position:absolute!important;inset:0!important;width:100%!important;height:100%!important;object-fit:contain!important;z-index:1!important;display:block!important;background:#000!important;border:0!important}
+#mvStage .camPlaceholder{display:none!important}
 
-.mv-banner{position:absolute;inset:0;z-index:3;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:20px;text-align:center;background:radial-gradient(circle at 50% 40%,#0b1a26,#03070b);font-size:14px;color:#d6e6ef}
+.mv-banner{position:absolute;inset:0;z-index:15;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:20px;text-align:center;background:radial-gradient(circle at 50% 40%,#0b1a26,#03070b);font-size:14px;color:#d6e6ef}
 .mv-banner[hidden]{display:none}
 .mv-banner.overlay{background:rgba(3,7,11,.55);justify-content:flex-start;padding-top:24px}
 .mv-bannerIcon{width:44px;height:44px;display:grid;place-items:center;border-radius:50%;border:1px solid var(--mv-line);color:var(--mv-warn)}
@@ -43,7 +46,9 @@ html.mv-lock,html.mv-lock body{overflow:hidden!important}
 .mv-banner button{padding:8px 16px;border-radius:8px;border:1px solid #25536a;background:#0f2a3b;color:#e8f6ff;font-weight:800;font-size:12px;cursor:pointer}
 .mv-banner button:hover{border-color:#2ba4ff}
 
-.mv-tools{position:absolute;z-index:4;left:50%;transform:translateX(-50%);bottom:calc(12px + env(safe-area-inset-bottom,0px));display:flex;gap:8px;padding:6px;border-radius:14px;background:rgba(5,12,18,.72);backdrop-filter:blur(6px);border:1px solid var(--mv-line)}
+.mv-tools{position:absolute;z-index:20;left:50%;transform:translateX(-50%);bottom:calc(12px + env(safe-area-inset-bottom,0px));display:flex;gap:8px;padding:6px;border-radius:14px;background:rgba(5,12,18,.82);border:1px solid var(--mv-line)}
+.mv-tools .mv-btn{background:#0f2433!important;border-color:#326884!important;color:#e6f6ff!important}
+.mv-tools .mv-btn:hover{background:#16354a!important;border-color:#38bdf8!important}
 
 .mv-side{position:relative;display:flex;flex-direction:column;min-width:0;min-height:0;background:var(--mv-panel);border-left:1px solid var(--mv-line)}
 .mv-resize{position:absolute;z-index:1200;left:-5px;top:0;bottom:0;width:10px;cursor:col-resize;touch-action:none}
@@ -63,7 +68,7 @@ html.mv-lock,html.mv-lock body{overflow:hidden!important}
 #mvMap{position:absolute;inset:0;background:#0a1118;z-index:0}
 .mv-mapbar{position:absolute;z-index:1000;top:8px;right:8px;display:flex;flex-direction:column;gap:6px}
 .mv-maptag{position:absolute;z-index:1000;top:8px;left:8px;padding:2px 7px;border-radius:5px;background:rgba(5,12,18,.78);border:1px solid var(--mv-line);font:800 9px ui-monospace,monospace;letter-spacing:1px}
-.mv-mapmsg{position:absolute;z-index:1000;left:8px;right:48px;bottom:30px;display:none;padding:5px 8px;border-radius:6px;background:rgba(5,12,18,.85);border:1px solid #7a5a1c;color:#ffe1a0;font-size:10px;font-weight:700;pointer-events:none}
+.mv-mapmsg{position:absolute;z-index:1000;left:52px;right:48px;bottom:26px;display:none;padding:5px 9px;border-radius:6px;background:rgba(5,12,18,.88);border:1px solid #7a5a1c;color:#ffe1a0;font-size:10px;font-weight:700;pointer-events:none}
 .mv-coords{position:absolute;z-index:1000;right:8px;bottom:2px;padding:2px 6px;border-radius:4px;background:rgba(5,12,18,.78);font:9px ui-monospace,monospace;color:#cfe3ee;pointer-events:none}
 .mv-coords[hidden]{display:none}
 #mvMap .leaflet-bottom.leaflet-left{margin-bottom:22px}
@@ -81,7 +86,7 @@ html.mv-lock,html.mv-lock body{overflow:hidden!important}
 
 /* Stacked layout: portrait screens (phones, tablets). Camera ≈75% of height, map ≈25%. */
 @media (orientation:portrait){
-  .mv-body{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,3fr) minmax(0,1fr)}
+  .mv-body{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1.85fr) minmax(0,1.15fr)}
   .mv-side{border-left:0;border-top:1px solid var(--mv-line)}
   .mv-panel,.mv-resize{display:none}
   .mv-chip small{display:none}
@@ -110,7 +115,7 @@ html.mv-lock,html.mv-lock body{overflow:hidden!important}
 
 .camPlaceholder{position:absolute;inset:0;z-index:6;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;padding:12px;text-align:center;background:radial-gradient(circle at 50% 40%,#0b1a26,#03070b);color:#b9ccd6;font-size:11px;font-weight:700}
 .camPlaceholder[hidden]{display:none}
-.camPlaceholder button{padding:5px 12px;border-radius:7px;border:1px solid #25536a;background:#0f2a3b;color:#e8f6ff;font-size:10px;font-weight:800;cursor:pointer}
+.camPlaceholder button{min-height:36px;padding:6px 14px;border-radius:8px;border:1px solid #3888b0;background:#13384d;color:#eff8ff;font-size:11px;font-weight:800;cursor:pointer}
 /* Outside demo mode never show the simulated 3D room as if it were footage. */
 body.mvReal .camera3DScene,body.mvReal .cameraSceneLabel,body.mvReal .cameraTargetOff{display:none!important}
 

@@ -190,15 +190,27 @@
       { enableHighAccuracy: true, maximumAge: 2000, timeout: 15000 });
   }
   async function toggleCam() {
-    if (camStream) { camStream.getTracks().forEach(t => t.stop()); camStream = null; camOn = false; $("cam").textContent = "Camera status: off"; return; }
+    const camBtn = $("camBtn");
+    if (camStream) { camStream.getTracks().forEach(t => t.stop()); camStream = null; camOn = false; $("cam").textContent = "Camera status: off"; if (camBtn) camBtn.setAttribute("aria-pressed", "false"); log("Camera stopped"); return; }
     try { camStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: $("facing").value } , audio: false}); camOn = true;
-      camStream.getVideoTracks()[0].addEventListener("ended", () => { camOn = false; $("cam").textContent = "Camera status: disconnected"; record("camera_lost", "Camera track ended", "warn", null, !!offlineSince); });
-      $("cam").textContent = "Camera status: live (frames are NOT uploaded)"; }
-    catch (e) { camOn = false; $("cam").textContent = "Camera unavailable: " + (e && e.name === "NotAllowedError" ? "permission denied" : (e && e.name) || "error"); }
+      if (camBtn) camBtn.setAttribute("aria-pressed", "true");
+      camStream.getVideoTracks()[0].addEventListener("ended", () => { camOn = false; $("cam").textContent = "Camera status: disconnected"; if (camBtn) camBtn.setAttribute("aria-pressed", "false"); record("camera_lost", "Camera track ended", "warn", null, !!offlineSince); });
+      $("cam").textContent = "Camera status: live (frames are NOT uploaded)"; log("Camera active (" + $("facing").value + ")"); }
+    catch (e) { camOn = false; if (camBtn) camBtn.setAttribute("aria-pressed", "false"); const msg = "Camera unavailable: " + (e && e.name === "NotAllowedError" ? "permission denied" : (e && e.name) || "error"); $("cam").textContent = msg; log(msg); }
   }
   function start() {
+    const err = $("formError"); if (err) err.textContent = "";
     deviceId = $("deviceId").value.trim(); secret = $("secret").value.trim();
-    if (!/^[A-Za-z0-9][A-Za-z0-9_-]{2,31}$/.test(deviceId) || !/^[0-9a-f]{64}$/.test(secret)) { log("Enter the Device ID and the 64-character secret from the dashboard"); return; }
+    if (!/^[A-Za-z0-9][A-Za-z0-9_-]{2,31}$/.test(deviceId)) {
+      const msg = "Enter a valid Device ID (3–32 characters, letters/numbers/_/-).";
+      if (err) err.textContent = msg;
+      log(msg); $("deviceId").focus(); return;
+    }
+    if (!/^[0-9a-f]{64}$/.test(secret)) {
+      const msg = "Enter the 64-character hex Device Secret from Devices → ESP32 Device Provisioning.";
+      if (err) err.textContent = msg;
+      log(msg); $("secret").focus(); return;
+    }
     // Never persist the HMAC secret in localStorage or sessionStorage; store only the non-sensitive device ID.
     try {
       sessionStorage.setItem("defenx_device_id", deviceId);
@@ -217,6 +229,16 @@
       const savedId = sessionStorage.getItem("defenx_device_id");
       if (savedId) $("deviceId").value = savedId;
     } catch (_) {}
+    $("secretEye")?.addEventListener("click", () => {
+      const input = $("secret"), eye = $("secretEye");
+      if (!input || !eye) return;
+      const show = input.type === "password";
+      input.type = show ? "text" : "password";
+      eye.setAttribute("aria-label", show ? "Hide secret" : "Show secret");
+      eye.title = show ? "Hide secret" : "Show secret";
+      eye.textContent = show ? "◉" : "◌";
+      input.focus({ preventScroll: true });
+    });
     $("startBtn").addEventListener("click", start); $("stopBtn").addEventListener("click", stop); $("camBtn").addEventListener("click", toggleCam); loadQ(); renderQ();
   });
 })();

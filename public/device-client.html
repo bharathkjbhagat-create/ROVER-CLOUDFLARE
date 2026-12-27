@@ -1,20 +1,65 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>DEFENX Device Client</title><meta name="robots" content="noindex">
 <style>
-:root{--bg:#071018;--card:#0d1924;--line:#1e3444;--text:#e8f2f8;--muted:#7f9aaa;--accent:#22d3a6;--danger:#ff5b65;--warn:#f5b942}
-*{box-sizing:border-box}body{margin:0;padding:12px max(12px,env(safe-area-inset-right)) 24px;background:radial-gradient(circle at 20% 0,#10283a 0,#071018 40%);color:var(--text);font:14px Inter,Segoe UI,Arial,sans-serif}
-.card{background:linear-gradient(180deg,#0d1a26,#0a151f);border:1px solid var(--line);border-radius:12px;padding:12px;margin:0 auto 10px;max-width:560px}
-h1{font-size:16px;margin:0 0 8px;letter-spacing:.08em}input,select{width:100%;margin:4px 0 8px;padding:10px;background:#09131d;color:var(--text);border:1px solid var(--line);border-radius:8px;font-size:16px}
-button{background:#122536;border:1px solid #294354;color:var(--text);border-radius:8px;padding:10px 12px;font-weight:700;margin-right:6px}button:disabled{opacity:.5}
-.pill{display:inline-block;padding:3px 10px;border-radius:99px;border:1px solid var(--line);font-size:12px;font-weight:700}.ok{color:var(--accent);border-color:var(--accent)}.warn{color:var(--warn);border-color:var(--warn)}.bad{color:var(--danger);border-color:var(--danger)}
-.peer{padding:6px 0;border-bottom:1px solid var(--line);font-size:13px}pre{white-space:pre-wrap;font-size:11px;color:var(--muted);max-height:160px;overflow:auto;margin:0}small{color:var(--muted)}
+:root{color-scheme:dark;--bg:#090e14;--card:#101720;--panel:#151e29;--line:rgba(148,179,204,.16);--line2:rgba(148,179,204,.28);--text:#ebf1f6;--muted:#93a6b6;--accent:#14b8a6;--danger:#ef4444;--warn:#f59e0b}
+*{box-sizing:border-box}
+html,body{min-height:100%;margin:0;background:var(--bg);color:var(--text);font:14px/1.5 Inter,"Segoe UI",system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+.dcTopbar{position:sticky;top:0;z-index:20;display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:56px;padding:0 clamp(14px,3vw,24px);background:#0d141c;border-bottom:1px solid var(--line)}
+.dcBrand{font-weight:800;font-size:15px;letter-spacing:.1em;color:var(--text)}
+.dcBack{display:inline-flex;align-items:center;gap:6px;padding:7px 12px;border:1px solid var(--line2);border-radius:8px;background:var(--panel);color:var(--text);text-decoration:none;font-size:12px;font-weight:600}
+.dcBack:hover{border-color:var(--accent);color:#fff}
+.dcMain{max-width:620px;margin:0 auto;padding:18px 14px 36px;display:grid;gap:12px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px}
+.cardHead{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px;flex-wrap:wrap}
+h1{font-size:14px;font-weight:700;letter-spacing:.08em;margin:0;color:var(--text)}
+.dcHelp{display:block;margin:0 0 14px;color:var(--muted);font-size:12px;line-height:1.5}
+.dcField{display:block;margin:0 0 12px;font-size:12px;font-weight:600;color:#cbd5e1}
+.dcInputWrap{position:relative;margin-top:6px}
+input,select{width:100%;height:42px;padding:0 12px;background:#0a1017;color:var(--text);border:1px solid var(--line2);border-radius:8px;font-size:14px;font-family:inherit}
+input::placeholder{color:#6f8396}
+input:focus,select:focus{outline:2px solid var(--accent);outline-offset:1px;border-color:var(--accent)}
+.dcSecretInput{padding-right:44px}
+.dcEye{position:absolute;right:4px;top:4px;width:34px;height:34px;padding:0;margin:0;border:0;border-radius:6px;background:transparent;color:#93a6b6;cursor:pointer}
+.dcEye:hover{color:#fff;background:rgba(148,179,204,.12)}
+.dcError{min-height:18px;margin:0 0 10px;font-size:12px;font-weight:600;color:#fca5a5}
+.dcError:not(:empty){padding:8px 10px;border:1px solid rgba(239,68,68,.55);border-radius:8px;background:rgba(127,29,29,.28)}
+.dcActions{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+button{min-height:38px;padding:8px 14px;border-radius:8px;border:1px solid var(--line2);background:#192430;color:var(--text);font-size:12px;font-weight:700;font-family:inherit;cursor:pointer}
+button:hover:not(:disabled){border-color:var(--accent);background:#213040}
+button:disabled{opacity:.5;cursor:not-allowed}
+#startBtn{background:#0f766e;border-color:#14b8a6;color:#fff}
+#startBtn:hover:not(:disabled){background:#0d9488;border-color:#2dd4bf}
+#stopBtn{border-color:rgba(239,68,68,.45);color:#fca5a5}
+.pill{display:inline-flex;align-items:center;padding:4px 10px;border-radius:99px;border:1px solid var(--line2);font-size:11px;font-weight:700;letter-spacing:.05em;color:var(--muted);background:var(--panel)}
+.ok{color:#2dd4bf;border-color:rgba(20,184,166,.5);background:rgba(20,184,166,.12)}
+.warn{color:#fbbf24;border-color:rgba(245,158,11,.5);background:rgba(245,158,11,.12)}
+.bad{color:#fca5a5;border-color:rgba(239,68,68,.5);background:rgba(239,68,68,.12)}
+.dcStats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-bottom:12px}
+.dcStat{padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--panel)}
+.dcStat small{display:block;font-size:10px;font-weight:700;letter-spacing:.06em;color:var(--muted)}
+.dcStat b{display:block;margin-top:4px;font-size:13px;font-variant-numeric:tabular-nums;color:var(--text)}
+.dcCamRow{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.dcCamRow select{flex:1 1 160px;width:auto}
+.dcCamNote{display:block;margin-top:8px;color:var(--muted);font-size:12px}
+.peer{padding:8px 0;border-bottom:1px solid var(--line);font-size:13px}
+.peer:last-child{border-bottom:0}
+pre{white-space:pre-wrap;font:11px/1.5 ui-monospace,SFMono-Regular,Consolas,monospace;color:var(--muted);max-height:170px;overflow:auto;margin:0}
+small{color:var(--muted)}
+@media(max-width:480px){.dcStats{grid-template-columns:1fr}}
 </style></head><body>
-<div class="card"><h1>DEFENX DEVICE CLIENT</h1><small>Registers this phone as a real device. Create the device in the dashboard (Fleet panel) and paste its ID and one-time secret. The secret is kept in memory only and never written to browser storage.</small>
-<label>Device ID<input id="deviceId" autocomplete="off" autocapitalize="characters" placeholder="PHONE-01"></label>
-<label>Device secret<input id="secret" type="password" autocomplete="off" placeholder="64 hex characters"></label>
-<button id="startBtn">START</button><button id="stopBtn" disabled>STOP</button> <span id="state" class="pill">STOPPED</span></div>
-<div class="card"><small>GPS</small> <b id="gps">waiting…</b><br><small>Queued offline events</small> <b id="queued">0</b>
-<div style="margin-top:8px"><select id="facing"><option value="environment">Rear camera</option><option value="user">Front camera</option></select><button id="camBtn">TOGGLE CAMERA STATUS</button> <small id="cam">Camera status: off</small></div></div>
-<div class="card"><h1>OTHER DEVICES</h1><div id="peers"><small>—</small></div></div>
-<div class="card"><h1>LOG</h1><pre id="log"></pre></div>
-<script src="/fleet-protocol.js"></script><script src="/device-client.js"></script></body></html>
+<header class="dcTopbar">
+  <div class="dcBrand">DEFENX DEVICE CLIENT</div>
+  <a class="dcBack" href="/">← Back to Dashboard</a>
+</header>
+<main class="dcMain">
+<div class="card"><div class="cardHead"><h1>DEVICE CONNECTION</h1><span id="state" class="pill">STOPPED</span></div><small class="dcHelp">Registers this phone as a real device. Create the device in the dashboard (Devices → ESP32 Device Provisioning) and paste its ID and one-time secret. The secret is kept in memory only and never written to browser storage.</small>
+<label class="dcField" for="deviceId">Device ID<div class="dcInputWrap"><input id="deviceId" autocomplete="off" autocapitalize="characters" placeholder="PHONE-01"></div></label>
+<label class="dcField" for="secret">Device Secret<div class="dcInputWrap"><input id="secret" class="dcSecretInput" type="password" autocomplete="off" placeholder="64 hex characters"><button type="button" id="secretEye" class="dcEye" aria-label="Show secret" title="Show secret">◌</button></div></label>
+<div id="formError" class="dcError" role="alert" aria-live="polite"></div>
+<div class="dcActions"><button type="button" id="startBtn">START</button><button type="button" id="stopBtn" disabled>STOP</button></div></div>
+<div class="card"><div class="dcStats"><div class="dcStat"><small>GPS</small><b id="gps">waiting…</b></div><div class="dcStat"><small>QUEUED OFFLINE EVENTS</small><b id="queued">0</b></div></div>
+<div class="dcCamRow"><select id="facing" aria-label="Camera facing mode"><option value="environment">Rear camera</option><option value="user">Front camera</option></select><button type="button" id="camBtn" aria-pressed="false">TOGGLE CAMERA STATUS</button></div><small id="cam" class="dcCamNote">Camera status: off</small></div>
+<div class="card"><div class="cardHead"><h1>OTHER DEVICES</h1></div><div id="peers"><small>—</small></div></div>
+<div class="card"><div class="cardHead"><h1>LOG</h1></div><pre id="log"></pre></div>
+</main>
+<script src="/fleet-protocol.js"></script><script src="/device-client.js?v=20261227-day-03"></script></body></html>

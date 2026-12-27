@@ -201,7 +201,7 @@
     const register = $("button", { type: "button", textContent: "REGISTER DEVICE" });
     register.addEventListener("click", async () => {
       const deviceId = id.value.trim().toUpperCase();
-      if (!/^[A-Z0-9][A-Z0-9_-]{2,39}$/.test(deviceId)) { say("Use a valid device ID (3–40 letters, numbers, _ or -).", "bad"); return; }
+      if (!/^[A-Z0-9][A-Z0-9_-]{2,39}$/.test(deviceId)) { deviceSay("Use a valid device ID (3–40 letters, numbers, _ or -).", "bad"); return; }
       register.disabled = true;
       try {
         const { r, j } = await api("/api/fleet/devices", { method: "POST", body: JSON.stringify({ id: deviceId, name: name.value.trim() || deviceId, role: role.value }) });
@@ -220,7 +220,7 @@
     deviceAdmin.refresh = () => {
       list.replaceChildren();
       const devices = data && Array.isArray(data.devices) ? data.devices : [];
-      if (!devices.length) { list.appendChild($("small", { textContent: "No registered devices yet." })); return; }
+      if (!devices.length) { list.appendChild($("small", { textContent: "No ESP32 / fleet HMAC keys provisioned yet." })); return; }
       devices.forEach(d => {
         const item = $("div", { className: "fleetDev" });
         const details = $("span", { textContent: d.id + " · " + (d.role || "device") + " · " + (d.online ? "ONLINE" : "OFFLINE") + " · key v" + (d.key_version || 1) });

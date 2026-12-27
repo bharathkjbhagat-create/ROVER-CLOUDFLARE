@@ -3,7 +3,8 @@
  * zero-pill metadata, Plus Jakarta Sans + JetBrains Mono tabular numerals. */
 
 :root {
-  --bg-canvas: #0b1118;
+  color-scheme: dark;
+  --bg-canvas: #090e14;
   --bg-surface: #111923;
   --bg-subtle: #16202d;
   --border-hairline: #1e2b3b;
@@ -509,6 +510,19 @@ a:focus-visible {
   background: var(--bg-canvas);
   color: var(--text-secondary);
   font-size: 12px;
+  color-scheme: dark;
+}
+.file-input::file-selector-button {
+  background: #192430;
+  color: #ebf1f6;
+  border: 1px solid #2b3d52;
+  border-radius: 6px;
+  padding: 5px 10px;
+  margin-right: 10px;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
 }
 
 .enroll-actions {
@@ -718,14 +732,24 @@ a:focus-visible {
     padding: 16px;
   }
   .topbar {
-    padding: 0 16px;
-    gap: 16px;
+    padding: 0 12px;
+    gap: 10px;
+  }
+  .brand {
+    font-size: 14px;
   }
   .topnav {
+    gap: 0;
+    overflow: visible;
+    flex: 0 0 auto;
+    margin-left: auto;
+  }
+  .topnav a:not([href="/"]) {
     display: none;
   }
   .btn {
-    min-height: 44px;
+    min-height: 38px;
+    padding: 0 12px;
   }
   .unknown-alert-popup {
     top: auto;

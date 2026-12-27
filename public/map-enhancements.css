@@ -17,7 +17,9 @@
 .mapCard .leaflet-control-zoom{border:1px solid rgba(120,166,184,.45)!important;box-shadow:0 5px 16px rgba(0,0,0,.3)!important}
 .mapCard .leaflet-control-zoom a{background:#0c1c26!important;color:#d8e9ee!important;border-color:rgba(120,166,184,.24)!important}
 .mapCard .mapCompass,.mapCard .mapTargetHud,.mapCard .mapCoordsHud,.mapCard .mapPathLabel,.mapCard .mapToolRail{z-index:500!important}
-.mapCard .mapToolRail{top:12px!important;right:12px!important;bottom:auto!important}
+.mapCard .mapToolRail{left:auto!important;top:auto!important;right:12px!important;bottom:34px!important}
+.mapCard .mapCoordsHud{display:flex!important;flex-direction:column!important;gap:3px!important;line-height:1.25!important}
+.mapCard .mapCoordsHud span,.mapCard .mapCoordsHud b{line-height:1.25!important;margin-top:0!important}
 .mapCard.mapFullscreenFallback{position:fixed!important;inset:0!important;z-index:99999!important;width:100vw!important;height:100dvh!important;max-width:none!important;max-height:none!important;margin:0!important;border-radius:0!important;display:flex!important;flex-direction:column!important;background:#050c12!important;overflow:hidden!important}
 .mapCard.mapFullscreenFallback>.cardHeader{flex:0 0 auto!important}
 .mapCard.mapFullscreenFallback>.mapArea{flex:1 1 auto!important;width:100%!important;height:auto!important;min-height:0!important;max-height:none!important;border-radius:0!important}

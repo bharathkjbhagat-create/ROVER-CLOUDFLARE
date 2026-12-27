@@ -38,8 +38,9 @@
   const lab = (cb, text) => $("label", { className: "simChk" }, [cb, $("span", { textContent: text })]);
 
   mount.className = "card simLabCard"; mount.id = "simLabSection";
-  mount.append($("div", { className: "cardHeader" }, [$("b", { textContent: "SIMULATION LAB" }), $("span", { className: "simChips" }, [chipMode, chipNet])]), note,
-    $("div", { className: "simCanvasWrap" }, [canvas]), grid, msg,
+  const stageCol = $("div", { className: "simStageCol" }, [$("div", { className: "simCanvasWrap" }, [canvas]), msg, $("div", { className: "simRow" }, [lab(mapChk, "Show on live map"), lab(truthChk, "Show true obstacles (sim only)")])]);
+  const controlCol = $("div", { className: "simControlCol" }, [
+    grid,
     row("WORLD", [scenSel, speedSel, btn("reset", "RESET", "", () => resetSim(true))]),
     row("EXPLORE", [btn("start", "START EXPLORATION", "simPrimary", () => reply(sim.startExploration(), "Exploration started")), btn("pause", "PAUSE SIM", "", b => { paused = !paused; b.textContent = paused ? "RESUME SIM" : "PAUSE SIM"; b.setAttribute("aria-pressed", String(paused)); say(paused ? "Simulation clock paused (rover state unchanged)." : "Simulation clock running."); }), btn("stop", "STOP ROVER", "", () => reply(sim.stop(), "Rover stopped")), btn("resume", "RESUME AUTONOMY", "", () => reply(sim.resume(), "Autonomy resumed"))]),
     row("NETWORK", [btn("link", "GO OFFLINE", "", toggleLink), btn("offdemo", "15-MIN OFFLINE TEST", "", startOfflineDemo), cloudSel]),
@@ -47,8 +48,10 @@
       btn("rtb", "RETURN TO BASE", "simPrimary", () => reply(sim.requestRTB({ via: "cloud" }), "Return to base started")), btn("cancelrtb", "CANCEL RETURN", "", () => reply(sim.cancelRTB(), "Return cancelled"))]),
     row("FAULTS", [btn("gpsf", "DROP GPS", "", b => toggleFault("gps", b, "GPS dropout")), btn("frontf", "FRONT SENSOR FAULT", "", b => toggleFault("front", b, "Front sensor fault")), btn("block", "BLOCK ROUTE AHEAD", "", () => { const r = sim.blockAhead(3, 3); say(r.ok ? "Obstacle dropped ahead (" + r.cells + " cells). The rover must detect and avoid it." : "Could not place an obstacle here.", r.ok ? "ok" : "bad"); }),
       btn("estop", "E-STOP", "simDanger", () => reply(sim.estop(), "Emergency stop latched")), btn("estopr", "RESET E-STOP", "", () => reply(sim.resetEstop(), "E-stop cleared (rover idle)"))]),
-    $("div", { className: "simRow" }, [lab(mapChk, "Show on live map"), lab(truthChk, "Show true obstacles (sim only)")]),
-    $("div", { className: "simLogTitle", textContent: "ROVER EVENT JOURNAL  (✓ synced · … queued locally)" }), log);
+    $("div", { className: "simLogTitle", textContent: "ROVER EVENT JOURNAL  (✓ synced · … queued locally)" }), log
+  ]);
+  mount.append($("div", { className: "cardHeader" }, [$("b", { textContent: "SIMULATION LAB" }), $("span", { className: "simChips" }, [chipMode, chipNet])]), note,
+    $("div", { className: "simWorkspace" }, [stageCol, controlCol]));
 
   function say(t, kind) { msg.textContent = t; msg.dataset.k = kind || "info"; }
   function reply(res, okText) { if (res && res.ok) say(okText, "ok"); else say("Refused: " + why(res && res.reason), "bad"); refresh(true); return res; }
@@ -116,7 +119,10 @@
     offCtx.putImageData(img, 0, 0); ctx.imageSmoothingEnabled = false; ctx.drawImage(off, 0, 0, canvas.width, canvas.height);
     const sc = canvas.width / (sim.w * CELL), P = (x, y) => [x * sc, canvas.height - y * sc], s = sim.snapshot();
     // base + arrival radius
-    const bp = P(s.base.x, s.base.y); ctx.strokeStyle = "#22d3a6"; ctx.fillStyle = "rgba(34,211,166,.12)"; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(bp[0], bp[1], s.base.radius * sc, 0, 7); ctx.fill(); ctx.stroke(); ctx.fillStyle = "#22d3a6"; ctx.font = (11 * (window.devicePixelRatio || 1)) + "px sans-serif"; ctx.fillText("BASE", bp[0] - 14, bp[1] + 4);
+    const dpr = window.devicePixelRatio || 1;
+    const bp = P(s.base.x, s.base.y); ctx.strokeStyle = "#22d3a6"; ctx.fillStyle = "rgba(34,211,166,.12)"; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(bp[0], bp[1], s.base.radius * sc, 0, 7); ctx.fill(); ctx.stroke(); ctx.fillStyle = "#22d3a6"; ctx.font = "700 " + (10 * dpr) + "px sans-serif";
+    const bx = Math.min(canvas.width - 36 * dpr, bp[0] + s.base.radius * sc + 5 * dpr);
+    ctx.fillText("BASE", bx, Math.max(12 * dpr, bp[1] + 3 * dpr));
     // planned route
     if (s.path.length) { ctx.strokeStyle = "#4dc3ff"; ctx.lineWidth = 2; ctx.setLineDash([6, 4]); ctx.beginPath(); const p0 = P(s.est.x, s.est.y); ctx.moveTo(p0[0], p0[1]); s.path.forEach(c => { const p = P(c.x, c.y); ctx.lineTo(p[0], p[1]); }); ctx.stroke(); ctx.setLineDash([]); }
     // trail
