@@ -11,19 +11,22 @@
   min-width: 0 !important;
 }
 .brandWords {
-  display: grid !important;
-  grid-template-columns: minmax(0, 1fr) 34px;
-  grid-template-rows: auto auto;
-  align-items: center;
-  column-gap: 8px;
+  display: flex !important;
+  flex-direction: row !important;
+  align-items: center !important;
+  gap: 8px !important;
 }
-.brandWords > .brandName { grid-column: 1; grid-row: 1; }
-.brandWords > .brandSub { grid-column: 1; grid-row: 2; }
 .brandWords > #mobileMenuBtn {
-  grid-column: 2;
-  grid-row: 1 / span 2;
+  order: 0 !important;
+  flex: 0 0 34px !important;
   margin: 0 !important;
 }
+.brandWords > .brandName {
+  order: 1 !important;
+  position: relative !important;
+  z-index: 2 !important;
+}
+.brandWords > .brandSub { display: none !important; }
 .mobileMenuBtn {
   display: inline-flex !important;
   align-items: center;
