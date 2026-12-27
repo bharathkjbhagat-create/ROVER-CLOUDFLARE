@@ -16,6 +16,7 @@ class TabSessionGuardTests(unittest.TestCase):
         script = (PUBLIC / "tab-session-guard.js").read_text(encoding="utf-8")
         self.assertIn('sessionStorage.getItem("defenx_tab_auth")==="1"', script)
         self.assertIn('location.replace("/login.html?reason=tab-session")', script)
+        self.assertIn('fetch("/api/logout"', script)
 
     def test_successful_login_sets_marker_in_current_tab(self):
         html = (PUBLIC / "login.html").read_text(encoding="utf-8")
@@ -26,10 +27,9 @@ class TabSessionGuardTests(unittest.TestCase):
             html.index('window.location.replace("/index.html")'),
         )
 
-    def test_unauthorized_api_response_clears_tab_marker(self):
-        source = (PUBLIC / "app.js").read_text(encoding="utf-8")
-        self.assertIn('sessionStorage.removeItem("defenx_tab_auth")', source)
-        self.assertIn('location.replace("/login.html")', source)
+    def test_login_page_clears_tab_marker_before_authentication(self):
+        html = (PUBLIC / "login.html").read_text(encoding="utf-8")
+        self.assertIn('sessionStorage.removeItem("defenx_tab_auth")', html)
 
 
 if __name__ == "__main__":
