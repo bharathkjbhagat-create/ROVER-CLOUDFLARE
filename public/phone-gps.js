@@ -66,8 +66,8 @@ async function persistLoginLocation(fix){
  const now=Date.now();
  // Save the first usable fix, then refresh at most every 30 seconds or when
  // accuracy improves substantially. Failed requests remain eligible for retry.
- if(auditLocationBusy||(now-auditLocationLastSent<30000&&fix.accuracy>=auditLocationLastAccuracy*0.8))return;
- auditLocationBusy=true;auditLocationLastSent=now;auditLocationLastAccuracy=fix.accuracy;
+ if(auditLocationBusy||(auditLocationLastSent&&now-auditLocationLastSent<30000&&fix.accuracy>=auditLocationLastAccuracy*0.8))return;
+ auditLocationBusy=true;
  try{
   const response=await fetch("/api/login-location",{
    method:"POST",credentials:"same-origin",cache:"no-store",
@@ -79,11 +79,17 @@ async function persistLoginLocation(fix){
   });
   const result=await response.json().catch(()=>({}));
   if(response.ok&&result.saved){
+   auditLocationLastSent=Date.now();auditLocationLastAccuracy=fix.accuracy;
    set("gpsHeaderSub","LOGIN LOCATION SAVED • ±"+Math.round(fix.accuracy)+" m accuracy");
   }else if(response.status===401){
+   auditLocationLastSent=Date.now();auditLocationLastAccuracy=fix.accuracy;
    set("gpsHeaderSub","GPS LIVE • login session expired");
+  }else{
+   auditLocationLastSent=0;
+   set("gpsHeaderSub","GPS LIVE • retrying login location save…");
   }
  }catch(_){
+  auditLocationLastSent=0;
   // The next location fix retries without interrupting camera or GPS.
  }finally{
   auditLocationBusy=false;
