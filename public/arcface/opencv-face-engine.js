@@ -41,6 +41,9 @@ export class YuNetSFaceEngine {
     this.detCtx = null;
     this.detW = 0;
     this.detH = 0;
+    this.antispoof = null;
+    this.spoofCanvas = null;
+    this.spoofCtx = null;
   }
 
   async init(manifest) {
@@ -60,8 +63,66 @@ export class YuNetSFaceEngine {
     this.recognizer = cv.readNetFromONNX(this.cfg.recognizer.file);
     if (!this.detector || !this.recognizer) throw new Error('model_session_failed');
     this.version = manifest.version;
+    await this._initAntispoof();
     this._warmup();
     return this;
+  }
+
+  async _initAntispoof() {
+    const a = this.cfg.antispoof;
+    if (!a || !a.modelUrl || !a.sha256) return;
+    try {
+      const bytes = await verifiedFetch(a.modelUrl, { sha256: a.sha256 });
+      this.cv.FS_createDataFile('/', a.file || 'antispoof.onnx', bytes, true, false, false);
+      const net = this.cv.readNetFromONNX(a.file || 'antispoof.onnx');
+      if (net) this.antispoof = net;
+    } catch (_) {
+      this.antispoof = null;
+    }
+  }
+
+  antispoofScore(source, box, W, H) {
+    if (!this.antispoof || !this.cv || typeof OffscreenCanvas === 'undefined') return null;
+    const a = this.cfg.antispoof, S = a.inputSize || 80, scale = a.cropScale || 2.7;
+    const bw = Math.max(1, box[2] - box[0]), bh = Math.max(1, box[3] - box[1]);
+    const s = Math.max(1e-3, Math.min((H - 1) / bh, (W - 1) / bw, scale));
+    const nw = bw * s, nh = bh * s, cx = box[0] + bw / 2, cy = box[1] + bh / 2;
+    let x1 = cx - nw / 2, y1 = cy - nh / 2, x2 = cx + nw / 2, y2 = cy + nh / 2;
+    if (x1 < 0) { x2 -= x1; x1 = 0; }
+    if (y1 < 0) { y2 -= y1; y1 = 0; }
+    if (x2 > W - 1) { x1 -= x2 - W + 1; x2 = W - 1; }
+    if (y2 > H - 1) { y1 -= y2 - H + 1; y2 = H - 1; }
+    x1 = Math.max(0, Math.trunc(x1)); y1 = Math.max(0, Math.trunc(y1));
+    const cw = Math.max(1, Math.min(W - x1, Math.trunc(x2 - x1) + 1));
+    const ch = Math.max(1, Math.min(H - y1, Math.trunc(y2 - y1) + 1));
+    if (!this.spoofCanvas) {
+      this.spoofCanvas = new OffscreenCanvas(S, S);
+      this.spoofCtx = this.spoofCanvas.getContext('2d', { willReadFrequently: true });
+    }
+    this.spoofCtx.drawImage(source, x1, y1, cw, ch, 0, 0, S, S);
+    const cv = this.cv;
+    const rgba = cv.matFromImageData(this.spoofCtx.getImageData(0, 0, S, S));
+    const bgr = new cv.Mat();
+    let blob, output;
+    try {
+      cv.cvtColor(rgba, bgr, cv.COLOR_RGBA2BGR);
+      // Verified for MiniFASNetV2: 80x80 BGR, 0..255 raw scale, 3-class logits [print, live, replay].
+      blob = cv.blobFromImage(bgr, 1, new cv.Size(S, S), new cv.Scalar(0, 0, 0, 0), false, false);
+      this.antispoof.setInput(blob);
+      output = this.antispoof.forward();
+      const d = output.data32F;
+      if (!d || d.length !== 3) return null;
+      const v = [d[0], d[1], d[2]];
+      if (!v.every(Number.isFinite)) return null;
+      const max = Math.max(...v);
+      const ex = v.map((x) => Math.exp(x - max));
+      const sum = ex[0] + ex[1] + ex[2];
+      const liveIdx = typeof a.liveIndex === 'number' ? a.liveIndex : 1;
+      const p = sum > 0 ? ex[liveIdx] / sum : NaN;
+      return Number.isFinite(p) ? Math.min(1, Math.max(0, p)) : null;
+    } catch (_) {
+      return null;
+    } finally { rgba.delete(); bgr.delete(); blob?.delete(); output?.delete(); }
   }
 
   _warmup() {

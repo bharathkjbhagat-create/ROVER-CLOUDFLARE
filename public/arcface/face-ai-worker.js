@@ -1,16 +1,12 @@
-// Module worker: new Worker('/arcface/face-ai-worker.js', {type:'module'}). Keeps ALL model inference off the UI thread.
-//  in : {type:'init'}
-//       {type:'analyze', id, bitmap, opts:{embed, spoof, roi}}   live frame: detect (full frame or ROI) -> quality metrics -> (embed) -> (anti-spoof)
-//       {type:'embedImage', id, bitmap}                       enrollment photo: exactly one clear face -> embedding
-//  out: {type:'ready', provider, model, loadMs} | {type:'analysis', id, w, h, faces:[...], timing, provider}
-//       {type:'embedResult', id, status, embedding?, reasons?} | {type:'error', id?, message}
-import { FACE_CONFIG as C } from './face-model-config.js?v=20261206-sface-02';
-import { YuNetSFaceEngine } from './opencv-face-engine.js?v=20261208-facefix-02';
+// Module worker: off-thread YuNet detect -> PAD/digest -> (anti-spoof) -> quality -> (embed).
+import { FACE_CONFIG as C } from './face-model-config.js?v=20261227-pad-01';
+import { YuNetSFaceEngine } from './opencv-face-engine.js?v=20261227-pad-01';
 import { alignFace } from './face-alignment.js?v=20261206-sface-02';
 import { pixelMetrics, assessQuality } from './face-quality.js?v=20261206-sface-02';
 import { boxArea, sanitizeRoi, shiftDetections } from './face-preprocessing.js?v=20261206-sface-02';
+import { analyzeFrameSpoofSignals, computePatchDigest } from './face-pad-signals.js?v=20261227-pad-01';
 
-let engine, queue = Promise.resolve();
+let engine, queue = Promise.resolve(), padCanvas = null, padCtx = null;
 const shared = typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(112, 112) : null;
 const providerLabel = () => 'OpenCV.js/WASM';
 
@@ -23,7 +19,7 @@ async function init() {
   engine = await new YuNetSFaceEngine(C).init(manifest);
   postMessage({
     type: 'ready', provider: providerLabel(),
-    model: { name: 'sface', version: engine.version || 'sface-unversioned', dim: C.recognizer.embeddingDim, antispoof: false },
+    model: { name: 'sface', version: engine.version || 'sface-unversioned', dim: C.recognizer.embeddingDim, antispoof: !!engine.antispoof },
     loadMs: { totalMs: performance.now() - startedAt },
   });
 }
@@ -49,17 +45,29 @@ async function analyze(bitmap, opts) {
   const found = await detectFaces(bitmap, w, h, opts.roi);
   const faces = found.dets.sort((a, b) => boxArea(b.box) - boxArea(a.box));
   const t1 = performance.now();
-  let embedMs = 0, spoofMs = 0, embedded = 0;
+  let embedMs = 0, spoofMs = 0, embedded = 0, frameData = null;
+  if (faces.length && typeof OffscreenCanvas !== 'undefined') {
+    if (!padCanvas) { padCanvas = new OffscreenCanvas(w, h); padCtx = padCanvas.getContext('2d', { willReadFrequently: true }); }
+    if (padCanvas.width !== w || padCanvas.height !== h) { padCanvas.width = w; padCanvas.height = h; }
+    padCtx.drawImage(bitmap, 0, 0, w, h);
+    frameData = padCtx.getImageData(0, 0, w, h).data;
+  }
   const out = [], transfer = [];
   for (let i = 0; i < faces.length; i++) {
     const f = faces[i], rec = { box: f.box, kps: f.kps, score: f.score };
     if (i < C.frame.maxMetricFaces) {
+      if (frameData) {
+        const s0 = performance.now();
+        rec.pad = analyzeFrameSpoofSignals(frameData, w, h, f.box, { sensitivity: opts.antispoofSensitivity ?? C.liveness.antispoofSensitivity });
+        rec.digest = computePatchDigest(frameData, w, h, f.box);
+        if (opts.spoof && engine.antispoof) rec.spoof = engine.antispoofScore(bitmap, f.box, w, h);
+        spoofMs += performance.now() - s0;
+      }
       if (f.kps) {
         const crop = aligned(bitmap, f.kps);
         if (crop) {
           rec.metrics = pixelMetrics(pixels(crop));
-          // only good-quality crops are embedded: a blurred or profile face would just add noise to the vote
-          if (opts.embed && embedded < C.frame.maxEmbedPerFrame && assessQuality(rec, { w, h }, C.quality).clear) {
+          if (opts.embed && embedded < C.frame.maxEmbedPerFrame && assessQuality(rec, { w, h }, opts.quality || C.quality).clear) {
             const s = performance.now(); rec.embedding = await engine.embed(crop); embedMs += performance.now() - s; embedded++;
             transfer.push(rec.embedding.buffer);
           }

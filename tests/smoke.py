@@ -82,6 +82,7 @@ assert 'credentials:"same-origin"' in phone_gps_js
 assert 'cache:"no-store"' in phone_gps_js
 assert "latitude:fix.lat,longitude:fix.lon,accuracy_m:fix.accuracy" in phone_gps_js
 assert "if(response.ok&&result.saved)" in phone_gps_js
+assert "/api/gps" not in phone_gps_js  # Live coordinates use the authenticated WebSocket relay, never telemetry GPS DB ingest.
 assert "randomDemoPoint" in app_js
 assert '$("warningToggleBtn")?.addEventListener("click",toggleWarningDisplay)' in app_js
 assert "updateWarningControlUI({obstacle_cm:d.obstacle_cm,target:{detected}})" in app_js

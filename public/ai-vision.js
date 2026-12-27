@@ -163,8 +163,8 @@
     }
     for (const tr of objTracker.tracks) {
       const v = tr.data.verdict;
-      if (tr.key !== "person" || !v || !v.cue || now - tr.lastSeen > 3500) continue;
-      if (core.containment(box, tr.bbox) >= 0.6) return v.reasons[0] || "picture cue";
+      if (!v || !v.cue || now - tr.lastSeen > 3500) continue;
+      if (core.area(tr.bbox) > core.area(box) * 0.95 && core.containment(box, tr.bbox) >= 0.6) return v.reasons[0] || "picture cue";
     }
     return null;
   }
@@ -289,22 +289,25 @@
       const matchStatus = !f.spoof && f.identity === STATUS.RECOGNIZED ? "recognized" : f.identity === STATUS.UNKNOWN ? "unknown" : "unverified";
       syncFaces.push({ match_status: matchStatus,
         normalized_box: { x1: f.bbox[0] / d.width, y1: f.bbox[1] / d.height, x2: (f.bbox[0] + f.bbox[2]) / d.width, y2: (f.bbox[1] + f.bbox[3]) / d.height } });
-      const spoofed = f.identity === STATUS.SPOOF;
+      const spoofed = f.identity === STATUS.SPOOF || f.label === "SPOOF SUSPECTED";
       const color = spoofed ? COLORS[STATUS.SPOOF] : f.spoof ? COLORS[STATUS.PHOTO] : COLORS[f.identity] || COLORS[STATUS.UNVERIFIED];
-      const idLine = spoofed ? STATUS.SPOOF : f.spoof ? STATUS.PHOTO : (f.identity === STATUS.RECOGNIZED ? STATUS.RECOGNIZED + " • " + f.name : f.identity);
+      const idLine = f.label ? (f.label === "REAL PERSON VERIFIED" && f.name ? f.label + " • " + f.name : f.label) : (spoofed ? STATUS.SPOOF : f.spoof ? STATUS.PHOTO : (f.identity === STATUS.RECOGNIZED ? STATUS.RECOGNIZED + " • " + f.name : f.identity));
       const lines = [idLine];
+      if (f.event) {
+        try { window.dispatchEvent(new CustomEvent("defenx-detection-recorded", { detail: { trackId: f.id, label: f.label || idLine, status: f.identity, event: f.event, subject: f.label === "REAL PERSON VERIFIED" ? f.name : null, confidence: f.identityConfidence || 0, spoofRisk: f.spoofRisk || 0, signals: f.signals || null, reasons: f.reasons || [], live: !!f.live, mask: f.mask } })); } catch (_) {}
+      }
       if (!f.spoof && !spoofed && f.mask !== STATUS.NOT_CLEAR && f.identity !== STATUS.NOT_CLEAR && f.identity !== STATUS.AI_UNAVAILABLE && f.identity !== STATUS.CAMERA_ERROR) lines.push(f.mask);
       if (f.identity === STATUS.NOT_CLEAR && f.reasons && f.reasons.length) lines.push(f.reasons.slice(0, 2).join(", ").toUpperCase());
       else if (!f.live && !f.spoof && !spoofed && f.liveChallenge) lines.push("ACTION " + ((f.challengeStep || 0) + 1) + "/3: " + (pShort[f.liveChallenge] || "MOVE"));
       const [x, y] = box(f.bbox, color, f.identity !== STATUS.RECOGNIZED && f.identity !== STATUS.UNKNOWN);
       label(x, y, lines, color);
       const en = face() && face().enrolledCount ? face().enrolledCount() : 0;
-      if (en > 0 && !f.spoof && !spoofed && (f.identity === STATUS.UNKNOWN || (f.identity === STATUS.UNVERIFIED && !f.possible && (f.identityVotes || 0) >= 3))) {
+      if (en > 0 && !f.spoof && !spoofed && f.live && f.identity === STATUS.UNKNOWN) {
         window.dispatchEvent(new CustomEvent("defenx-face-unknown-alert", { detail: { trackId: f.id, bbox: f.bbox, confidence: f.identityConfidence, mask: f.mask, enrolledCount: en } }));
       }
       for (const category of f.alerts) {
         if (category === "spoof_suspected" && spoofed) {
-          offer({ category, trackId: "f" + f.id, live: false, confidence: 0.6, status: STATUS.SPOOF, subject: "SPOOF" });
+          offer({ category, trackId: "f" + f.id, live: false, confidence: Math.max(0.6, f.spoofRisk || 0.7), status: STATUS.SPOOF, subject: "SPOOF" });
           continue;
         }
         if (f.identity !== STATUS.UNKNOWN || !["unknown_person", "unknown_no_mask"].includes(category)) continue;
@@ -361,7 +364,7 @@
     }
 
     const f = face(), faceOn = !!(f && !faceBroken && f.active());
-    const objOn = !!model;
+    const objOn = !!model && !(window.DEFENX_FACE_SECURITY && window.DEFENX_FACE_SECURITY.getConfig && window.DEFENX_FACE_SECURITY.getConfig().object_classification_enabled === false);
     const faceFresh = token === null || token !== lastFaceToken || now - lastFaceWorkAt >= 1200;
     const objFresh = token === null || token !== lastObjToken || now - lastObjWorkAt >= 2500;
     if (!faceFresh && !objFresh) { stats.skippedFrames++; return schedule(180); }

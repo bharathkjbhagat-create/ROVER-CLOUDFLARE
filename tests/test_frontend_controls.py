@@ -243,6 +243,8 @@ class FrontendControlTests(unittest.TestCase):
         self.assertIn('fetch("/api/login-location"', phone_gps)  # Login audit persistence is separate from transient peer sync.
         self.assertIn('credentials:"same-origin"', phone_gps)
         self.assertIn('ws.send(JSON.stringify(active&&latest?{type:"phone_gps"', phone_gps)
+        self.assertIn("window.__defenxCanGps===false", phone_gps)
+        self.assertNotIn("/api/gps", phone_gps)
         self.assertIn('if(message.type==="phone_gps")', self.js)
         self.assertIn("window.DEFENX_PHONE_GPS_SYNC?.()", self.js)
         self.assertIn("def _handle_phone_gps_message", self.worker)

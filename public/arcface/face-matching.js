@@ -42,12 +42,21 @@ export function buildGallery(enrollments, version = null) {
 // One embedding against the gallery. Returns null for an empty gallery (a missing answer is never "unknown").
 // RECOGNIZED needs similarity >= match AND a lead of >= margin over the best *different* person.
 export function identify(embedding, gallery, T) {
-  if (!gallery || !gallery.length || !embedding) return null;
+  if (!gallery || !gallery.length || !embedding || embedding.length !== EMBEDDING_DIM) return null;
+  for (let i = 0; i < embedding.length; i++) if (!Number.isFinite(embedding[i])) return null;
   const rows = [];
   for (const g of gallery) {
-    let s = -Infinity;
-    for (const x of g.samples) { const c = cosine(embedding, x); if (c > s) s = c; }
-    if (Number.isFinite(s)) rows.push({ g, s });
+    let bestS = -Infinity, sumS = 0, n = 0;
+    for (const x of g.samples) {
+      const c = cosine(embedding, x);
+      if (Number.isFinite(c)) { if (c > bestS) bestS = c; sumS += c; n++; }
+    }
+    // Guard against one noisy enrollment outlier causing a false accept across multi-sample profiles.
+    if (n > 0) {
+      const meanS = sumS / n;
+      const s = n >= 2 ? Math.min(bestS, meanS + 0.16) : bestS;
+      rows.push({ g, s, best: bestS, mean: meanS });
+    }
   }
   if (!rows.length) return null;
   rows.sort((a, b) => b.s - a.s);

@@ -18,8 +18,9 @@ export const EVENT_ALERT = {
 // health: 'ok' | 'model_failure' | 'camera_failure'
 // quality: {clear, reasons}   temporal: {state: TEMPORAL.*, name, confidence, count, needed, possible}
 // liveness: {live, spoof, verdict, reasons}   mask: {state: 'MASK'|'NO_MASK'|'UNCLEAR'}
-export function decideFace({ health = 'ok', quality, temporal, liveness, mask }) {
-  const out = (state, event, extra = {}) => ({ state, event, name: null, confidence: 0, reasons: [], alerts: [], possible: null, ...extra });
+export function decideFace({ health = 'ok', quality, temporal, liveness, mask, recognitionEnabled = true }) {
+  const lbl = (s) => (s === FACE_STATE.RECOGNIZED ? 'REAL PERSON VERIFIED' : s === FACE_STATE.UNKNOWN ? 'UNKNOWN PERSON' : s === FACE_STATE.SPOOF ? 'SPOOF SUSPECTED' : 'VERIFICATION REQUIRED');
+  const out = (state, event, extra = {}) => ({ state, label: lbl(state), event, name: null, confidence: 0, reasons: [], alerts: [], possible: null, ...extra });
   // Case E: a failed model or camera must never be reported as an unknown person.
   if (health === 'model_failure') return out(FACE_STATE.AI_UNAVAILABLE, FACE_EVENT.MODEL_FAILURE, { reasons: ['face AI unavailable'] });
   if (health === 'camera_failure') return out(FACE_STATE.CAMERA_ERROR, FACE_EVENT.CAMERA_FAILURE, { reasons: ['camera error'] });
@@ -27,18 +28,19 @@ export function decideFace({ health = 'ok', quality, temporal, liveness, mask })
   if (liveness && liveness.spoof) return out(FACE_STATE.SPOOF, FACE_EVENT.SPOOF_SUSPECTED, { reasons: liveness.reasons || [], alerts: ['spoof_suspected'] });
   // Case C: unclear face
   if (!quality || !quality.clear) return out(FACE_STATE.NOT_CLEAR, FACE_EVENT.FACE_UNCLEAR, { reasons: (quality && quality.reasons) || ['not analysed'] });
+  if (!recognitionEnabled) return out(FACE_STATE.UNVERIFIED, null, { reasons: ['recognition disabled by admin'] });
   const t = temporal || { state: 'PENDING', count: 0, needed: 0 };
   if (t.state === 'PENDING') return out(FACE_STATE.UNVERIFIED, null, { possible: t.possible || null, reasons: ['matching face (' + (t.count || 0) + ' observations)'] });
   if (t.state === 'UNCERTAIN') return out(FACE_STATE.UNVERIFIED, FACE_EVENT.RECOGNITION_UNCERTAIN, { possible: t.possible || null, reasons: ['recognition uncertain'] });
   const live = !!(liveness && liveness.live);
   if (t.state === 'RECOGNIZED') {
     // Case A
-    if (!live) return out(FACE_STATE.UNVERIFIED, null, { possible: t.name, confidence: t.confidence, reasons: ['confirm live action'] });
+    if (!live) return out(FACE_STATE.UNVERIFIED, null, { possible: t.name, confidence: t.confidence, reasons: (liveness && liveness.reasons && liveness.reasons.length) ? liveness.reasons : ['confirm live action'] });
     return out(FACE_STATE.RECOGNIZED, FACE_EVENT.KNOWN_PERSON, { name: t.name, confidence: t.confidence });
   }
   if (t.state === 'UNKNOWN') {
     // Case B: needs a clear face, consistent observations (temporal) and a passed liveness requirement
-    if (!live) return out(FACE_STATE.UNVERIFIED, null, { confidence: t.confidence, reasons: ['confirm live action'] });
+    if (!live) return out(FACE_STATE.UNVERIFIED, null, { confidence: t.confidence, reasons: (liveness && liveness.reasons && liveness.reasons.length) ? liveness.reasons : ['confirm live action'] });
     const noMask = mask && mask.state === 'NO_MASK';
     return out(FACE_STATE.UNKNOWN, FACE_EVENT.UNKNOWN_PERSON, { confidence: t.confidence, alerts: [noMask ? 'unknown_no_mask' : 'unknown_person'] });
   }

@@ -336,6 +336,7 @@ app.config.update(
 DATABASE_URL = _config("DATABASE_URL")
 NEON_DIRECT_DATABASE_URL = _config("NEON_DIRECT_DATABASE_URL")
 ADMIN_USERNAME = str(_config("ADMIN_USERNAME", "ADMIN") or "ADMIN").strip().upper()
+ADMIN_DISPLAY_NAME = str(_config("ADMIN_DISPLAY_NAME", "Bharath K J") or "Bharath K J").strip() or "Bharath K J"
 ADMIN_PASSWORD = _config("ADMIN_PASSWORD")
 ADMIN_PASSWORD_HASH = _config("ADMIN_PASSWORD_HASH")
 ROVER_DEVICE_TOKEN = _config("ROVER_DEVICE_TOKEN", "").strip()
@@ -344,39 +345,51 @@ ROVER_CAMERA_STREAM_TYPE = _config("ROVER_CAMERA_STREAM_TYPE", "mjpeg").strip().
 LEGACY_AUTH_ENABLED = str(_config("LEGACY_AUTH_ENABLED", "0")).strip().lower() not in {"0", "false", "no", "off"}
 LEGACY_AUTH_URL = str(_config("LEGACY_AUTH_URL", "https://rover-ten-weld.vercel.app/api/login")).strip()
 
-KNOWN_FRIEND_USERNAMES = ("MAHANTESH", "DHANUSH", "MAMLESHWAR")
+KNOWN_FRIEND_USERNAMES = ("MAHANTESH", "DHANUSH", "MAMALESHWAR")
 
-FRIEND_ACCOUNTS = [
-    {
-        "username": "MAHANTESH",
-        "password": _config("FRIEND_MAHANTESH_PASSWORD"),
-        "password_hash": _config("FRIEND_MAHANTESH_PASSWORD_HASH"),
-        "display_name": "MAHANTESH",
-    },
-    {
-        "username": "DHANUSH",
-        "password": _config("FRIEND_DHANUSH_PASSWORD"),
-        "password_hash": _config("FRIEND_DHANUSH_PASSWORD_HASH"),
-        "display_name": "DHANUSH",
-    },
-    {
-        "username": "MAMLESHWAR",
-        "password": _config("FRIEND_MAMLESHWAR_PASSWORD", _config("FRIEND4_PASSWORD")),
-        "password_hash": _config("FRIEND_MAMLESHWAR_PASSWORD_HASH", _config("FRIEND4_PASSWORD_HASH")),
-        "display_name": "MAMLESHWAR",
-    },
-]
-FRIEND_ACCOUNTS = [x for x in FRIEND_ACCOUNTS if x.get("password_hash") or x.get("password")]
 
-# Approved IDs remain recognizable even if a Cloudflare password binding is temporarily missing.
-for _known_username in KNOWN_FRIEND_USERNAMES:
-    if _known_username not in {x["username"] for x in FRIEND_ACCOUNTS}:
-        FRIEND_ACCOUNTS.append({
-            "username": _known_username,
-            "password": None,
-            "password_hash": None,
-            "display_name": _known_username,
-        })
+def _build_friend_accounts():
+    accounts = [
+        {
+            "username": "MAHANTESH",
+            "password": _config("FRIEND_MAHANTESH_PASSWORD"),
+            "password_hash": _config("FRIEND_MAHANTESH_PASSWORD_HASH"),
+            "display_name": "MAHANTESH",
+        },
+        {
+            "username": "DHANUSH",
+            "password": _config("FRIEND_DHANUSH_PASSWORD"),
+            "password_hash": _config("FRIEND_DHANUSH_PASSWORD_HASH"),
+            "display_name": "DHANUSH",
+        },
+        {
+            "username": "MAMALESHWAR",
+            "password": (
+                _config("FRIEND_MAMALESHWAR_PASSWORD")
+                or _config("FRIEND_MAMLESHWAR_PASSWORD")
+                or _config("FRIEND4_PASSWORD")
+            ),
+            "password_hash": (
+                _config("FRIEND_MAMALESHWAR_PASSWORD_HASH")
+                or _config("FRIEND_MAMLESHWAR_PASSWORD_HASH")
+                or _config("FRIEND4_PASSWORD_HASH")
+            ),
+            "display_name": "MAMALESHWAR",
+        },
+    ]
+    accounts = [x for x in accounts if x.get("password_hash") or x.get("password")]
+    for _known_username in KNOWN_FRIEND_USERNAMES:
+        if _known_username not in {x["username"] for x in accounts}:
+            accounts.append({
+                "username": _known_username,
+                "password": None,
+                "password_hash": None,
+                "display_name": _known_username,
+            })
+    return accounts
+
+
+FRIEND_ACCOUNTS = _build_friend_accounts()
 
 
 # Shared login-alert storage for Vercel's serverless environment. Without a
@@ -713,6 +726,29 @@ def block_cross_origin_state_change():
         if origin and origin.rstrip("/") != f"{request.scheme}://{request.host}".rstrip("/"):
             return jsonify({"ok": False, "error": "Cross-origin request blocked"}), 403
 
+
+_PASSWORD_CHANGE_ALLOWED_PATHS = {
+    "/api/ping", "/api/health", "/api/health/database", "/api/login", "/api/logout",
+    "/api/me", "/api/bootstrap", "/api/profile", "/api/password/change",
+    "/api/device/telemetry", "/api/fleet/heartbeat", "/api/fleet/ws-ticket",
+    "/api/fleet/events/upload", "/api/fleet/commands/ack", "/api/live-sync",
+}
+
+
+@app.before_request
+def enforce_password_change_on_first_login():
+    if not request.path.startswith("/api/") or request.path in _PASSWORD_CHANGE_ALLOWED_PATHS:
+        return None
+    u = current_user()
+    if u and u.get("must_change_password"):
+        return jsonify({
+            "ok": False,
+            "error": "Password change required before accessing the dashboard.",
+            "code": "PASSWORD_CHANGE_REQUIRED",
+            "must_change_password": True,
+        }), 403
+    return None
+
 @app.after_request
 def security_headers(response):
     response.headers["X-Content-Type-Options"] = "nosniff"
@@ -802,6 +838,17 @@ CREATE TABLE IF NOT EXISTS face_enrollments (
  created_by TEXT NOT NULL,
  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+CREATE TABLE IF NOT EXISTS user_access_controls (
+ user_id UUID PRIMARY KEY,
+ can_camera BOOLEAN NOT NULL DEFAULT TRUE,
+ can_gps BOOLEAN NOT NULL DEFAULT TRUE,
+ can_devices BOOLEAN NOT NULL DEFAULT TRUE,
+ can_activity BOOLEAN NOT NULL DEFAULT TRUE,
+ must_change_password BOOLEAN NOT NULL DEFAULT FALSE,
+ disabled_until TIMESTAMPTZ,
+ password_origin TEXT NOT NULL DEFAULT 'existing',
+ updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
 CREATE TABLE IF NOT EXISTS device_loss_events (
  device_code TEXT PRIMARY KEY,
  lat DOUBLE PRECISION NOT NULL,
@@ -822,7 +869,7 @@ CREATE TABLE IF NOT EXISTS device_loss_events (
 
 def sync_worker_bindings(env):
     """Refresh module-level config after Cloudflare Worker bindings are attached."""
-    global CF_ENV, DATABASE_URL, NEON_DIRECT_DATABASE_URL, ADMIN_USERNAME, ADMIN_PASSWORD, ADMIN_PASSWORD_HASH, SESSION_SECRET_DEDICATED
+    global CF_ENV, DATABASE_URL, NEON_DIRECT_DATABASE_URL, ADMIN_USERNAME, ADMIN_DISPLAY_NAME, ADMIN_PASSWORD, ADMIN_PASSWORD_HASH, SESSION_SECRET_DEDICATED, FRIEND_ACCOUNTS
     CF_ENV = env
     # Worker bindings are attached at request time in Pyodide; read the
     # dedicated secret directly from this request's live environment object.
@@ -833,8 +880,10 @@ def sync_worker_bindings(env):
     DATABASE_URL = str(_config("DATABASE_URL", "") or "").strip()
     NEON_DIRECT_DATABASE_URL = str(_config("NEON_DIRECT_DATABASE_URL", "") or "").strip()
     ADMIN_USERNAME = str(_config("ADMIN_USERNAME", "ADMIN") or "ADMIN").strip().upper()
+    ADMIN_DISPLAY_NAME = str(_config("ADMIN_DISPLAY_NAME", "Bharath K J") or "Bharath K J").strip() or "Bharath K J"
     ADMIN_PASSWORD = str(_config("ADMIN_PASSWORD", "") or "")
     ADMIN_PASSWORD_HASH = str(_config("ADMIN_PASSWORD_HASH", "") or "")
+    FRIEND_ACCOUNTS = _build_friend_accounts()
 
 
 DB_INIT_ERROR_CLASS = None
@@ -1014,28 +1063,80 @@ def ensure_db():
                            WHERE UPPER(username)=UPPER(%s)
                              AND id NOT IN (
                                SELECT id FROM users WHERE UPPER(username)=UPPER(%s)
-                               ORDER BY (username=%s) DESC, created_at ASC, id ASC LIMIT 1
+                               ORDER BY (username=%s) DESC, (last_login_at IS NOT NULL) DESC, created_at ASC, id ASC LIMIT 1
                              )""",
                         (ADMIN_USERNAME, ADMIN_USERNAME, ADMIN_USERNAME),
                     )
                     stage = "normalize_admin_account"
                     cur.execute(
                         """UPDATE users SET username=%s,role='admin',enabled=TRUE,
-                           can_control=TRUE,can_manage_users=TRUE
+                           can_control=TRUE,can_manage_users=TRUE,
+                           display_name=CASE
+                             WHEN COALESCE(NULLIF(TRIM(display_name),''),'') IN ('','ADMIN','ROVER Administrator','Administrator')
+                             THEN %s ELSE display_name END
                            WHERE UPPER(username)=UPPER(%s)""",
-                        (ADMIN_USERNAME, ADMIN_USERNAME),
+                        (ADMIN_USERNAME, ADMIN_DISPLAY_NAME, ADMIN_USERNAME),
                     )
-                    # The production administrator authenticates against the
-                    # Worker ADMIN_PASSWORD / ADMIN_PASSWORD_HASH bindings and
-                    # receives an environment-signed session in worker.py. A
-                    # PostgreSQL admin row is not required for that auth path.
-                    # Do not generate a second password hash inside Pyodide or
-                    # create a DB credential that the Worker never authenticates.
+                    cur.execute(
+                        """INSERT INTO users
+                           (id,username,display_name,password_hash,role,enabled,can_control,can_manage_users)
+                           VALUES (%s,%s,%s,%s,'admin',TRUE,TRUE,TRUE)
+                           ON CONFLICT (username) DO NOTHING""",
+                        (str(uuid.uuid4()), ADMIN_USERNAME, ADMIN_DISPLAY_NAME, "disabled$" + uuid.uuid4().hex),
+                    )
+                    cur.execute(
+                        """INSERT INTO user_access_controls (user_id, password_origin)
+                           SELECT id, 'environment' FROM users WHERE UPPER(username)=UPPER(%s)
+                           ON CONFLICT (user_id) DO NOTHING""",
+                        (ADMIN_USERNAME,),
+                    )
+                    # Do not generate a second password hash inside Pyodide for ADMIN.
                     stage = "admin_environment_auth"
-                    # Ensure the three approved regular-user accounts exist without
-                    # overwriting any passwords already stored in PostgreSQL.
+
+                    # Non-destructively reconcile prior MAMLESHWAR typo into canonical
+                    # MAMALESHWAR while preserving existing UUID, password hash, and logs.
+                    stage = "reconcile_mamaleshwar"
+                    cur.execute(
+                        """SELECT id, username, display_name, password_hash, last_login_at
+                           FROM users
+                           WHERE UPPER(username) IN ('MAMALESHWAR', 'MAMLESHWAR')
+                           ORDER BY (last_login_at IS NOT NULL) DESC,
+                                    (password_hash NOT LIKE %s) DESC,
+                                    (UPPER(username)='MAMALESHWAR') DESC,
+                                    created_at ASC, id ASC""",
+                        ("disabled$%",),
+                    )
+                    mam_rows = cur.fetchall()
+                    if mam_rows:
+                        keeper = mam_rows[0]
+                        keeper_id = keeper["id"] if isinstance(keeper, dict) else keeper[0]
+                        keeper_uname = keeper["username"] if isinstance(keeper, dict) else keeper[1]
+                        keeper_dname = keeper["display_name"] if isinstance(keeper, dict) else keeper[2]
+                        for dup in mam_rows[1:]:
+                            dup_id = dup["id"] if isinstance(dup, dict) else dup[0]
+                            cur.execute("DELETE FROM user_access_controls WHERE user_id=%s", (dup_id,))
+                            cur.execute("DELETE FROM users WHERE id=%s", (dup_id,))
+                        if str(keeper_uname or "").upper() != "MAMALESHWAR" or str(keeper_dname or "").strip().upper() in {"", "MAMLESHWAR"}:
+                            new_dname = "MAMALESHWAR" if str(keeper_dname or "").strip().upper() in {"", "MAMLESHWAR", "MAMALESHWAR"} else keeper_dname
+                            cur.execute(
+                                "UPDATE users SET username='MAMALESHWAR', display_name=%s WHERE id=%s",
+                                (new_dname, keeper_id),
+                            )
+
+                    # Remove any duplicate standard user rows before ensuring all three exist.
                     for username in KNOWN_FRIEND_USERNAMES:
                         stage = "ensure_user_" + username.lower()
+                        cur.execute(
+                            """DELETE FROM users
+                               WHERE UPPER(username)=UPPER(%s)
+                                 AND id NOT IN (
+                                   SELECT id FROM users WHERE UPPER(username)=UPPER(%s)
+                                   ORDER BY (last_login_at IS NOT NULL) DESC,
+                                            (password_hash NOT LIKE %s) DESC,
+                                            (username=%s) DESC, created_at ASC, id ASC LIMIT 1
+                                 )""",
+                            (username, username, "disabled$%", username),
+                        )
                         cur.execute(
                             """INSERT INTO users
                                (id,username,display_name,password_hash,role,enabled,can_control,can_manage_users)
@@ -1048,7 +1149,15 @@ def ensure_db():
                                 "disabled$" + uuid.uuid4().hex,
                             ),
                         )
+                        cur.execute(
+                            """INSERT INTO user_access_controls (user_id, password_origin)
+                               SELECT id, CASE WHEN password_hash LIKE %s THEN 'unconfigured' ELSE 'existing' END
+                               FROM users WHERE UPPER(username)=UPPER(%s)
+                               ON CONFLICT (user_id) DO NOTHING""",
+                            ("disabled$%", username),
+                        )
                     stage = "remove_revoked_user_anirudh"
+                    cur.execute("DELETE FROM user_access_controls WHERE user_id IN (SELECT id FROM users WHERE UPPER(username)='ANIRUDH')")
                     cur.execute("DELETE FROM users WHERE UPPER(username)='ANIRUDH'")
                     stage = "find_default_device"
                     cur.execute("SELECT id FROM devices WHERE device_code=%s", ("ROVER-01",))
@@ -1088,6 +1197,124 @@ def fallback_user():
     data = session.get("fallback_user")
     return dict(data) if data else None
 
+def _iso_or_none(value):
+    if value is None:
+        return None
+    if isinstance(value, datetime):
+        dt = value if value.tzinfo else value.replace(tzinfo=timezone.utc)
+        return dt.isoformat()
+    return str(value)
+
+
+def _is_temporarily_disabled(row):
+    dt = _parse_iso_datetime(row.get("disabled_until"))
+    return bool(dt and dt > datetime.now(timezone.utc))
+
+
+def _build_public_user(row, include_admin_meta=False):
+    role = str(row.get("role") or "user").strip().lower()
+    is_admin = role == "admin"
+    username = str(row.get("username") or "").strip()
+    display_name = str(row.get("display_name") or (ADMIN_DISPLAY_NAME if is_admin else username) or username).strip()
+    disabled_until_dt = _parse_iso_datetime(row.get("disabled_until"))
+    temp_disabled = bool(disabled_until_dt and disabled_until_dt > datetime.now(timezone.utc))
+    data = {
+        "id": str(row.get("id") or ""),
+        "username": username,
+        "display_name": display_name,
+        "role": "admin" if is_admin else "user",
+        "enabled": bool(row.get("enabled", True)),
+        "disabled_until": disabled_until_dt.isoformat() if temp_disabled else None,
+        "temporarily_disabled": temp_disabled,
+        "can_control": True if is_admin else bool(row.get("can_control", True)),
+        "can_camera": True if is_admin else bool(row.get("can_camera", True)),
+        "can_gps": True if is_admin else bool(row.get("can_gps", True)),
+        "can_devices": True if is_admin else bool(row.get("can_devices", True)),
+        "can_activity": True if is_admin else bool(row.get("can_activity", True)),
+        "can_manage_users": True if is_admin else False,
+        "must_change_password": False if is_admin else bool(row.get("must_change_password", False)),
+        "created_at": _iso_or_none(row.get("created_at")),
+        "last_login_at": _iso_or_none(row.get("last_login_at")),
+    }
+    if include_admin_meta:
+        pw_hash = str(row.get("password_hash") or "")
+        data["password_configured"] = bool(is_admin or (pw_hash and not pw_hash.startswith("disabled$")))
+        data["password_origin"] = row.get("password_origin") or ("environment" if is_admin else "existing")
+        data["auth_version"] = int(row.get("auth_version") or 0)
+    return data
+
+
+_UNSET = object()
+
+
+def _upsert_user_access_controls(
+    cur,
+    user_id,
+    *,
+    can_camera=_UNSET,
+    can_gps=_UNSET,
+    can_devices=_UNSET,
+    can_activity=_UNSET,
+    must_change_password=_UNSET,
+    disabled_until=_UNSET,
+    password_origin=_UNSET,
+):
+    cur.execute(
+        """SELECT can_camera,can_gps,can_devices,can_activity,must_change_password,disabled_until,password_origin
+           FROM user_access_controls WHERE user_id=%s""",
+        (user_id,),
+    )
+    existing = cur.fetchone() or {}
+    val_camera = bool(existing.get("can_camera", True)) if can_camera is _UNSET else bool(can_camera)
+    val_gps = bool(existing.get("can_gps", True)) if can_gps is _UNSET else bool(can_gps)
+    val_devices = bool(existing.get("can_devices", True)) if can_devices is _UNSET else bool(can_devices)
+    val_activity = bool(existing.get("can_activity", True)) if can_activity is _UNSET else bool(can_activity)
+    val_mcp = bool(existing.get("must_change_password", False)) if must_change_password is _UNSET else bool(must_change_password)
+    val_du = existing.get("disabled_until") if disabled_until is _UNSET else disabled_until
+    val_origin = existing.get("password_origin", "existing") if password_origin is _UNSET else str(password_origin or "existing")
+    cur.execute(
+        """INSERT INTO user_access_controls
+           (user_id,can_camera,can_gps,can_devices,can_activity,must_change_password,disabled_until,password_origin,updated_at)
+           VALUES (%s,%s,%s,%s,%s,%s,%s,%s,NOW())
+           ON CONFLICT (user_id) DO UPDATE SET
+             can_camera=EXCLUDED.can_camera,
+             can_gps=EXCLUDED.can_gps,
+             can_devices=EXCLUDED.can_devices,
+             can_activity=EXCLUDED.can_activity,
+             must_change_password=EXCLUDED.must_change_password,
+             disabled_until=EXCLUDED.disabled_until,
+             password_origin=EXCLUDED.password_origin,
+             updated_at=NOW()""",
+        (user_id, val_camera, val_gps, val_devices, val_activity, val_mcp, val_du, val_origin),
+    )
+
+
+def _redact_telemetry_for_user(telemetry, user):
+    if not isinstance(telemetry, dict) or not isinstance(user, dict):
+        return telemetry
+    if user.get("role") == "admin":
+        return telemetry
+    redacted = dict(telemetry)
+    if not user.get("can_gps", True):
+        redacted["lat"] = None
+        redacted["lon"] = None
+        redacted["gps_fix"] = False
+        redacted["gps_sats"] = 0
+        redacted["gps_accuracy_m"] = None
+        redacted["gps_source"] = "RESTRICTED"
+        redacted["track"] = []
+        redacted["last_known_loss"] = None
+        if isinstance(redacted.get("target"), dict):
+            t = dict(redacted["target"])
+            t["lat"] = None
+            t["lon"] = None
+            redacted["target"] = t
+    if not user.get("can_camera", True):
+        redacted["camera"] = False
+        redacted["camera_source"] = "RESTRICTED"
+    return redacted
+
+
 def current_user():
     if hasattr(g, "_rover_user_loaded"):
         return g._rover_user
@@ -1097,16 +1324,21 @@ def current_user():
     cached = session.get("user_cache") or fallback_user()
     cached_name = str((cached or {}).get("username") or "").strip().upper()
     cached_role = str((cached or {}).get("role") or "").strip().lower()
-    approved_user = cached_name in KNOWN_FRIEND_USERNAMES and cached_role == "user"
     approved_admin = cached_role == "admin" and cached_name == ADMIN_USERNAME.upper()
-    if cached and (not (approved_admin or approved_user) or not bool(cached.get("enabled", True))):
+    if cached and (
+        cached_name == "ANIRUDH"
+        or cached_role not in {"admin", "user"}
+        or (cached_role == "admin" and not approved_admin)
+        or not bool(cached.get("enabled", True))
+        or _is_temporarily_disabled(cached)
+    ):
         session.clear()
         cached = None
 
     if cached and cached.get("username"):
-        user = dict(cached)
+        user = _build_public_user(cached)
         database_configured = bool(NEON_DIRECT_DATABASE_URL or DATABASE_URL or _cf_hyperdrive())
-        if cached_role == "user" and not database_configured:
+        if cached_role == "user" and (not database_configured or session.get("auth_source") != "database"):
             session.clear()
             user = None
         elif database_configured:
@@ -1116,6 +1348,7 @@ def current_user():
             if session.get("auth_source") in {"legacy", "environment"} and approved_admin:
                 pass
             elif session.get("auth_source") != "database":
+                session.clear()
                 user = None
             else:
                 try:
@@ -1126,24 +1359,30 @@ def current_user():
                         with get_db() as conn:
                             with conn.cursor(row_factory=_dict_row_factory()) as cur:
                                 cur.execute(
-                                    "SELECT id,username,display_name,role,enabled,can_control,can_manage_users,auth_version FROM users WHERE id=%s",
+                                    """SELECT u.id,u.username,u.display_name,u.role,u.enabled,u.can_control,u.can_manage_users,u.auth_version,
+                                              u.created_at,u.last_login_at,
+                                              COALESCE(c.can_camera,TRUE) AS can_camera,
+                                              COALESCE(c.can_gps,TRUE) AS can_gps,
+                                              COALESCE(c.can_devices,TRUE) AS can_devices,
+                                              COALESCE(c.can_activity,TRUE) AS can_activity,
+                                              COALESCE(c.must_change_password,FALSE) AS must_change_password,
+                                              c.disabled_until,
+                                              COALESCE(c.password_origin,'existing') AS password_origin
+                                       FROM users u LEFT JOIN user_access_controls c ON c.user_id = u.id
+                                       WHERE u.id=%s""",
                                     (str(cached.get("id") or ""),),
                                 )
                                 current = cur.fetchone()
                         if (not current or not current["enabled"]
+                                or _is_temporarily_disabled(current)
+                                or str(current["username"] or "").strip().upper() == "ANIRUDH"
                                 or str(current["role"] or "").strip().lower() not in {"admin", "user"}
                                 or (str(current["role"] or "").strip().lower() == "admin" and str(current["username"] or "").strip().upper() != ADMIN_USERNAME.upper())
-                                or (str(current["role"] or "").strip().lower() == "user" and str(current["username"] or "").strip().upper() not in KNOWN_FRIEND_USERNAMES)
                                 or int(current["auth_version"]) != int(session.get("auth_version", -1))):
                             session.clear()
                             user = None
                         else:
-                            user = {
-                                "id": str(current["id"]), "username": current["username"],
-                                "display_name": current["display_name"], "role": current["role"],
-                                "enabled": current["enabled"], "can_control": current["can_control"],
-                                "can_manage_users": current["can_manage_users"],
-                            }
+                            user = _build_public_user(current)
                             session["user_cache"] = user
                 except Exception:
                     mark_db_unavailable()
@@ -1254,14 +1493,58 @@ def require_control(fn):
         return fn(*args, **kwargs)
     return wrapper
 
+def require_camera(fn):
+    @wraps(fn)
+    def wrapper(*args, **kwargs):
+        u = current_user()
+        if not u:
+            return jsonify({"ok": False, "error": "Login required"}), 401
+        if u.get("role") != "admin" and not u.get("can_camera", True):
+            return jsonify({"ok": False, "error": "Camera access has been disabled by ADMIN"}), 403
+        return fn(*args, **kwargs)
+    return wrapper
+
+def require_gps(fn):
+    @wraps(fn)
+    def wrapper(*args, **kwargs):
+        u = current_user()
+        if not u:
+            return jsonify({"ok": False, "error": "Login required"}), 401
+        if u.get("role") != "admin" and not u.get("can_gps", True):
+            return jsonify({"ok": False, "error": "GPS access has been disabled by ADMIN"}), 403
+        return fn(*args, **kwargs)
+    return wrapper
+
+def require_devices(fn):
+    @wraps(fn)
+    def wrapper(*args, **kwargs):
+        u = current_user()
+        if not u:
+            return jsonify({"ok": False, "error": "Login required"}), 401
+        if u.get("role") != "admin" and not u.get("can_devices", True):
+            return jsonify({"ok": False, "error": "Device access has been disabled by ADMIN"}), 403
+        return fn(*args, **kwargs)
+    return wrapper
+
+def require_activity(fn):
+    @wraps(fn)
+    def wrapper(*args, **kwargs):
+        u = current_user()
+        if not u:
+            return jsonify({"ok": False, "error": "Login required"}), 401
+        if u.get("role") != "admin" and not u.get("can_activity", True):
+            return jsonify({"ok": False, "error": "Activity access has been disabled by ADMIN"}), 403
+        return fn(*args, **kwargs)
+    return wrapper
+
 def require_manage(fn):
     @wraps(fn)
     def wrapper(*args, **kwargs):
         u = current_user()
         if not u:
             return jsonify({"ok": False, "error": "Login required"}), 401
-        if u["role"] != "admin" and not u["can_manage_users"]:
-            return jsonify({"ok": False, "error": "User-management permission required"}), 403
+        if u["role"] != "admin":
+            return jsonify({"ok": False, "error": "Admin access required"}), 403
         return fn(*args, **kwargs)
     return wrapper
 
@@ -1347,7 +1630,8 @@ def secure_login():
 @app.get("/face-lab/")
 @app.get("/face-lab/index.html")
 def face_lab_page():
-    if not current_user():
+    u = current_user()
+    if not u:
         session.clear()
         response = redirect("/secure-login?ui=20261005", code=302)
         response.delete_cookie("rover_auth", path="/")
@@ -1355,6 +1639,8 @@ def face_lab_page():
         response.headers["Pragma"] = "no-cache"
         response.headers["Expires"] = "0"
         return response
+    if u.get("role") != "admin":
+        return jsonify({"ok": False, "error": "Admin access required"}), 403
     response = _asset_response("face-lab/index.html", "text/html; charset=utf-8")
     response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
     response.headers["Pragma"] = "no-cache"
@@ -1364,17 +1650,15 @@ def face_lab_page():
 _FACE_LAB_PROFILES = {}
 
 @app.get("/api/face-lab/enrollments")
+@require_admin
 def face_lab_list():
-    if not current_user():
-        return jsonify({"ok": False, "error": "Unauthorized"}), 401
     resp = jsonify({"ok": True, "enrollments": list(_FACE_LAB_PROFILES.values())})
     resp.headers["Cache-Control"] = "no-store"
     return resp
 
 @app.post("/api/face-lab/enrollments")
+@require_admin
 def face_lab_create():
-    if not current_user():
-        return jsonify({"ok": False, "error": "Unauthorized"}), 401
     body = request.get_json(silent=True) or {}
     name = str(body.get("name") or "").strip()[:60]
     if not name:
@@ -1414,9 +1698,8 @@ def face_lab_create():
     return jsonify({"ok": True, "id": pid, "updated": False})
 
 @app.delete("/api/face-lab/enrollments/<profile_id>")
+@require_admin
 def face_lab_delete(profile_id):
-    if not current_user():
-        return jsonify({"ok": False, "error": "Unauthorized"}), 401
     existed = _FACE_LAB_PROFILES.pop(str(profile_id), None) is not None
     return jsonify({"ok": True, "deleted": existed})
 
@@ -1440,6 +1723,10 @@ def logout_to_login():
     user = current_user()
     if user:
         audit("LOGOUT", "User logged out", user)
+        try:
+            write_shared_login_event(user, "User logged out", "LOGOUT")
+        except Exception:
+            pass
     session.clear()
     response = redirect("/login.html", code=302)
     response.delete_cookie(
@@ -1674,6 +1961,8 @@ def me():
 @require_login
 def bootstrap():
     u=current_user()
+    if u.get("must_change_password"):
+        return jsonify({"ok":True,"user":u,"password_change_required":True,"telemetry":None,"db_connected":db_available()})
     snapshot = read_shared_live_state(force=True)
     if snapshot:
         apply_shared_live_state(snapshot)
@@ -1686,6 +1975,7 @@ def bootstrap():
     if telemetry.get("last_known_loss") is None:
         persisted_loss=read_persistent_last_known_loss(str(telemetry.get("device_id") or "ROVER-01"))
         if persisted_loss: telemetry["last_known_loss"]=persisted_loss
+    telemetry = _redact_telemetry_for_user(telemetry, u)
     return jsonify({"ok":True,"user":u,"telemetry":telemetry,"db_connected":db_available()})
 
 def _signed_worker_legacy_user():
@@ -1798,29 +2088,32 @@ def login():
         if x
     }
     fast_user = _signed_worker_legacy_user()
-    # Only the configured administrator and the four explicitly approved
-    # rover users may authenticate. No other regular-user ID is accepted.
     approved_friend = next((name for name in KNOWN_FRIEND_USERNAMES if normalize_login_id(name) == login_key), None)
     is_admin_login = login_key in admin_login_ids
-    if not is_admin_login and not approved_friend:
+    is_revoked_anirudh = login_key == "ANIRUDH"
+    if is_revoked_anirudh or (not is_admin_login and not approved_friend and not database_configured):
         fast_user = None
         record_login_failure(ip)
+        try:
+            audit("LOGIN_FAILED", f"Rejected login attempt for {raw_username[:40]}", {"username": raw_username[:40] or "unknown", "display_name": None, "role": None})
+        except Exception:
+            pass
         return jsonify({"ok": False, "error": "Invalid login ID or password.", "field": "username"}), 401
 
-    # Admin aliases map to the configured admin; friend IDs remain canonical.
     if is_admin_login:
         username = ADMIN_USERNAME
         canonical_username = ADMIN_USERNAME
-    else:
+    elif approved_friend:
         username = approved_friend
         canonical_username = approved_friend
+    else:
+        username = raw_username.upper()
+        canonical_username = raw_username.upper()
     if fast_user and (
         str(fast_user.get("role") or "").lower() != "admin"
         or normalize_login_id(fast_user.get("username")) not in admin_login_ids
     ):
         fast_user = None
-    # Fast authentication path: configured Admin credentials are checked locally
-    # before touching PostgreSQL, so a slow database cannot hold sign-in hostage.
     admin_password_valid = bool(ADMIN_PASSWORD and _safe_equal(password, ADMIN_PASSWORD))
     if not admin_password_valid and ADMIN_PASSWORD_HASH:
         try:
@@ -1828,12 +2121,47 @@ def login():
         except Exception:
             admin_password_valid = False
     if is_admin_login and ADMIN_USERNAME and admin_password_valid:
-        # Environment-backed admin credentials remain a valid recovery path
-        # even when a configured Neon/Hyperdrive connection is temporarily down.
-        fast_user = {"id": "env-admin", "username": ADMIN_USERNAME or "ADMIN", "display_name": "ROVER Administrator",
-                     "role": "admin", "enabled": True, "can_control": True, "can_manage_users": True,
-                     "created_at": None, "last_login_at": None}
-
+        fast_user = {
+            "id": "env-admin",
+            "username": ADMIN_USERNAME or "ADMIN",
+            "display_name": ADMIN_DISPLAY_NAME,
+            "role": "admin",
+            "enabled": True,
+            "disabled_until": None,
+            "temporarily_disabled": False,
+            "can_control": True,
+            "can_camera": True,
+            "can_gps": True,
+            "can_devices": True,
+            "can_activity": True,
+            "can_manage_users": True,
+            "must_change_password": False,
+            "created_at": None,
+            "last_login_at": datetime.now(timezone.utc).isoformat(),
+        }
+        if db_available():
+            try:
+                ensure_db()
+                if db_available():
+                    with get_db() as conn:
+                        with conn.cursor(row_factory=_dict_row_factory()) as cur:
+                            cur.execute("SELECT id, display_name FROM users WHERE UPPER(username)=UPPER(%s) LIMIT 1", (ADMIN_USERNAME,))
+                            admin_row = cur.fetchone()
+                            if admin_row:
+                                fast_user["id"] = str(admin_row["id"])
+                                if admin_row.get("display_name"):
+                                    fast_user["display_name"] = admin_row["display_name"]
+                                cur.execute("UPDATE users SET last_login_at=NOW() WHERE id=%s", (admin_row["id"],))
+            except Exception:
+                pass
+    elif is_admin_login:
+        fast_user = None
+        record_login_failure(ip)
+        try:
+            audit("LOGIN_FAILED", "Invalid ADMIN login attempt", {"username": ADMIN_USERNAME or "ADMIN", "display_name": ADMIN_DISPLAY_NAME, "role": "admin"})
+        except Exception:
+            pass
+        return jsonify({"ok": False, "error": "Invalid login ID or password.", "field": "password"}), 401
 
     if fast_user:
         clear_login_failures(ip)
@@ -1844,19 +2172,13 @@ def login():
         session["auth_source"] = "legacy" if request.headers.get("X-DEFENX-LEGACY-USER") else "environment"
         session["dashboard_entry"] = True
         session["audit_session_id"] = str(uuid.uuid4())
-        # Do not block sign-in on a database audit write. Keep the event in the
-        # local/realtime login-alert path and let administrative persistence happen
-        # outside the critical authentication path.
-        # Authentication must never fail because audit/live-sync/database helpers are unavailable.
-        # The session is already established at this point; auxiliary logging is best-effort.
+        session["login_at_ms"] = int(time.time() * 1000)
         try:
             recent_action("LOGIN", "Successful login", fast_user)
             write_shared_login_event(fast_user, "Successful login", "LOGIN")
         except Exception as exc:
             print(f"DEFENX login audit skipped: {type(exc).__name__}")
         try:
-            # A configured binding is not proof that PostgreSQL is reachable.
-            # Report connected only after this isolate completed initialization.
             db_status = bool(_db_initialized and db_available())
         except Exception:
             db_status = False
@@ -1868,10 +2190,6 @@ def login():
         )
         return response
 
-    # Migration authentication is handled by the asynchronous Cloudflare
-    # Worker entrypoint before Flask/WSGI. Never call the legacy Fetch bridge
-    # from this synchronous handler: it can trigger Worker error 1101 / HTTP 500.
-    # Unknown credentials may require the database lookup.
     try:
         ensure_db()
         database_ready = db_available()
@@ -1881,15 +2199,31 @@ def login():
 
     if not database_ready:
         record_login_failure(ip)
+        try:
+            audit("LOGIN_FAILED", f"Failed login attempt for {canonical_username}", {"username": canonical_username, "display_name": None, "role": None})
+        except Exception:
+            pass
         return jsonify({
             "ok": False,
             "error": "Invalid login ID or password.",
-            "field": "password",
+            "field": "password" if approved_friend else "username",
         }), 401
 
     with get_db() as conn:
         with conn.cursor(row_factory=_dict_row_factory()) as cur:
-            cur.execute("SELECT * FROM users WHERE UPPER(username)=UPPER(%s) LIMIT 1", (canonical_username,))
+            cur.execute(
+                """SELECT u.*,
+                          COALESCE(c.can_camera,TRUE) AS can_camera,
+                          COALESCE(c.can_gps,TRUE) AS can_gps,
+                          COALESCE(c.can_devices,TRUE) AS can_devices,
+                          COALESCE(c.can_activity,TRUE) AS can_activity,
+                          COALESCE(c.must_change_password,FALSE) AS must_change_password,
+                          c.disabled_until,
+                          COALESCE(c.password_origin,'existing') AS password_origin
+                   FROM users u LEFT JOIN user_access_controls c ON c.user_id = u.id
+                   WHERE UPPER(u.username)=UPPER(%s) LIMIT 1""",
+                (canonical_username,),
+            )
             user = cur.fetchone()
 
             if not user:
@@ -1898,37 +2232,99 @@ def login():
                 except (TypeError, ValueError, AttributeError):
                     database_user_id = None
                 if database_user_id:
-                    cur.execute("SELECT * FROM users WHERE id=%s LIMIT 1", (database_user_id,))
+                    cur.execute(
+                        """SELECT u.*,
+                                  COALESCE(c.can_camera,TRUE) AS can_camera,
+                                  COALESCE(c.can_gps,TRUE) AS can_gps,
+                                  COALESCE(c.can_devices,TRUE) AS can_devices,
+                                  COALESCE(c.can_activity,TRUE) AS can_activity,
+                                  COALESCE(c.must_change_password,FALSE) AS must_change_password,
+                                  c.disabled_until,
+                                  COALESCE(c.password_origin,'existing') AS password_origin
+                           FROM users u LEFT JOIN user_access_controls c ON c.user_id = u.id
+                           WHERE u.id=%s LIMIT 1""",
+                        (database_user_id,),
+                    )
                     user = cur.fetchone()
                     if user:
                         canonical_username = str(user.get("username") or canonical_username)
                         username = canonical_username
                         login_key = normalize_login_id(username)
 
-            # Seed configured friend accounts only when their DB row does not
-            # exist. Once a row exists, its password hash is authoritative so an
-            # Admin reset persists.
+            active_friends = _build_friend_accounts()
             friend_config = next(
-                (friend for friend in FRIEND_ACCOUNTS if normalize_login_id(friend["username"]) == login_key or friend["username"] == canonical_username),
+                (friend for friend in active_friends if normalize_login_id(friend["username"]) == login_key or friend["username"] == canonical_username),
                 None,
             )
             if friend_config:
+                configured_hash = friend_config.get("password_hash")
+                configured_password = friend_config.get("password")
                 if user:
-                    if not user["enabled"] or not safe_check_password_hash(user["password_hash"], password):
-                        record_login_failure(ip)
-                        audit("LOGIN_FAILED", "Invalid login attempt")
-                        return jsonify({"ok": False, "error": "Invalid login ID or password.", "field": "password"}), 401
-                    cur.execute(
-                        """UPDATE users SET display_name=%s,role='user',
-                           last_login_at=NOW()
-                           WHERE id=%s""",
-                        (friend_config.get("display_name") or username, user["id"]),
+                    pw_hash = str(user.get("password_hash") or "")
+                    pw_origin = str(user.get("password_origin") or "").strip().lower()
+                    is_disabled_placeholder = pw_hash.startswith("disabled$")
+                    might_be_legacy_placeholder = (
+                        bool(configured_hash or configured_password)
+                        and not is_disabled_placeholder
+                        and user.get("last_login_at") is None
+                        and pw_origin not in {"env", "admin_reset", "user_changed"}
                     )
-                    cur.execute("SELECT * FROM users WHERE id=%s", (user["id"],))
+                    if might_be_legacy_placeholder:
+                        cur.execute(
+                            "SELECT 1 FROM audit_log WHERE UPPER(username)=UPPER(%s) AND action IN ('PASSWORD_RESET','PASSWORD_CHANGED','USER_CREATED') LIMIT 1",
+                            (canonical_username,),
+                        )
+                        if cur.fetchone():
+                            might_be_legacy_placeholder = False
+
+                    if is_disabled_placeholder or might_be_legacy_placeholder:
+                        if configured_hash:
+                            pw_ok = safe_check_password_hash(configured_hash, password)
+                            new_hash = configured_hash
+                        elif configured_password is not None:
+                            pw_ok = _safe_equal(password, configured_password)
+                            new_hash = generate_password_hash(password) if pw_ok else None
+                        else:
+                            pw_ok = False
+                            new_hash = None
+                        if not pw_ok:
+                            record_login_failure(ip)
+                            audit("LOGIN_FAILED", f"Invalid login attempt for {canonical_username}", user)
+                            return jsonify({"ok": False, "error": "Invalid login ID or password.", "field": "password"}), 401
+                        if not user["enabled"] or _is_temporarily_disabled(user):
+                            record_login_failure(ip)
+                            audit("LOGIN_FAILED", f"Blocked login to disabled account {canonical_username}", user)
+                            return jsonify({"ok": False, "error": "This account is currently disabled by ADMIN."}), 403
+                        cur.execute(
+                            "UPDATE users SET password_hash=%s, last_login_at=NOW() WHERE id=%s",
+                            (new_hash, user["id"]),
+                        )
+                        _upsert_user_access_controls(cur, user["id"], must_change_password=False, password_origin="env")
+                    else:
+                        if not safe_check_password_hash(pw_hash, password):
+                            record_login_failure(ip)
+                            audit("LOGIN_FAILED", f"Invalid login attempt for {canonical_username}", user)
+                            return jsonify({"ok": False, "error": "Invalid login ID or password.", "field": "password"}), 401
+                        if not user["enabled"] or _is_temporarily_disabled(user):
+                            record_login_failure(ip)
+                            audit("LOGIN_FAILED", f"Blocked login to disabled account {canonical_username}", user)
+                            return jsonify({"ok": False, "error": "This account is currently disabled by ADMIN."}), 403
+                        cur.execute("UPDATE users SET last_login_at=NOW() WHERE id=%s", (user["id"],))
+                    cur.execute(
+                        """SELECT u.*,
+                                  COALESCE(c.can_camera,TRUE) AS can_camera,
+                                  COALESCE(c.can_gps,TRUE) AS can_gps,
+                                  COALESCE(c.can_devices,TRUE) AS can_devices,
+                                  COALESCE(c.can_activity,TRUE) AS can_activity,
+                                  COALESCE(c.must_change_password,FALSE) AS must_change_password,
+                                  c.disabled_until,
+                                  COALESCE(c.password_origin,'existing') AS password_origin
+                           FROM users u LEFT JOIN user_access_controls c ON c.user_id = u.id
+                           WHERE u.id=%s""",
+                        (user["id"],),
+                    )
                     user = cur.fetchone()
                 else:
-                    configured_hash = friend_config.get("password_hash")
-                    configured_password = friend_config.get("password")
                     if configured_hash:
                         valid = safe_check_password_hash(configured_hash, password)
                         password_hash = configured_hash
@@ -1940,7 +2336,7 @@ def login():
                         password_hash = generate_password_hash(password) if valid else None
                     if not valid:
                         record_login_failure(ip)
-                        audit("LOGIN_FAILED", "Invalid login attempt")
+                        audit("LOGIN_FAILED", f"Invalid login attempt for {canonical_username}", {"username": canonical_username, "display_name": None, "role": "user"})
                         return jsonify({"ok": False, "error": "Invalid login ID or password.", "field": "password"}), 401
                     friend_id = str(uuid.uuid4())
                     cur.execute(
@@ -1954,19 +2350,49 @@ def login():
                             password_hash,
                         ),
                     )
-                    cur.execute("SELECT * FROM users WHERE id=%s", (friend_id,))
+                    _upsert_user_access_controls(cur, friend_id, must_change_password=False, password_origin="env")
+                    cur.execute(
+                        """SELECT u.*,
+                                  COALESCE(c.can_camera,TRUE) AS can_camera,
+                                  COALESCE(c.can_gps,TRUE) AS can_gps,
+                                  COALESCE(c.can_devices,TRUE) AS can_devices,
+                                  COALESCE(c.can_activity,TRUE) AS can_activity,
+                                  COALESCE(c.must_change_password,FALSE) AS must_change_password,
+                                  c.disabled_until,
+                                  COALESCE(c.password_origin,'env') AS password_origin
+                           FROM users u LEFT JOIN user_access_controls c ON c.user_id = u.id
+                           WHERE u.id=%s""",
+                        (friend_id,),
+                    )
                     user = cur.fetchone()
             elif not user:
                 record_login_failure(ip)
-                audit("LOGIN_FAILED", "Invalid login attempt")
+                audit("LOGIN_FAILED", f"Invalid login attempt for {raw_username[:40]}", {"username": raw_username[:40] or "unknown", "display_name": None, "role": None})
                 return jsonify({"ok": False, "error": "Invalid login ID or password.", "field": "username"}), 401
-            elif not user["enabled"] or not safe_check_password_hash(user["password_hash"], password):
+            elif str(user.get("username") or "").strip().upper() == "ANIRUDH" or not safe_check_password_hash(user["password_hash"], password):
                 record_login_failure(ip)
-                audit("LOGIN_FAILED", "Invalid login attempt")
+                audit("LOGIN_FAILED", f"Invalid login attempt for {canonical_username}", user)
                 return jsonify({"ok": False, "error": "Invalid login ID or password.", "field": "password"}), 401
+            elif not user["enabled"] or _is_temporarily_disabled(user):
+                record_login_failure(ip)
+                audit("LOGIN_FAILED", f"Blocked login to disabled account {canonical_username}", user)
+                return jsonify({"ok": False, "error": "This account is currently disabled by ADMIN."}), 403
             else:
                 cur.execute("UPDATE users SET last_login_at=NOW() WHERE id=%s", (user["id"],))
-                user = dict(user)
+                cur.execute(
+                    """SELECT u.*,
+                              COALESCE(c.can_camera,TRUE) AS can_camera,
+                              COALESCE(c.can_gps,TRUE) AS can_gps,
+                              COALESCE(c.can_devices,TRUE) AS can_devices,
+                              COALESCE(c.can_activity,TRUE) AS can_activity,
+                              COALESCE(c.must_change_password,FALSE) AS must_change_password,
+                              c.disabled_until,
+                              COALESCE(c.password_origin,'existing') AS password_origin
+                       FROM users u LEFT JOIN user_access_controls c ON c.user_id = u.id
+                       WHERE u.id=%s""",
+                    (user["id"],),
+                )
+                user = cur.fetchone() or dict(user)
 
     clear_login_failures(ip)
     session.clear()
@@ -1976,11 +2402,8 @@ def login():
     session["auth_version"] = int(user.get("auth_version", 0))
     session["dashboard_entry"] = True
     session["audit_session_id"] = str(uuid.uuid4())
-    public_user = {
-        "id": str(user["id"]), "username": user["username"], "display_name": user["display_name"],
-        "role": user["role"], "enabled": user["enabled"], "can_control": user["can_control"],
-        "can_manage_users": user["can_manage_users"]
-    }
+    session["login_at_ms"] = int(time.time() * 1000)
+    public_user = _build_public_user(user)
     session["user_cache"] = public_user
     # Database authentication is already complete; audit persistence is best-effort.
     try:
@@ -2006,11 +2429,13 @@ def logout():
     return response
 
 @app.post("/api/profile")
+@app.post("/api/password/change")
 @require_login
 def profile():
     u = current_user()
     data = request.get_json(silent=True) or {}
-    display_name = str(data.get("display_name", "")).strip()
+    display_name = str(data.get("display_name", u.get("display_name") or u["username"])).strip()
+    current_password = str(data.get("current_password", ""))
     new_password = str(data.get("new_password", ""))
     if not display_name:
         return jsonify({"ok": False, "error": "Display name is required"}), 400
@@ -2023,178 +2448,355 @@ def profile():
         u["display_name"] = display_name
         session["fallback_user"] = dict(u)
         session["user_cache"] = dict(u)
+        audit("PROFILE_UPDATED", "Profile updated", u)
         return jsonify({"ok": True, "user": u, "db_connected": False,
                         "warning": "Profile display name is session-only until the account database is available."})
 
+    if new_password and session.get("auth_source") in {"environment", "legacy"} and u.get("role") == "admin":
+        return jsonify({"ok": False, "error": "Primary ADMIN password is managed via Cloudflare Secrets. Display name can still be updated."}), 400
+
     with get_db() as conn:
-        with conn.cursor() as cur:
+        with conn.cursor(row_factory=_dict_row_factory()) as cur:
             if new_password:
-                cur.execute("UPDATE users SET display_name=%s,password_hash=%s,auth_version=auth_version+1 WHERE id=%s",
-                            (display_name, generate_password_hash(new_password), u["id"]))
+                cur.execute("SELECT password_hash FROM users WHERE id=%s", (u["id"],))
+                row = cur.fetchone()
+                if not row:
+                    return jsonify({"ok": False, "error": "Account not found in PostgreSQL."}), 404
+                if not current_password:
+                    return jsonify({"ok": False, "error": "Current password is required to set a new password."}), 400
+                if not safe_check_password_hash(row["password_hash"], current_password):
+                    return jsonify({"ok": False, "error": "Current password is incorrect."}), 403
+                if _safe_equal(current_password, new_password):
+                    return jsonify({"ok": False, "error": "New password must differ from your current or temporary password."}), 400
+                cur.execute(
+                    "UPDATE users SET display_name=%s,password_hash=%s,auth_version=auth_version+1 WHERE id=%s",
+                    (display_name, generate_password_hash(new_password), u["id"]),
+                )
+                _upsert_user_access_controls(
+                    cur, u["id"], must_change_password=False, password_origin="user_changed"
+                )
             else:
-                cur.execute("UPDATE users SET display_name=%s WHERE id=%s", (display_name, u["id"]))
-    public = {
-        "id": str(u["id"]), "username": u["username"], "display_name": display_name,
-        "role": u["role"], "enabled": u["enabled"], "can_control": u["can_control"],
-        "can_manage_users": u["can_manage_users"]
-    }
-    session["user_cache"] = public
+                if u.get("role") == "admin":
+                    cur.execute("UPDATE users SET display_name=%s WHERE UPPER(username)=UPPER(%s)", (display_name, u["username"]))
+                else:
+                    cur.execute("UPDATE users SET display_name=%s WHERE id=%s", (display_name, u["id"]))
+
+    public = dict(u)
+    public["display_name"] = display_name
     if new_password:
+        public["must_change_password"] = False
         session["auth_version"] = int(session.get("auth_version", 0)) + 1
-    audit("PROFILE_UPDATED", "Profile updated", u)
+    session["user_cache"] = public
+    if session.get("fallback_user"):
+        session["fallback_user"] = dict(public)
+    audit("PASSWORD_CHANGED" if new_password else "PROFILE_UPDATED",
+          f"Changed password ({u['username']})" if new_password else "Profile updated", public)
     return jsonify({"ok": True, "user": public, "db_connected": True})
 
 @app.get("/api/users")
-@require_manage
+@require_admin
 def users():
-    # Initialize the schema and preserve every existing regular-user account.
     ensure_db()
     if not db_available():
         rows = []
         for username, user in runtime_users.items():
-            rows.append(dict(user))
-        # Keep the approved account IDs visible to the administrator during a
-        # database outage. These are clearly marked as placeholders and cannot be
-        # edited/reset until PostgreSQL is restored.
+            rows.append(_build_public_user(user, include_admin_meta=True))
         known_names = {str(row.get("username", "")).upper() for row in rows}
         for username in KNOWN_FRIEND_USERNAMES:
             if username not in known_names:
                 rows.append({
                     "id": "pending-db-" + username.lower(),
                     "username": username, "display_name": username, "role": "user",
-                    "enabled": True, "can_control": True, "can_manage_users": False,
+                    "enabled": True, "disabled_until": None, "temporarily_disabled": False,
+                    "can_control": True, "can_camera": True, "can_gps": True,
+                    "can_devices": True, "can_activity": True, "can_manage_users": False,
+                    "must_change_password": False, "password_configured": False,
                     "created_at": None, "last_login_at": None, "database_pending": True,
                 })
         if ADMIN_USERNAME:
             rows.insert(0, {
-                "id": "env-admin", "username": ADMIN_USERNAME, "display_name": "ROVER Administrator",
-                "role": "admin", "enabled": True, "can_control": True, "can_manage_users": True,
-                "created_at": None, "last_login_at": None
+                "id": "env-admin", "username": ADMIN_USERNAME, "display_name": ADMIN_DISPLAY_NAME,
+                "role": "admin", "enabled": True, "disabled_until": None, "temporarily_disabled": False,
+                "can_control": True, "can_camera": True, "can_gps": True,
+                "can_devices": True, "can_activity": True, "can_manage_users": True,
+                "must_change_password": False, "password_configured": True,
+                "created_at": None, "last_login_at": None,
             })
         return jsonify({"ok": True, "users": rows, "db_connected": False,
                         "db_diagnostics": database_diagnostics(),
                         "warning": "PostgreSQL is unavailable. Approved account IDs are shown as placeholders; password resets and changes are disabled until the database reconnects."})
+
     with get_db() as conn:
         with conn.cursor(row_factory=_dict_row_factory()) as cur:
             cur.execute("SELECT UPPER(username) AS username FROM users")
             present = {str(row["username"]).upper() for row in cur.fetchall()}
             for username in KNOWN_FRIEND_USERNAMES:
                 if username not in present:
+                    uid = str(uuid.uuid4())
                     cur.execute(
                         """INSERT INTO users
                            (id,username,display_name,password_hash,role,enabled,can_control,can_manage_users)
                            VALUES (%s,%s,%s,%s,'user',TRUE,TRUE,FALSE)
                            ON CONFLICT (username) DO NOTHING""",
-                        (str(uuid.uuid4()), username, username,
-                         generate_password_hash(uuid.uuid4().hex + uuid.uuid4().hex)),
+                        (uid, username, username, "disabled$" + uuid.uuid4().hex),
                     )
+                    cur.execute(
+                        """INSERT INTO user_access_controls (user_id, password_origin)
+                           SELECT id, 'unconfigured' FROM users WHERE UPPER(username)=UPPER(%s)
+                           ON CONFLICT (user_id) DO NOTHING""",
+                        (username,),
+                    )
+            cur.execute("DELETE FROM user_access_controls WHERE user_id IN (SELECT id FROM users WHERE UPPER(username)='ANIRUDH')")
             cur.execute("DELETE FROM users WHERE UPPER(username)='ANIRUDH'")
-            cur.execute("""SELECT id,username,display_name,role,enabled,can_control,can_manage_users,created_at,last_login_at
-                           FROM users ORDER BY created_at DESC""")
+            cur.execute(
+                """SELECT u.id,u.username,u.display_name,u.role,u.enabled,u.can_control,u.can_manage_users,
+                          u.auth_version,u.created_at,u.last_login_at,u.password_hash,
+                          COALESCE(c.can_camera,TRUE) AS can_camera,
+                          COALESCE(c.can_gps,TRUE) AS can_gps,
+                          COALESCE(c.can_devices,TRUE) AS can_devices,
+                          COALESCE(c.can_activity,TRUE) AS can_activity,
+                          COALESCE(c.must_change_password,FALSE) AS must_change_password,
+                          c.disabled_until,
+                          COALESCE(c.password_origin,'existing') AS password_origin
+                   FROM users u LEFT JOIN user_access_controls c ON c.user_id = u.id
+                   ORDER BY (u.role='admin') DESC, u.created_at ASC"""
+            )
             rows = cur.fetchall()
-    return jsonify({"ok": True, "users": [dict(x, id=str(x["id"])) for x in rows], "db_connected": True})
+
+    shared_logins, _ = read_shared_login_events(limit=250, since=None)
+    latest_by_user = {}
+    for ev in shared_logins:
+        if str(ev.get("action") or "").upper() == "LOGIN":
+            uname = str(ev.get("username") or "").upper()
+            stamp = _parse_iso_datetime(ev.get("created_at"))
+            if uname and stamp and (uname not in latest_by_user or stamp > latest_by_user[uname]):
+                latest_by_user[uname] = stamp
+    active_ws = _realtime_call("active_user_sessions") or {}
+    active_counts = active_ws.get("counts", {}) if isinstance(active_ws, dict) else {}
+
+    out = []
+    for row in rows:
+        item = _build_public_user(row, include_admin_meta=True)
+        uname = item["username"].upper()
+        do_stamp = latest_by_user.get(uname)
+        db_stamp = _parse_iso_datetime(item.get("last_login_at"))
+        if do_stamp and (db_stamp is None or do_stamp > db_stamp):
+            item["last_login_at"] = do_stamp.isoformat()
+        item["active_sessions"] = int(active_counts.get(uname, 0) or 0)
+        out.append(item)
+    return jsonify({"ok": True, "users": out, "db_connected": True})
 
 @app.post("/api/users")
-@require_manage
+@require_admin
 def create_user():
     ensure_db()
     if not db_available():
-        return jsonify({"ok": False, "error": "Connect PostgreSQL (DATABASE_URL) to add friend accounts."}), 503
+        return jsonify({"ok": False, "error": "Connect PostgreSQL (DATABASE_URL) to add operator accounts."}), 503
     actor = current_user()
     data = request.get_json(silent=True) or {}
-    username = str(data.get("username", "")).strip()
+    username = str(data.get("username", "")).strip().upper()
     display_name = str(data.get("display_name", "")).strip() or username
     password = str(data.get("password", ""))
     role = str(data.get("role", "user")).lower()
-    can_control = True if role == "admin" else bool(data.get("can_control", True))
-    can_manage_users = bool(data.get("can_manage_users"))
+    if username == "ANIRUDH":
+        return jsonify({"ok": False, "error": "This account identifier is blocked"}), 400
     if len(username) < 3 or len(password) < 10:
         return jsonify({"ok": False, "error": "Login ID needs 3+ characters and password needs 10+ characters"}), 400
-    if role not in {"user", "admin"}:
-        return jsonify({"ok": False, "error": "Invalid role"}), 400
-    if actor["role"] != "admin" and role == "admin":
-        return jsonify({"ok": False, "error": "Only an admin can create another admin"}), 403
+    if role != "user":
+        return jsonify({"ok": False, "error": "ADMIN is the sole administrator account; created accounts use the standard user role"}), 400
+    can_control = bool(data.get("can_control", True))
+    can_camera = bool(data.get("can_camera", True))
+    can_gps = bool(data.get("can_gps", True))
+    can_devices = bool(data.get("can_devices", True))
+    can_activity = bool(data.get("can_activity", True))
+    must_change_password = bool(data.get("must_change_password", True))
+    new_id = str(uuid.uuid4())
     try:
         with get_db() as conn:
             with conn.cursor() as cur:
-                cur.execute("""INSERT INTO users
-                (id,username,display_name,password_hash,role,enabled,can_control,can_manage_users)
-                VALUES (%s,%s,%s,%s,%s,TRUE,%s,%s)""",
-                (str(uuid.uuid4()), username, display_name, generate_password_hash(password), role, can_control, can_manage_users))
-        audit("USER_CREATED", f"Created {username}", actor)
-        return jsonify({"ok": True})
+                cur.execute(
+                    """INSERT INTO users
+                       (id,username,display_name,password_hash,role,enabled,can_control,can_manage_users)
+                       VALUES (%s,%s,%s,%s,'user',TRUE,%s,FALSE)""",
+                    (new_id, username, display_name, generate_password_hash(password), can_control),
+                )
+                _upsert_user_access_controls(
+                    cur, new_id,
+                    can_camera=can_camera, can_gps=can_gps,
+                    can_devices=can_devices, can_activity=can_activity,
+                    must_change_password=must_change_password,
+                    password_origin="admin_reset" if must_change_password else "existing",
+                )
+        audit("USER_CREATED", f"Created user {username} ({display_name})", actor)
+        return jsonify({"ok": True, "id": new_id})
     except Exception:
         return jsonify({"ok": False, "error": "Login ID already exists or could not be created"}), 400
 
 @app.patch("/api/users/<user_id>")
-@require_manage
+@require_admin
 def update_user(user_id):
     ensure_db()
     actor = current_user()
     if not db_available():
-        target = next((u for u in runtime_users.values() if str(u["id"]) == str(user_id)), None)
-        if not target:
-            return jsonify({"ok": False, "error": "User not found"}), 404
-        data = request.get_json(silent=True) or {}
-        if "role" in data:
-            new_role = str(data.get("role", target.get("role", "user"))).lower()
-            if new_role not in {"user", "admin"}:
-                return jsonify({"ok": False, "error": "Invalid role"}), 400
-            if actor["role"] != "admin" and new_role == "admin":
-                return jsonify({"ok": False, "error": "Only an admin can promote to admin"}), 403
-            target["role"] = new_role
-        if "display_name" in data:
-            target["display_name"] = str(data.get("display_name", "")).strip() or target["display_name"]
-        if "enabled" in data:
-            if str(target["id"]) == str(actor["id"]) and not bool(data["enabled"]):
-                return jsonify({"ok": False, "error": "You cannot disable your own account"}), 400
-            target["enabled"] = bool(data["enabled"])
-        if target.get("role") == "admin":
-            target["can_control"] = True
-        elif "can_control" in data:
-            target["can_control"] = bool(data["can_control"])
-        if "can_manage_users" in data:
-            target["can_manage_users"] = bool(data["can_manage_users"])
-        audit("USER_UPDATED", f"Updated {target['username']}", actor)
-        return jsonify({"ok": True, "db_connected": False,
-                        "warning": "User changes are active for the running application instance."})
+        return jsonify({"ok": False, "error": "PostgreSQL is unavailable. User changes were not saved."}), 503
     data = request.get_json(silent=True) or {}
     with get_db() as conn:
         with conn.cursor(row_factory=_dict_row_factory()) as cur:
-            cur.execute("SELECT * FROM users WHERE id=%s", (user_id,))
+            cur.execute(
+                """SELECT u.*,
+                          COALESCE(c.can_camera,TRUE) AS can_camera,
+                          COALESCE(c.can_gps,TRUE) AS can_gps,
+                          COALESCE(c.can_devices,TRUE) AS can_devices,
+                          COALESCE(c.can_activity,TRUE) AS can_activity,
+                          COALESCE(c.must_change_password,FALSE) AS must_change_password,
+                          c.disabled_until,
+                          COALESCE(c.password_origin,'existing') AS password_origin
+                   FROM users u LEFT JOIN user_access_controls c ON c.user_id = u.id
+                   WHERE u.id::text=%s OR UPPER(u.username)=UPPER(%s)
+                   ORDER BY CASE WHEN u.id::text=%s THEN 0 ELSE 1 END LIMIT 1""",
+                (str(user_id), str(user_id), str(user_id)),
+            )
             target = cur.fetchone()
             if not target:
                 return jsonify({"ok": False, "error": "User not found"}), 404
-            role = str(data.get("role", target["role"])).lower()
-            if role not in {"user", "admin"}:
-                return jsonify({"ok": False, "error": "Invalid role"}), 400
-            if actor["role"] != "admin" and role == "admin":
-                return jsonify({"ok": False, "error": "Only an admin can promote to admin"}), 403
+            role = str(target["role"]).lower()
+            if "role" in data and str(data.get("role")).lower() != role:
+                return jsonify({"ok": False, "error": "ADMIN is the sole administrator role and cannot be changed or duplicated"}), 400
             display_name = str(data.get("display_name", target["display_name"])).strip() or target["display_name"]
-            enabled = bool(data.get("enabled", target["enabled"]))
+            enabled = True if role == "admin" else bool(data.get("enabled", target["enabled"]))
+            if role == "admin" and "enabled" in data and not bool(data["enabled"]):
+                return jsonify({"ok": False, "error": "You cannot disable the ADMIN account"}), 400
             can_control = True if role == "admin" else bool(data.get("can_control", target.get("can_control", True)))
-            can_manage_users = bool(data.get("can_manage_users", target["can_manage_users"]))
-            if str(target["id"]) == str(actor["id"]) and not enabled:
-                return jsonify({"ok": False, "error": "You cannot disable your own account"}), 400
-            cur.execute("""UPDATE users SET display_name=%s,role=%s,enabled=%s,can_control=%s,can_manage_users=%s,
-                           auth_version=auth_version+1
-                           WHERE id=%s""",
-                        (display_name, role, enabled, can_control, can_manage_users, user_id))
-    audit("USER_UPDATED", f"Updated {target['username']}", actor)
+            can_camera = True if role == "admin" else bool(data.get("can_camera", target.get("can_camera", True)))
+            can_gps = True if role == "admin" else bool(data.get("can_gps", target.get("can_gps", True)))
+            can_devices = True if role == "admin" else bool(data.get("can_devices", target.get("can_devices", True)))
+            can_activity = True if role == "admin" else bool(data.get("can_activity", target.get("can_activity", True)))
+            disabled_until = _UNSET
+            if "disable_minutes" in data:
+                try:
+                    mins = int(data.get("disable_minutes") or 0)
+                except (TypeError, ValueError):
+                    return jsonify({"ok": False, "error": "Invalid disable_minutes value"}), 400
+                if role == "admin" and mins > 0:
+                    return jsonify({"ok": False, "error": "Cannot temporarily disable ADMIN"}), 400
+                disabled_until = (datetime.now(timezone.utc) + timedelta(minutes=mins)) if mins > 0 else None
+            elif "disabled_until" in data:
+                raw_du = data.get("disabled_until")
+                if raw_du in (None, ""):
+                    disabled_until = None
+                else:
+                    parsed_du = _parse_iso_datetime(raw_du)
+                    if not parsed_du:
+                        return jsonify({"ok": False, "error": "Invalid disabled_until timestamp"}), 400
+                    if role == "admin":
+                        return jsonify({"ok": False, "error": "Cannot temporarily disable ADMIN"}), 400
+                    disabled_until = parsed_du
+
+            deactivating = (not enabled) or (
+                disabled_until is not _UNSET and disabled_until is not None and disabled_until > datetime.now(timezone.utc)
+            )
+            cur.execute(
+                """UPDATE users SET display_name=%s,enabled=%s,can_control=%s,can_manage_users=%s,
+                          auth_version=auth_version + %s
+                   WHERE id=%s""",
+                (display_name, enabled, can_control, role == "admin", 1 if deactivating else 0, target["id"]),
+            )
+            _upsert_user_access_controls(
+                cur, target["id"],
+                can_camera=can_camera, can_gps=can_gps,
+                can_devices=can_devices, can_activity=can_activity,
+                disabled_until=disabled_until,
+            )
+            cur.execute(
+                """SELECT u.*,
+                          COALESCE(c.can_camera,TRUE) AS can_camera,
+                          COALESCE(c.can_gps,TRUE) AS can_gps,
+                          COALESCE(c.can_devices,TRUE) AS can_devices,
+                          COALESCE(c.can_activity,TRUE) AS can_activity,
+                          COALESCE(c.must_change_password,FALSE) AS must_change_password,
+                          c.disabled_until,
+                          COALESCE(c.password_origin,'existing') AS password_origin
+                   FROM users u LEFT JOIN user_access_controls c ON c.user_id = u.id
+                   WHERE u.id=%s""",
+                (target["id"],),
+            )
+            updated_row = cur.fetchone()
+    updated_user = _build_public_user(updated_row, include_admin_meta=True)
+    if deactivating:
+        _realtime_call("revoke_user", str(target["id"]), str(target["username"]).upper(), int(time.time() * 1000))
+    else:
+        _realtime_call("push_user_permissions", str(target["id"]), str(target["username"]).upper(), updated_user)
+    summary = (
+        f"Updated {target['username']} (enabled={enabled}, cam={can_camera}, gps={can_gps}, "
+        f"ctrl={can_control}, dev={can_devices}, act={can_activity}"
+        + (f", disabled_until={updated_user.get('disabled_until')}" if updated_user.get("temporarily_disabled") else "")
+        + ")"
+    )
+    audit("PERMISSION_UPDATED" if not deactivating else "USER_DISABLED", summary, actor)
+    return jsonify({"ok": True, "user": updated_user})
+
+@app.delete("/api/users/<user_id>")
+@require_admin
+def delete_user(user_id):
+    ensure_db()
+    actor = current_user()
+    if not db_available():
+        return jsonify({"ok": False, "error": "PostgreSQL is unavailable. User was not deleted."}), 503
+    with get_db() as conn:
+        with conn.cursor(row_factory=_dict_row_factory()) as cur:
+            cur.execute(
+                """SELECT id,username,role FROM users
+                   WHERE id::text=%s OR UPPER(username)=UPPER(%s)
+                   ORDER BY CASE WHEN id::text=%s THEN 0 ELSE 1 END LIMIT 1""",
+                (str(user_id), str(user_id), str(user_id)),
+            )
+            target = cur.fetchone()
+            if not target:
+                return jsonify({"ok": False, "error": "User not found"}), 404
+            if str(target["role"]).lower() == "admin" or str(target["id"]) == str(actor["id"]):
+                return jsonify({"ok": False, "error": "The ADMIN account cannot be deleted"}), 400
+            cur.execute("DELETE FROM user_access_controls WHERE user_id=%s", (target["id"],))
+            cur.execute("DELETE FROM users WHERE id=%s", (target["id"],))
+    _realtime_call("revoke_user", str(target["id"]), str(target["username"]).upper(), int(time.time() * 1000))
+    audit("USER_DELETED", f"Deleted account {target['username']} (id {target['id']})", actor)
     return jsonify({"ok": True})
+
+@app.post("/api/users/<user_id>/revoke-session")
+@require_admin
+def revoke_user_session(user_id):
+    ensure_db()
+    actor = current_user()
+    if not db_available():
+        return jsonify({"ok": False, "error": "PostgreSQL is unavailable."}), 503
+    with get_db() as conn:
+        with conn.cursor(row_factory=_dict_row_factory()) as cur:
+            cur.execute(
+                """SELECT id,username,role FROM users
+                   WHERE id::text=%s OR UPPER(username)=UPPER(%s)
+                   ORDER BY CASE WHEN id::text=%s THEN 0 ELSE 1 END LIMIT 1""",
+                (str(user_id), str(user_id), str(user_id)),
+            )
+            target = cur.fetchone()
+            if not target:
+                return jsonify({"ok": False, "error": "User not found"}), 404
+            if str(target["username"]).upper() == str(actor["username"]).upper():
+                return jsonify({"ok": False, "error": "Use Sign Out to end your own active admin session"}), 400
+            cur.execute("UPDATE users SET auth_version=auth_version+1 WHERE id=%s", (target["id"],))
+    _realtime_call("revoke_user", str(target["id"]), str(target["username"]).upper(), int(time.time() * 1000))
+    audit("SESSION_REVOKED", f"Revoked active sessions for {target['username']}", actor)
+    return jsonify({"ok": True, "username": target["username"]})
 
 @app.post("/api/users/<user_id>/reset-password")
 @require_admin
 def reset_password(user_id):
     data = request.get_json(silent=True) or {}
     password = str(data.get("password", ""))
+    must_change = bool(data.get("must_change_password", data.get("temporary", True)))
     if len(password) < 10:
         return jsonify({"ok": False, "error": "Password must be at least 10 characters"}), 400
     actor = current_user()
     ensure_db()
 
-    # Password changes must be durable. Never report success for an in-memory
-    # update that would disappear when the Worker isolate is recycled.
     if not db_available():
         return jsonify({
             "ok": False,
@@ -2206,9 +2808,6 @@ def reset_password(user_id):
         password_hash = generate_password_hash(password)
         with get_db() as conn:
             with conn.cursor(row_factory=_dict_row_factory()) as cur:
-                # Admin UI normally supplies the database UUID. The username
-                # fallback also supports older cached rows and avoids confusing
-                # a stale UI identifier with a missing database account.
                 cur.execute(
                     """SELECT id,username FROM users
                        WHERE id::text=%s OR UPPER(username)=UPPER(%s)
@@ -2224,8 +2823,18 @@ def reset_password(user_id):
                     "UPDATE users SET password_hash=%s,auth_version=auth_version+1 WHERE id=%s",
                     (password_hash, target["id"]),
                 )
-        audit("PASSWORD_RESET", f"Reset password for {target['username']}", actor)
-        return jsonify({"ok": True, "db_connected": True})
+                _upsert_user_access_controls(
+                    cur, target["id"],
+                    must_change_password=must_change,
+                    password_origin="admin_reset",
+                )
+        _realtime_call("revoke_user", str(target["id"]), str(target["username"]).upper(), int(time.time() * 1000))
+        audit(
+            "PASSWORD_RESET",
+            f"Reset {'temporary ' if must_change else ''}password for {target['username']}",
+            actor,
+        )
+        return jsonify({"ok": True, "db_connected": True, "must_change_password": must_change})
     except Exception as exc:
         mark_db_unavailable()
         print(f"DEFENX password reset persistence failed: {type(exc).__name__}")
@@ -2401,7 +3010,7 @@ def login_events():
     return jsonify(result)
 
 @app.get("/api/devices")
-@require_login
+@require_devices
 def devices():
     if not db_available():
         return jsonify({"ok": True, "devices": [
@@ -2415,7 +3024,7 @@ def devices():
     return jsonify({"ok":True,"devices":[dict(x,id=str(x["id"])) for x in rows],"db_connected":True})
 
 @app.post("/api/devices")
-@require_manage
+@require_admin
 def create_device():
     actor=current_user()
     data=request.get_json(silent=True) or {}
@@ -2456,8 +3065,88 @@ def activity():
     audit(action, details[:500], u)
     return jsonify({"ok": True})
 
+_USER_VISIBLE_ACTIVITY_ACTIONS = (
+    "LOGIN", "LOGOUT", "PASSWORD_CHANGED", "PROFILE_UPDATED",
+    "COMMAND", "MODE_CHANGE", "MAP_LAYER", "MAP_SATELLITE",
+    "MAP_CENTER", "MAP_FIT", "CAMERA_RECORD", "NIGHT_MODE",
+    "PERSON_DETECTED", "PERSON_CLEARED", "DETECTION_ALERT",
+    "FLEET_COMMAND", "FLEET_COMMAND_REFUSED",
+)
+
+@app.get("/api/activity/recent")
+@require_activity
+def recent_user_activity():
+    u = current_user()
+    try:
+        limit = min(max(int(request.args.get("limit", "40")), 1), 200)
+    except ValueError:
+        limit = 40
+    is_admin = u.get("role") == "admin"
+    rows = []
+    warning = None
+    if db_available():
+        try:
+            with get_db() as conn:
+                with conn.cursor(row_factory=_dict_row_factory()) as cur:
+                    if is_admin:
+                        cur.execute(
+                            """SELECT id,username,display_name,role,action,details,created_at
+                               FROM audit_log
+                               ORDER BY created_at DESC LIMIT %s""",
+                            (limit,),
+                        )
+                    else:
+                        cur.execute(
+                            """SELECT id,username,display_name,role,action,details,created_at
+                               FROM audit_log
+                               WHERE UPPER(username)=UPPER(%s)
+                                 AND action = ANY(%s)
+                               ORDER BY created_at DESC LIMIT %s""",
+                            (u["username"], list(_USER_VISIBLE_ACTIVITY_ACTIONS), limit),
+                        )
+                    rows = [dict(x, id=int(x["id"])) for x in cur.fetchall()]
+        except Exception:
+            mark_db_unavailable()
+            warning = "Database temporarily unavailable."
+    with lock:
+        local_items = list(recent_actions[:limit * 2])
+    shared_rows, _ = read_shared_login_events(limit=limit, since=None)
+    uname_upper = str(u.get("username") or "").upper()
+    seen = {
+        f'{x.get("action")}|{x.get("created_at")}|{x.get("details")}'
+        for x in rows
+    }
+    for src in (local_items + shared_rows):
+        src_uname = str(src.get("username") or "").upper()
+        src_action = str(src.get("action") or "").upper()
+        if not is_admin:
+            if src_uname != uname_upper or src_action not in _USER_VISIBLE_ACTIVITY_ACTIONS:
+                continue
+        key = f'{src_action}|{src.get("created_at")}|{src.get("details")}'
+        if key in seen:
+            continue
+        seen.add(key)
+        rows.append({
+            "id": src.get("id"),
+            "username": src.get("username"),
+            "display_name": src.get("display_name"),
+            "role": src.get("role"),
+            "action": src_action,
+            "details": src.get("details"),
+            "created_at": _iso_or_none(src.get("created_at")),
+        })
+    for row in rows:
+        row["created_at"] = _iso_or_none(row.get("created_at"))
+        row.pop("ip_address", None)
+        row.pop("user_agent", None)
+    rows.sort(key=lambda x: str(x.get("created_at", "")), reverse=True)
+    res = {"ok": True, "logs": rows[:limit]}
+    if warning:
+        res["warning"] = warning
+    return jsonify(res)
+
 @app.post("/api/detection-events")
-@require_login
+@require_camera
 def detection_event():
     """Record a generic, operator-reviewable person-presence transition.
     No frame, face template, identity, location, or biometric data is accepted.
@@ -2507,6 +3196,7 @@ ALERT_STATUSES = {
     "UNKNOWN PERSON", "FACE RECOGNIZED", "NO MASK", "MASK DETECTED",
     "LIVE VEHICLE", "REAL-WORLD OBJECT", "LIVE HUMAN",
     "SPOOF SUSPECTED", "AI UNAVAILABLE", "CAMERA ERROR",
+    "REAL PERSON VERIFIED", "VERIFICATION REQUIRED",
 }
 
 def _biometric_json(payload, status=200):
@@ -3323,7 +4013,7 @@ def _clean_alert_text(value, limit=80):
     return " ".join(str(value or "").split())[:limit]
 
 @app.post("/api/detection-alerts")
-@require_login
+@require_camera
 def detection_alert_create():
     """Record an alert produced by a live camera detection.
 
@@ -3424,6 +4114,321 @@ def detection_alert_list():
         alerts.append(item)
     return _biometric_json({"ok": True, "persistent": persistent, "alerts": alerts})
 
+
+# ---------------------------------------------------------------------------
+# Hardened face-security configuration (ADMIN only to modify) & detection history
+# with false-positive / false-negative review. No raw images or embeddings.
+# ---------------------------------------------------------------------------
+CANONICAL_DETECTION_LABELS = (
+    "REAL PERSON VERIFIED",
+    "UNKNOWN PERSON",
+    "SPOOF SUSPECTED",
+    "VERIFICATION REQUIRED",
+)
+VALID_REVIEW_STATUSES = ("pending", "confirmed_true", "false_positive", "false_negative")
+VALID_LIVENESS_POLICIES = ("challenge", "strict")
+DEFAULT_FACE_SECURITY_CONFIG = {
+    "recognition_threshold": 0.40,
+    "unknown_threshold": 0.25,
+    "match_margin": 0.07,
+    "liveness_sensitivity": 0.65,
+    "antispoof_sensitivity": 0.65,
+    "verification_timeout_ms": 20000,
+    "liveness_policy": "challenge",
+    "recognition_enabled": True,
+    "liveness_enabled": True,
+    "antispoof_enabled": True,
+    "object_classification_enabled": True,
+    "updated_at": None,
+    "updated_by": None,
+}
+_LOCAL_FACE_SECURITY_CONFIG = dict(DEFAULT_FACE_SECURITY_CONFIG)
+_LOCAL_DETECTION_HISTORY = []
+_FORBIDDEN_HISTORY_KEYS = {"image", "photo", "frame", "embedding", "descriptor", "descriptors", "blob", "pixels", "data_url"}
+
+
+def _face_security_store(operation):
+    if CF_ENV is not None:
+        try:
+            stub = _realtime_stub()
+            if stub is None or run_sync is None:
+                raise RuntimeError("face_security_store_unavailable")
+            result = _to_native_python(run_sync(stub.face_security_op(json.dumps(operation, separators=(",", ":")))))
+            if not isinstance(result, dict) or result.get("ok") is not True:
+                code = result.get("error") if isinstance(result, dict) else "face_security_store_unavailable"
+                raise RuntimeError(str(code or "face_security_store_unavailable"))
+            return result
+        except RuntimeError:
+            raise
+        except BaseException as exc:
+            raise RuntimeError("face_security_store_unavailable") from exc
+
+    op = str(operation.get("op") or "")
+    if op == "get_config":
+        return {"ok": True, "config": dict(_LOCAL_FACE_SECURITY_CONFIG)}
+    if op == "set_config":
+        cfg = operation.get("config") or {}
+        _LOCAL_FACE_SECURITY_CONFIG.clear()
+        _LOCAL_FACE_SECURITY_CONFIG.update(cfg)
+        return {"ok": True, "config": dict(_LOCAL_FACE_SECURITY_CONFIG)}
+    if op == "append_history":
+        item = dict(operation.get("item") or {})
+        _LOCAL_DETECTION_HISTORY.insert(0, item)
+        del _LOCAL_DETECTION_HISTORY[1000:]
+        return {"ok": True, "id": item.get("id")}
+    if op == "list_history":
+        return {"ok": True, "items": [dict(x) for x in _LOCAL_DETECTION_HISTORY]}
+    if op == "review_history":
+        eid = str(operation.get("id") or "")
+        review = dict(operation.get("review") or {})
+        for row in _LOCAL_DETECTION_HISTORY:
+            if str(row.get("id") or "") == eid:
+                row["review"] = review
+                return {"ok": True, "item": dict(row)}
+        raise RuntimeError("not_found")
+    raise RuntimeError("bad_request")
+
+
+def _load_face_security_config():
+    cfg = dict(DEFAULT_FACE_SECURITY_CONFIG)
+    try:
+        stored = _face_security_store({"op": "get_config"}).get("config")
+        if isinstance(stored, dict):
+            for key in DEFAULT_FACE_SECURITY_CONFIG:
+                if key in stored:
+                    cfg[key] = stored[key]
+    except Exception:
+        pass
+    return cfg
+
+
+def _validate_face_security_patch(data, current):
+    if not isinstance(data, dict):
+        return None, "Invalid JSON payload"
+    updated = dict(current)
+
+    def num_field(key, lo, hi, as_int=False):
+        if key not in data:
+            return None
+        val = data[key]
+        if isinstance(val, bool):
+            return f"{key} must be a number"
+        parsed = _finite_number(val, None, lo, hi)
+        if parsed is None:
+            return f"{key} must be between {lo} and {hi}"
+        updated[key] = int(round(parsed)) if as_int else round(parsed, 3)
+        return None
+
+    for args in (
+        ("recognition_threshold", 0.25, 0.85, False),
+        ("unknown_threshold", 0.10, 0.65, False),
+        ("match_margin", 0.02, 0.30, False),
+        ("liveness_sensitivity", 0.20, 1.0, False),
+        ("antispoof_sensitivity", 0.20, 1.0, False),
+        ("verification_timeout_ms", 5000, 60000, True),
+    ):
+        err = num_field(*args)
+        if err:
+            return None, err
+
+    if updated["unknown_threshold"] >= updated["recognition_threshold"] - 0.03:
+        return None, "unknown_threshold must be at least 0.03 below recognition_threshold"
+
+    if "liveness_policy" in data:
+        policy = str(data.get("liveness_policy") or "").strip().lower()
+        if policy not in VALID_LIVENESS_POLICIES:
+            return None, "liveness_policy must be 'challenge' or 'strict'; bypassing liveness ('instant') is not permitted"
+        updated["liveness_policy"] = policy
+
+    for key in ("recognition_enabled", "liveness_enabled", "antispoof_enabled", "object_classification_enabled"):
+        if key in data:
+            if not isinstance(data[key], bool):
+                return None, f"{key} must be a boolean"
+            updated[key] = data[key]
+
+    return updated, None
+
+
+def _sanitize_signal_map(raw):
+    if not isinstance(raw, dict):
+        return {}
+    allowed = ("challenge", "motion", "blink", "headPose", "depth", "texture", "reflection", "temporal", "antispoofCnn")
+    out = {}
+    for key in allowed:
+        val = raw.get(key)
+        if val is None or isinstance(val, bool):
+            out[key] = val
+    return out
+
+
+@app.get("/api/face-security/config")
+@require_login
+def face_security_config_get():
+    cfg = _load_face_security_config()
+    user = current_user() or {}
+    if user.get("role") != "admin":
+        public_cfg = {k: v for k, v in cfg.items() if k not in {"updated_by"}}
+        return _biometric_json({"ok": True, "config": public_cfg, "editable": False})
+    return _biometric_json({"ok": True, "config": cfg, "editable": True})
+
+
+@app.put("/api/face-security/config")
+@require_admin
+def face_security_config_update():
+    data = request.get_json(silent=True)
+    current = _load_face_security_config()
+    updated, err = _validate_face_security_patch(data, current)
+    if err:
+        return _biometric_json({"ok": False, "error": err}, 400)
+    actor = current_user()
+    updated["updated_at"] = datetime.now(timezone.utc).isoformat()
+    updated["updated_by"] = actor["username"]
+    try:
+        _face_security_store({"op": "set_config", "config": updated})
+    except Exception:
+        return _biometric_json({"ok": False, "error": "Security settings storage unavailable"}, 503)
+    audit("FACE_SECURITY_CONFIG_UPDATED", json.dumps(updated, separators=(",", ":")), actor)
+    return _biometric_json({"ok": True, "config": updated, "editable": True})
+
+
+@app.post("/api/detection-history")
+@require_camera
+def detection_history_create():
+    data = request.get_json(silent=True) or {}
+    if not isinstance(data, dict):
+        return _biometric_json({"ok": False, "error": "Invalid payload"}, 400)
+    if any(k.lower() in _FORBIDDEN_HISTORY_KEYS for k in data.keys()):
+        return _biometric_json({"ok": False, "error": "Raw images and biometric embeddings are not permitted in detection history"}, 400)
+    if data.get("source") != "live_camera":
+        return _biometric_json({"ok": False, "error": "Detection history only accepts live_camera events"}, 400)
+    label = _clean_alert_text(data.get("label"), 40).upper()
+    if label not in CANONICAL_DETECTION_LABELS:
+        return _biometric_json({"ok": False, "error": "Invalid detection label"}, 400)
+    confidence = _finite_number(data.get("confidence"), None, 0, 1)
+    if confidence is None:
+        return _biometric_json({"ok": False, "error": "Confidence must be between 0 and 1"}, 400)
+    spoof_risk = _finite_number(data.get("spoof_risk"), 0.0, 0, 1)
+    if spoof_risk is None:
+        return _biometric_json({"ok": False, "error": "spoof_risk must be between 0 and 1"}, 400)
+    # Never record an identity name unless the verdict is REAL PERSON VERIFIED with live presence.
+    live_verified = data.get("live_verified") is True
+    subject = _clean_alert_text(data.get("subject"), 80) or None if (label == "REAL PERSON VERIFIED" and live_verified) else None
+    reasons_in = data.get("reasons") if isinstance(data.get("reasons"), list) else []
+    reasons = [_clean_alert_text(r, 64) for r in reasons_in[:6] if _clean_alert_text(r, 64)]
+    camera = data.get("camera") if isinstance(data.get("camera"), dict) else {}
+    gps_in = data.get("gps") if isinstance(data.get("gps"), dict) else None
+    gps = None
+    if gps_in:
+        lat = _finite_number(gps_in.get("lat"), None, -90, 90)
+        lon = _finite_number(gps_in.get("lon"), None, -180, 180)
+        if lat is not None and lon is not None:
+            acc = _finite_number(gps_in.get("accuracy"), None, 0, 100000)
+            gps = {"lat": round(lat, 6), "lon": round(lon, 6), "accuracy_m": None if acc is None else round(acc, 1)}
+
+    now_mono = time.monotonic()
+    dedupe_key = f"{label}|{subject}|{','.join(reasons[:2])}"
+    prev = session.get("detection_history_last") or {}
+    try:
+        if prev.get("key") == dedupe_key and now_mono - float(prev.get("at", 0)) < 4:
+            return _biometric_json({"ok": True, "duplicate": True})
+    except (TypeError, ValueError):
+        pass
+    session["detection_history_last"] = {"key": dedupe_key, "at": now_mono}
+
+    actor = current_user() or {}
+    event_id = str(uuid.uuid4())
+    entry = {
+        "id": event_id,
+        "at": datetime.now(timezone.utc).isoformat(),
+        "epoch": int(time.time()),
+        "label": label,
+        "confidence": round(confidence, 3),
+        "spoof_risk": round(spoof_risk, 3),
+        "live_verified": live_verified,
+        "subject": subject,
+        "mask": _clean_alert_text(data.get("mask"), 32) or None,
+        "signals": _sanitize_signal_map(data.get("signals")),
+        "reasons": reasons,
+        "camera": {"label": _clean_alert_text(camera.get("label"), 60) or None, "source": _clean_alert_text(camera.get("source"), 30) or None},
+        "gps": gps,
+        "recorded_by": actor.get("username"),
+        "review": {"status": "pending", "notes": "", "reviewed_by": None, "reviewed_at": None},
+    }
+    try:
+        _face_security_store({"op": "append_history", "item": entry})
+    except Exception:
+        return _biometric_json({"ok": False, "error": "Detection history storage unavailable"}, 503)
+    return _biometric_json({"ok": True, "recorded": True, "id": event_id})
+
+
+@app.get("/api/detection-history")
+@require_admin
+def detection_history_list():
+    try:
+        limit = min(max(int(request.args.get("limit", "100")), 1), 1000)
+    except ValueError:
+        limit = 100
+    label_filter = _clean_alert_text(request.args.get("label"), 40).upper()
+    review_filter = _clean_alert_text(request.args.get("review"), 24).lower()
+    try:
+        items = _face_security_store({"op": "list_history"}).get("items", [])
+    except Exception:
+        return _biometric_json({"ok": False, "error": "Detection history storage unavailable"}, 503)
+
+    by_label = {lbl: 0 for lbl in CANONICAL_DETECTION_LABELS}
+    review_counts = {st: 0 for st in VALID_REVIEW_STATUSES}
+    for row in items:
+        lbl = row.get("label")
+        if lbl in by_label:
+            by_label[lbl] += 1
+        rst = (row.get("review") or {}).get("status", "pending")
+        if rst in review_counts:
+            review_counts[rst] += 1
+
+    filtered = items
+    if label_filter in CANONICAL_DETECTION_LABELS:
+        filtered = [x for x in filtered if x.get("label") == label_filter]
+    if review_filter in VALID_REVIEW_STATUSES:
+        filtered = [x for x in filtered if (x.get("review") or {}).get("status", "pending") == review_filter]
+
+    return _biometric_json({
+        "ok": True,
+        "items": filtered[:limit],
+        "summary": {"total": len(items), "by_label": by_label, "reviews": review_counts},
+    })
+
+
+@app.patch("/api/detection-history/<event_id>/review")
+@require_admin
+def detection_history_review(event_id):
+    try:
+        uuid.UUID(str(event_id))
+    except ValueError:
+        return _biometric_json({"ok": False, "error": "Not found"}, 404)
+    data = request.get_json(silent=True) or {}
+    status = _clean_alert_text(data.get("status"), 24).lower()
+    if status not in VALID_REVIEW_STATUSES:
+        return _biometric_json({"ok": False, "error": "Invalid review status"}, 400)
+    notes = _clean_alert_text(data.get("notes"), 300)
+    actor = current_user()
+    review = {
+        "status": status,
+        "notes": notes,
+        "reviewed_by": actor["username"],
+        "reviewed_at": datetime.now(timezone.utc).isoformat(),
+    }
+    try:
+        res = _face_security_store({"op": "review_history", "id": str(event_id), "review": review})
+    except RuntimeError as exc:
+        if str(exc) == "not_found":
+            return _biometric_json({"ok": False, "error": "Detection event not found"}, 404)
+        return _biometric_json({"ok": False, "error": "Detection history storage unavailable"}, 503)
+    except Exception:
+        return _biometric_json({"ok": False, "error": "Detection history storage unavailable"}, 503)
+    audit("DETECTION_HISTORY_REVIEWED", json.dumps({"id": str(event_id), "status": status}, separators=(",", ":")), actor)
+    return _biometric_json({"ok": True, "item": res.get("item")})
+
+
 @app.get("/api/live-sync")
 def live_sync():
     expected = _config("LIVE_SYNC_SECRET")
@@ -3442,7 +4447,7 @@ def live_sync():
     return jsonify(response_state)
 
 @app.get("/api/device-last-known")
-@require_login
+@require_gps
 def device_last_known():
     snapshot=read_shared_live_state(force=True)
     if snapshot: apply_shared_live_state(snapshot)
@@ -3460,7 +4465,7 @@ def device_last_known():
                     "signal_lost_at":signal_lost_at,"last_known_loss":loss})
 
 @app.delete("/api/device-last-known")
-@require_login
+@require_admin
 def remove_device_last_known():
     data=request.get_json(silent=True) or {}
     device_code=str(data.get("device_id") or state.get("device_id") or "ROVER-01")
@@ -3472,6 +4477,7 @@ def remove_device_last_known():
 @app.get("/api/telemetry")
 @require_login
 def telemetry():
+    u = current_user()
     snapshot = read_shared_live_state()
     if snapshot:
         apply_shared_live_state(snapshot)
@@ -3481,7 +4487,7 @@ def telemetry():
         response_state["sync_version"] = snapshot.get("sync_version")
         response_state["sync_source"] = snapshot.get("sync_source")
         response_state["sync_at"] = snapshot.get("sync_at")
-    return jsonify(response_state)
+    return jsonify(_redact_telemetry_for_user(response_state, u))
 
 def valid_device_token():
     supplied = str(request.headers.get("X-Rover-Device-Token") or "").strip()
@@ -3513,7 +4519,7 @@ def _finite_number(value, default=None, minimum=None, maximum=None):
     return n
 
 @app.get("/api/rtc/ice-config")
-@require_login
+@require_camera
 def rtc_ice_config():
     # Local development fallback. Production Worker intercepts this route and
     # obtains short-lived TURN credentials from Cloudflare Realtime when enabled.
@@ -3525,7 +4531,7 @@ def rtc_ice_config():
 
 
 @app.get("/api/camera-config")
-@require_login
+@require_camera
 def camera_config():
     return jsonify({
         "ok": True,
@@ -3542,7 +4548,7 @@ def yolo_configured():
 
 
 @app.get("/api/yolo/status")
-@require_login
+@require_camera
 def yolo_status():
     return jsonify({
         "ok": True,
@@ -3553,7 +4559,7 @@ def yolo_status():
 
 
 @app.post("/api/yolo/detect")
-@require_login
+@require_camera
 def yolo_detect():
     """Local/dev implementation. The production Worker intercepts this route
     (src/worker.py) and performs the same steps with Cloudflare's fetch."""
@@ -3657,7 +4663,7 @@ def device_telemetry():
     return jsonify({"ok": True, "telemetry": snapshot or None})
 
 @app.post("/api/telemetry")
-@require_login
+@require_admin
 def ingest():
     data = request.get_json(silent=True) or {}
     # Telemetry is authoritative input from the active source. Avoid a Blob read
@@ -3678,7 +4684,7 @@ def ingest():
     return jsonify({"ok": True, "telemetry": snapshot or None})
 
 @app.post("/api/gps")
-@require_login
+@require_gps
 def gps_ingest():
     # Live GPS is high-frequency input. Do not fetch Blob state on every GPS tick.
     data = request.get_json(silent=True) or {}
@@ -3743,18 +4749,33 @@ def command():
         apply_shared_live_state(snapshot)
     data = request.get_json(silent=True) or {}
     cmd = str(data.get("command", "STOP")).upper()
-    allowed = {"FORWARD","REVERSE","LEFT","RIGHT","STOP","PAN_LEFT","PAN_RIGHT","TILT_UP","TILT_DOWN"}
+    allowed = {
+        "FORWARD", "REVERSE", "LEFT", "RIGHT", "STOP", "EMERGENCY_STOP", "RESET_ESTOP",
+        "PAN_LEFT", "PAN_RIGHT", "TILT_UP", "TILT_DOWN",
+    }
     if cmd not in allowed:
         return jsonify({"ok": False, "error": "Invalid command"}), 400
+    if cmd == "RESET_ESTOP" and u.get("role") != "admin":
+        audit("COMMAND_REFUSED", f"Blocked {cmd} for non-admin {u.get('username')}", u)
+        return jsonify({"ok": False, "error": "Admin access required to reset Emergency Stop"}), 403
+    if state.get("estop") and cmd in {"FORWARD", "REVERSE", "LEFT", "RIGHT"}:
+        return jsonify({"ok": False, "error": "Emergency stop is active. Reset E-STOP before driving."}), 409
     with lock:
         state["last_command"] = cmd
-        if cmd == "STOP":
+        if cmd in {"STOP", "EMERGENCY_STOP"}:
             state["speed_kmh"] = 0
+        if cmd == "EMERGENCY_STOP":
+            state["estop"] = True
+            state["alert"] = "EMERGENCY_STOP"
+        elif cmd == "RESET_ESTOP":
+            state["estop"] = False
+            if state.get("alert") == "EMERGENCY_STOP":
+                state["alert"] = None
         state["updated"] = datetime.now(timezone.utc).isoformat()
     write_shared_live_state(f"command:{u.get('username','unknown')}:{cmd}")
     audit("COMMAND", cmd, u)
     snapshot = read_shared_live_state(force=True)
-    return jsonify({"ok": True, "command": cmd, "telemetry": snapshot or None})
+    return jsonify({"ok": True, "command": cmd, "telemetry": _redact_telemetry_for_user(snapshot, u) if snapshot else None})
 
 @app.post("/api/mode")
 @require_control
@@ -3773,10 +4794,10 @@ def mode():
     write_shared_live_state(f"mode:{u.get('username','unknown')}:{mode_name}")
     audit("MODE_CHANGE", mode_name, u)
     snapshot = read_shared_live_state(force=True)
-    return jsonify({"ok": True, "mode": mode_name, "telemetry": snapshot or None})
+    return jsonify({"ok": True, "mode": mode_name, "telemetry": _redact_telemetry_for_user(snapshot, u) if snapshot else None})
 
 @app.post("/api/simulate")
-@require_control
+@require_admin
 def simulate():
     u = current_user()
     # A live, authenticated rover heartbeat is authoritative. Never overwrite real telemetry

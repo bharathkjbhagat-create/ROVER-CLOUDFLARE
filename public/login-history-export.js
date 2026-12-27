@@ -115,12 +115,26 @@
   pdfBtn.type = "button";
   pdfBtn.className = "mini";
   pdfBtn.textContent = "Download PDF (.pdf)";
-  formatBar.append(excelBtn, pdfBtn);
+  const csvBtn = document.createElement("button");
+  csvBtn.type = "button";
+  csvBtn.className = "mini";
+  csvBtn.textContent = "Download CSV (.csv)";
+  formatBar.append(excelBtn, pdfBtn, csvBtn);
   button.parentElement.insertBefore(formatBar, status);
+
+  function exportCsv(rows) {
+    const csvCell = v => '"' + safeText(v).replace(/"/g, '""') + '"';
+    const lines = [columns.map(csvCell).join(",")];
+    rows.forEach(row => lines.push(columns.map((_, i) => csvCell(row[i])).join(",")));
+    const url = URL.createObjectURL(new Blob(["\uFEFF" + lines.join("\r\n")], { type: "text/csv;charset=utf-8" }));
+    const link = document.createElement("a"); link.href = url; link.download = "defenx-login-history.csv";
+    document.body.appendChild(link); link.click(); link.remove(); setTimeout(() => URL.revokeObjectURL(url), 2500);
+  }
 
   async function runExport(format) {
     excelBtn.disabled = true;
     pdfBtn.disabled = true;
+    csvBtn.disabled = true;
     button.disabled = true;
     const original = button.textContent;
     button.textContent = "PREPARING LOGIN HISTORY…";
@@ -133,7 +147,8 @@
           filename: "defenx-login-history.xlsx",
           emptyMessage: "No login/logout records were returned by the server."
         });
-      } else exportPdf(rows);
+      } else if (format === "csv") exportCsv(rows);
+      else exportPdf(rows);
       status.textContent = rows.length + " login sessions exported to " + format.toUpperCase() + ".";
       formatBar.hidden = true;
     } catch (error) {
@@ -141,6 +156,7 @@
     } finally {
       excelBtn.disabled = false;
       pdfBtn.disabled = false;
+      csvBtn.disabled = false;
       button.disabled = false;
       button.textContent = original;
     }
@@ -152,4 +168,5 @@
   });
   excelBtn.addEventListener("click", () => runExport("excel"));
   pdfBtn.addEventListener("click", () => runExport("pdf"));
+  csvBtn.addEventListener("click", () => runExport("csv"));
 })();

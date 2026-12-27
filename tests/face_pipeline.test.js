@@ -109,7 +109,11 @@ test("D2: an anti-spoof CNN verdict of SPOOF blocks recognition; a LIVE verdict 
   assert.equal(r.out[0].identity, core.STATUS.UNVERIFIED, "default policy still demands the live action");
   s = await setup({ Alice: alice }, { antispoof: true, cfgPatch: (c) => { c.liveness.policy = "passive_or_challenge"; } });
   r = run(s.pipe, (f) => [s.face(noisy(alice, 0.02, f), { spoof: 0.97 })], { frames: 60, actor: false });
-  assert.equal(r.out[0].identity, core.STATUS.RECOGNIZED, "opt-in passive policy");
+  assert.notEqual(r.out[0].identity, core.STATUS.RECOGNIZED, "CNN alone with no motion/PAD must never verify live");
+  const cleanPad = { textureClean: true, reflectionClean: true, screenBezel: false, printSurface: false, hardSpoof: false, suspicious: false, riskScore: 0.05, cues: [] };
+  s = await setup({ Alice: alice }, { antispoof: true, cfgPatch: (c) => { c.liveness.policy = "passive_or_challenge"; } });
+  r = run(s.pipe, (f) => [s.face(noisy(alice, 0.02, f), { spoof: 0.97, pad: cleanPad })], { frames: 30, actor: true });
+  assert.equal(r.out[0].identity, core.STATUS.RECOGNIZED, "opt-in passive policy with CNN + clean PAD + motion");
 });
 test("E: model failure is reported as AI UNAVAILABLE, never as an unknown person", async () => {
   const alice = unit(1), { pipe, face } = await setup({ Alice: alice });
@@ -217,25 +221,24 @@ test("orphaned profile (legacy data purged AND ArcFace model changed): a live st
   assert.notEqual(r2.out[0].identity, core.STATUS.UNKNOWN); assert.deepEqual(r2.out[0].alerts, []);
   const ok = await setup({ Alice: unit(1) });                        // control: with no orphan the same stranger IS unknown
   const w3 = warm(ok.pipe, (f) => [ok.face(noisy(stranger, 0.02, f))]);
-  assert.equal(run(ok.pipe, (f) => [ok.face(noisy(stranger, 0.02, f + 90))], { frames: 60, t0: w3.t }).out[0].identity, core.STATUS.UNKNOWN);
+  assert.equal(run(ok.pipe, (f) => [ok.face(noisy(stranger, 0.02, f + 90))], { frames: 40, t0: w3.t }).out[0].identity, core.STATUS.UNKNOWN);
 });
 
 test("enrolling a face while live camera is running clears stale UNKNOWN lock on the very next frame", async () => {
   const alex = unit(9), { pipe, face } = await setup({});
+  // Even if caller requests 'instant', FacePipeline keeps multi-signal liveness enforced.
   pipe.setScanMode("instant");
-  // Camera sees Alex before anyone is enrolled -> quickly marked UNKNOWN
-  for (let i = 0; i < 4; i++) {
-    pipe.ingest({ w: 640, h: 480, roi: null, faces: [face(alex)] }, i * 120);
-    pipe.results(i * 120);
-  }
-  const before = pipe.results(500);
-  assert.equal(before[0].identity, core.STATUS.UNKNOWN);
+  assert.equal(pipe.cfg.liveness.policy, "challenge");
+  const w = warm(pipe, (f) => [face(alex)], 0);
+  const before = run(pipe, (f) => [face(alex)], { frames: 30, t0: w.t });
+  assert.equal(before.out[0].identity, core.STATUS.UNKNOWN);
   // Operator enrolls Alex -> gallery updates while track #1 is still on screen
   pipe.setGallery([{ id: "alex-1", name: "Alex", samples: [alex] }], [], 0);
-  assert.equal(pipe.analysisOptions(520).embed, true, "next frame must request embedding immediately");
-  pipe.ingest({ w: 640, h: 480, roi: null, faces: [face(alex)] }, 520);
-  const after = pipe.results(520);
-  assert.equal(after[0].identity, core.STATUS.RECOGNIZED);
-  assert.equal(after[0].name, "Alex");
+  const nextT = before.t + 100;
+  assert.equal(pipe.analysisOptions(nextT).embed, true, "next frame must request embedding immediately");
+  const afterRun = run(pipe, (f) => [face(alex)], { frames: 20, t0: nextT });
+  assert.equal(afterRun.out[0].identity, core.STATUS.RECOGNIZED);
+  assert.equal(afterRun.out[0].label, "REAL PERSON VERIFIED");
+  assert.equal(afterRun.out[0].name, "Alex");
 });
 

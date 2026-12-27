@@ -2,7 +2,13 @@
 const test = require("node:test"), assert = require("node:assert");
 const { execFileSync } = require("node:child_process"), path = require("node:path");
 const P = require("../public/fleet-protocol.js");
-const py = (code) => execFileSync("python3", ["-c", code], { cwd: path.join(__dirname, ".."), encoding: "utf8" }).trim();
+const py = (code) => {
+  try {
+    return execFileSync("python3", ["-c", code], { cwd: path.join(__dirname, ".."), encoding: "utf8" }).trim();
+  } catch (_) {
+    return execFileSync("python", ["-c", code], { cwd: path.join(__dirname, ".."), encoding: "utf8" }).trim();
+  }
+};
 
 test("request signature identical to Python", async () => {
   const body = '{"lat":12.9716,"battery":80,"note":"héllo"}';

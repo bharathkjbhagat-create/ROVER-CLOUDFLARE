@@ -6,10 +6,10 @@
 //  4. Generous tracker & temporal timing so CPU/WASM frames never starve or drop.
 
 export const LAB_DEFAULTS = {
-  matchThreshold: 0.363,
+  matchThreshold: 0.40,
   unknownThreshold: 0.25,
-  margin: 0.05,
-  livenessMode: "instant", // 'instant' | 'one_step' | 'three_step'
+  margin: 0.07,
+  livenessMode: "three_step", // hardened default: 'one_step' | 'three_step' (never bypass by default)
   livenessHoldMs: 300_000,
   trackMaxAgeMs: 4500,
   trackMinIou: 0.2,

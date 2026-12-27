@@ -81,7 +81,7 @@
         item.addEventListener("click", () => { overlay.remove(); resolve(value); });
         return item;
       };
-      actions.append(makeButton("PDF", "pdf"), makeButton("EXCEL", "excel"));
+      actions.append(makeButton("PDF", "pdf"), makeButton("EXCEL", "excel"), makeButton("CSV", "csv"));
       const cancel = document.createElement("button");
       cancel.type = "button";
       cancel.textContent = "CANCEL";
@@ -297,6 +297,20 @@
     return [row[0], row[1], row[6], row[7], row[10], row[11]].join("\u001f");
   }
 
+  function exportCsv(rows) {
+    const csvCell = value => '"' + text(value).replace(/"/g, '""') + '"';
+    const lines = [columns.map(csvCell).join(",")];
+    rows.forEach(row => lines.push(columns.map((_, i) => csvCell(row[i])).join(",")));
+    const url = URL.createObjectURL(new Blob(["\uFEFF" + lines.join("\r\n")], { type: "text/csv;charset=utf-8" }));
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "defenx-admin-activity-report.csv";
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 2500);
+  }
+
   button.addEventListener("click", async () => {
     const format = await chooseExportFormat();
     if (!format) return;
@@ -307,6 +321,7 @@
     try {
       const result = await collectExportRows();
       if (format === "pdf") exportPdf(result.rows);
+      else if (format === "csv") exportCsv(result.rows);
       else {
         if (typeof window.DEFENX_XLSX_EXPORT !== "function") throw new Error("Excel export component is not available.");
         window.DEFENX_XLSX_EXPORT(result.rows, columns, {

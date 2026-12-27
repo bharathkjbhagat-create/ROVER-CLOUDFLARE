@@ -286,16 +286,38 @@ def register_fleet(app, hooks):
             return jsonify({"ok": False, "error": "Rate limit exceeded"}), 429
         return None
 
+    def _redact_fleet_state(devices, base, user):
+        if not isinstance(user, dict) or user.get("role") == "admin" or user.get("can_gps", True):
+            return devices, base
+        safe_devices = []
+        for dev in (devices or []):
+            if not isinstance(dev, dict):
+                safe_devices.append(dev)
+                continue
+            item = dict(dev)
+            item["lat"] = None
+            item["lon"] = None
+            item["gps_fix"] = False
+            item["accuracy_m"] = None
+            item["trail"] = []
+            safe_devices.append(item)
+        return safe_devices, None
+
     @app.get("/api/fleet/state")
     @require_login
     def fleet_state():
         limited = operator_guard()
         if limited:
             return limited
+        u = current_user()
+        if u.get("role") != "admin" and not u.get("can_devices", True) and not u.get("can_control", True):
+            return jsonify({"ok": False, "error": "Device access has been disabled by ADMIN"}), 403
         try:
             devices = service.fleet_snapshot(include_trail=True)
+            base = service.get_base()
+            devices, base = _redact_fleet_state(devices, base, u)
             return jsonify({"ok": True, "enabled": service.enabled, "server_time": time.time(), "devices": devices,
-                            "base": service.get_base(), "primary": primary,
+                            "base": base, "primary": primary,
                             "offline_after_s": offline_after}) if service.enabled else \
                 jsonify({"ok": True, "enabled": False, "devices": [], "base": None, "primary": primary,
                          "server_time": time.time(), "offline_after_s": offline_after})
@@ -303,7 +325,7 @@ def register_fleet(app, hooks):
             return store_down()
 
     @app.get("/api/fleet/events")
-    @require_login
+    @require_admin
     def fleet_events():
         try:
             limit = int(request.args.get("limit", 100))
@@ -396,6 +418,9 @@ def register_fleet(app, hooks):
     @app.get("/api/fleet/base")
     @require_login
     def fleet_get_base():
+        u = current_user()
+        if u.get("role") != "admin" and not u.get("can_gps", True):
+            return jsonify({"ok": False, "error": "GPS access has been disabled by ADMIN"}), 403
         try:
             return jsonify({"ok": True, "base": service.get_base()})
         except F.FleetStoreError:
@@ -426,6 +451,9 @@ def register_fleet(app, hooks):
     @app.get("/api/fleet/commands")
     @require_login
     def fleet_commands():
+        u = current_user()
+        if u.get("role") != "admin" and not u.get("can_control", True) and not u.get("can_devices", True):
+            return jsonify({"ok": False, "error": "Device or rover-control permission required"}), 403
         device = str(request.args.get("device_id", ""))
         if not F.DEVICE_ID_RE.match(device):
             return jsonify({"ok": False, "error": "Invalid device"}), 400

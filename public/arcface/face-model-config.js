@@ -10,12 +10,14 @@ export const FACE_CONFIG = {
   openCvFile: 'opencv-5.0.0.js',
   detector: { file: 'face_detection_yunet_2023mar.onnx', inputSize: 320, scoreThreshold: 0.6, nmsIou: 0.3, maxFaces: 10 },
   recognizer: { file: 'face_recognition_sface_2021dec_int8.onnx', inputSize: 112, embeddingDim: 128, mean: 0, std: 1 },
-  // No anti-spoof model file is bundled. These adapter defaults remain for isolated utility tests only;
-  // production liveness uses the random action challenge and local MediaPipe landmarks.
+  // Bundled Apache-2.0 MiniFASNetV2 CNN anti-spoof model (verified separately via /models/face/antispoof/manifest.json).
   antispoof: {
+    manifestUrl: '/models/face/antispoof/manifest.json',
+    modelUrl: '/models/face/antispoof/antispoof.onnx',
     file: 'antispoof.onnx', inputSize: 80, cropScale: 2.7, channelOrder: 'bgr', pixelScale: 1,
     mean: [0, 0, 0], std: [1, 1, 1], output: 'softmax3', liveIndex: 1,
-    liveThreshold: 0.8, spoofThreshold: 0.4, minObservations: 3, windowMs: 6000,
+    liveThreshold: 0.78, spoofThreshold: 0.48, minObservations: 3, windowMs: 6000,
+    sha256: 'd7b3cd9ba8a7ceb13baa8c4720902e27ca3112eff52f926c08804af6b6eecc7b',
   },
   frame: {
     maxSide: 640, maxAnalysisAgeMs: 3500, analyzeTimeoutMs: 8000, maxMetricFaces: 4, maxEmbedPerFrame: 2,
@@ -27,25 +29,28 @@ export const FACE_CONFIG = {
     roi: { enabled: false, padding: 0.6, minSide: 160, fullFrameEveryMs: 1000, maxAreaFraction: 0.6, inputSize: null },
   },
   quality: {
-    minFaceWidth: 42, minDetScore: 0.5, maxYaw: 0.55, maxPitch: 0.42, maxRollDeg: 38,
-    minSharpness: 8, lumaMin: 20, lumaMax: 242, minContrast: 6, maxAlignResidual: 0.15, maxOutsideFraction: 0.25,
+    minFaceWidth: 48, minDetScore: 0.55, maxYaw: 0.52, maxPitch: 0.40, maxRollDeg: 35,
+    minSharpness: 25, lumaMin: 30, lumaMax: 238, minContrast: 12, maxAlignResidual: 0.14, maxOutsideFraction: 0.22,
   },
-  // OpenCV's published SFace cosine verification reference is 0.363. DEFENX's unknown/margin decision policy still
-  // needs calibration against the project's enrolled people and camera; it remains explicitly uncalibrated.
-  matching: { match: 0.363, unknown: 0.25, margin: 0.05, calibration: 'uncalibrated' },
+  // OpenCV's published SFace cosine verification reference is 0.363. DEFENX uses a stricter default (0.40, margin 0.07)
+  // configurable by ADMIN; it remains explicitly uncalibrated against deployment-specific cameras and subjects.
+  matching: { match: 0.40, unknown: 0.25, margin: 0.07, calibration: 'uncalibrated' },
   tracking: {
     highScore: 0.5, lowScore: 0.3, matchIou: 0.2, tentativeIou: 0.3, lowIou: 0.5,
     maxAgeMs: 2500, minHits: 2, measStd: 0.05, accelStd: 4, sizeAccelFactor: 0.25,
   },
   temporal: {
     minObservations: 3, unknownMinObservations: 4, minSpacingMs: 250, maxObservationAgeMs: 8000,
-    consistency: 0.75, timeoutMs: 12000, switchObservations: 3, trackSwitchSimilarity: 0.2,
+    consistency: 0.75, timeoutMs: 20000, switchObservations: 3, trackSwitchSimilarity: 0.22,
   },
   identity: { fastIntervalMs: 300, slowIntervalMs: 6000 },
   liveness: {
-    // A live random action challenge is required. The landmark model only measures the requested action;
-    // it does not prove identity or defeat all presentation attacks.
+    // Hardened multi-signal liveness: active randomized challenge + natural motion + head pose + 3D parallax proxy +
+    // texture/reflection/bezel PAD + temporal replay checks + MiniFASNetV2 CNN when loaded.
     policy: 'challenge',
+    sensitivity: 0.65,
+    antispoofSensitivity: 0.65,
+    verificationTimeoutMs: 20000,
     landmarkIntervalMs: 90, maskIntervalMs: 600,
     mediapipe: {
       enabled: true,

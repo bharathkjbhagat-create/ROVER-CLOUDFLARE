@@ -1,18 +1,10 @@
-/* DEFENX face-AI bridge (classic script): window.DEFENX_ARCFACE (legacy public name kept for compatibility).
- *  - Starts the face-AI worker (YuNet + SFace on local OpenCV.js/WASM).
- *  - analyzeFrame(): one downscaled frame -> worker -> FacePipeline (tracking, quality, matching, temporal evidence).
- *    Only ONE frame is in flight; frames that arrive while the worker is busy are dropped, never queued, so the
- *    pipeline always works on fresh frames and the dashboard never freezes.
- *  - If the models cannot load, face recognition reports unavailable/unverified. A failure is never "unknown".
- *  - Recovery: a transient failure (network drop while the models download, worker crash) is retried with back-off and
- *    when the browser comes back online; permanent ones (not deployed, licence, integrity, unsupported, insecure) are not.
- */
+/* DEFENX face-AI bridge: YuNet + SFace + MiniFASNetV2 worker, latest-frame-wins, retry on transient failure. */
 (function (root) {
   "use strict";
-  const T = { workerUrl: "/arcface/face-ai-worker.js?v=20261208-facefix-02", base: "/arcface/" };
+  const T = { workerUrl: "/arcface/face-ai-worker.js?v=20261227-pad-01", base: "/arcface/" };
   const MODE_KEY = "defenx_face_scan_mode_v1";
-  let savedMode = "instant";
-  try { if (localStorage.getItem(MODE_KEY) === "challenge") savedMode = "challenge"; } catch (_) {}
+  let savedMode = "challenge";
+  try { if (localStorage.getItem(MODE_KEY) === "strict") savedMode = "strict"; } catch (_) {}
   const S = {
     status: "idle", reason: "", provider: "", model: null, worker: null, pending: new Map(), seq: 0,
     enrollments: [], waiters: [], mods: null, pipeline: null, busy: false, k: 1, scanMode: savedMode,
@@ -50,7 +42,7 @@
 
   async function loadModules() {
     const [config, matching, pipeline] = await Promise.all([
-      import(T.base + "face-model-config.js?v=20261206-sface-02"), import(T.base + "face-matching.js?v=20261206-sface-02"), import(T.base + "face-pipeline.js?v=20261208-facefix-01"),
+      import(T.base + "face-model-config.js?v=20261227-pad-01"), import(T.base + "face-matching.js?v=20261227-pad-01"), import(T.base + "face-pipeline.js?v=20261227-pad-01"),
     ]);
     S.mods = { config: config.FACE_CONFIG, matching, pipeline };
   }
@@ -58,8 +50,7 @@
     if (!S.mods || !S.pipeline) return 0;
     const gallery = S.mods.matching.buildGallery(S.enrollments, S.model && S.model.version);
     const ids = new Set(gallery.map((g) => g.id));
-    // Historic descriptors remain encrypted and attached to their IDs, but the retired, unlicensed face-api
-    // model is never loaded to compare them with SFace. Profiles need fresh consented SFace templates to match.
+    // Historic descriptors stay encrypted; retired face-api vectors are never compared with SFace.
     const orphans = S.enrollments.filter((e) => !ids.has(e.id)).length;
     S.pipeline.setGallery(gallery, [], orphans);
     S.galleryIds = ids;
@@ -82,6 +73,7 @@
           S.pipeline = new S.mods.pipeline.FacePipeline({ config: S.mods.config, core: root.DEFENX_VISION_CORE });
           if (typeof S.pipeline.setScanMode === "function") S.pipeline.setScanMode(S.scanMode);
           S.pipeline.setAntispoofActive(!!m.model.antispoof);
+          if (S.secCfg && S.pipeline.applySecurityConfig) S.pipeline.applySecurityConfig(S.secCfg);
           rebuildGallery();
           S.status = "ready"; S.reason = ""; emit(); settle(true); return;
         }
@@ -162,18 +154,15 @@
 
   function setGallery(enrollments) { S.enrollments = enrollments || []; return rebuildGallery(); }
   function setScanMode(mode) {
-    S.scanMode = mode === "challenge" ? "challenge" : "instant";
+    S.scanMode = mode === "strict" ? "strict" : "challenge";
     try { localStorage.setItem(MODE_KEY, S.scanMode); } catch (_) {}
-    if (S.pipeline && typeof S.pipeline.setScanMode === "function") {
-      S.pipeline.setScanMode(S.scanMode);
-      rebuildGallery();
-    }
+    if (S.pipeline && S.pipeline.setScanMode) { S.pipeline.setScanMode(S.scanMode); rebuildGallery(); }
     emit();
     return S.scanMode;
   }
-
+  function applyConfig(c) { S.secCfg = c; if (S.pipeline && S.pipeline.applySecurityConfig) S.pipeline.applySecurityConfig(c); }
   root.DEFENX_ARCFACE = {
-    start, whenReady, analyzeFrame, embedCanvas, setGallery, setScanMode, scanMode: () => S.scanMode, usable,
+    start, whenReady, analyzeFrame, embedCanvas, setGallery, setScanMode, applyConfig, scanMode: () => S.scanMode, usable,
     ready: () => S.status === "ready",
     state: () => ({
       status: S.status, reason: S.reason, provider: S.provider, scanMode: S.scanMode, health: S.pipeline ? S.pipeline.health.kind : "ok", antispoof: !!(S.model && S.model.antispoof),

@@ -797,43 +797,43 @@ function grabSourceImageData(source, maxW = 640) {
 }
 
 function computeDisplayFace(tr, now, isProbe = false) {
-  const liveOk = isProbe ? true : tr.liveness.isVerified(now);
-  const prompt = isProbe ? null : tr.liveness.promptText();
+  const liveOk = isProbe ? false : tr.liveness.isVerified(now);
+  const prompt = isProbe ? "Static image (no live check)" : tr.liveness.promptText();
   const match = tr.confirmed || tr.lastMatch;
 
-  let verdict = "SCANNING";
+  let verdict = "VERIFICATION REQUIRED";
   let tone = "warn";
   let name = null;
   let sim = match?.similarity ?? null;
   let margin = match?.margin ?? null;
 
   const confirmedUnknown = Boolean(
-    state.profiles.length > 0 && (isProbe ? match?.state === "UNKNOWN" : tr.confirmed?.state === "UNKNOWN")
+    !isProbe && liveOk && state.profiles.length > 0 && tr.confirmed?.state === "UNKNOWN"
   );
 
   if (!tr.quality.clear && !match) {
-    verdict = "FACE NOT CLEAR";
+    verdict = "VERIFICATION REQUIRED";
     tone = "idle";
   } else if (!state.profiles.length) {
-    verdict = "NO PROFILES ENROLLED";
+    verdict = "VERIFICATION REQUIRED";
     tone = "idle";
   } else if (match?.state === "RECOGNIZED") {
     name = match.name;
     if (liveOk) {
-      verdict = `RECOGNIZED · ${match.name}`;
+      verdict = `REAL PERSON VERIFIED · ${match.name}`;
       tone = "ok";
     } else {
-      verdict = `MATCHED ${match.name} · VERIFYING`;
+      verdict = isProbe ? `VERIFICATION REQUIRED (${match.name}? static)` : `VERIFICATION REQUIRED (${match.name}?)`;
       tone = "warn";
     }
   } else if (confirmedUnknown) {
     verdict = "UNKNOWN PERSON";
     tone = "bad";
   } else if (match?.state === "UNKNOWN") {
-    verdict = "UNRECOGNIZED · CHECKING";
+    verdict = isProbe ? "VERIFICATION REQUIRED (static photo)" : "VERIFICATION REQUIRED";
     tone = "warn";
   } else if (match?.state === "UNCERTAIN") {
-    verdict = match.possible ? `UNCERTAIN (${match.possible}?)` : "UNCERTAIN";
+    verdict = match.possible ? `VERIFICATION REQUIRED (${match.possible}?)` : "VERIFICATION REQUIRED";
     tone = "warn";
   }
 

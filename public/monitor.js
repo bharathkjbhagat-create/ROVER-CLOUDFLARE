@@ -143,10 +143,14 @@
   }
   function loadCfg() {
     if (demo || st.cfgBusy || st.cfg) return;
+    if (typeof window.__defenxCanCamera === "function" && !window.__defenxCanCamera()) return;
     if (Date.now() - st.cfgAt < 5000) return;
     st.cfgBusy = true; st.cfgAt = Date.now();
     fetch("/api/camera-config", { credentials: "same-origin", cache: "no-store" })
-      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (r) {
+        if (r.status === 403) { st.cfgDenied = true; return null; }
+        return r.ok ? r.json() : null;
+      })
       .then(function (d) {
         if (d) {
           st.cfg = { enabled: !!(d.enabled && d.url), type: d.type || "" };
@@ -159,7 +163,7 @@
       .then(function () {
         st.cfgBusy = false;
         render();
-        if (!st.cfg && !st.cfgRetryTimer) {
+        if (!st.cfg && !st.cfgDenied && !st.cfgRetryTimer) {
           var delay = st.cfgRetryDelay;
           st.cfgRetryDelay = Math.min(30000, st.cfgRetryDelay * 2);
           st.cfgRetryTimer = setTimeout(function () {
@@ -171,6 +175,9 @@
   }
   // Effective camera state, derived only from real signals.
   function camView() {
+    if (st.cfgDenied || (typeof window.__defenxCanCamera === "function" && !window.__defenxCanCamera())) {
+      return { k: "denied", label: "RESTRICTED", msg: "CAMERA ACCESS DISABLED BY ADMIN", bad: true };
+    }
     var t = st.tel;
     var activeEl = camEl();
     if (phoneVideoLive(activeEl)) return { k: "live", label: "LIVE", ok: true, phone: true };
@@ -359,8 +366,19 @@
     else st.map.panTo(current.point, { animate: false });
   }
   function updateMap() {
-    var current = currentGpsFix();
     var msg = $("mvMapMsg"), coords = $("mvCoords");
+    if (typeof window.__defenxCanGps === "function" && !window.__defenxCanGps()) {
+      if (msg) { msg.textContent = "GPS ACCESS DISABLED BY ADMIN"; msg.style.display = "block"; }
+      if (coords) coords.hidden = true;
+      setText("mvMapTag", "RESTRICTED");
+      if (st.map) {
+        if (st.marker) { st.map.removeLayer(st.marker); st.marker = null; }
+        if (st.acc) { st.map.removeLayer(st.acc); st.acc = null; }
+        if (st.trail) { st.map.removeLayer(st.trail); st.trail = null; }
+      }
+      return;
+    }
+    var current = currentGpsFix();
     if (!current) {
       if (msg) { msg.textContent = demo ? "Demo mode — no GPS" : "Waiting for phone or rover GPS"; msg.style.display = "block"; }
       if (coords) coords.hidden = true;
@@ -479,12 +497,13 @@
     var bat = rep ? num(t.battery) : null;
     setText("mvBat", bat === null ? "—" : Math.round(bat) + "%");
     $("mvChipBat").className = "mv-chip " + (bat === null ? "" : (bat < 20 ? "bad" : (bat < 40 ? "warn" : "ok")));
-    var phoneFix = window.DEFENX_PHONE_GPS_LATEST;
-    var fix = gpsFix(t), acc = fix ? num(t.gps_accuracy_m) : null;
+    var gpsDenied = typeof window.__defenxCanGps === "function" && !window.__defenxCanGps();
+    var phoneFix = gpsDenied ? null : window.DEFENX_PHONE_GPS_LATEST;
+    var fix = gpsDenied ? null : gpsFix(t), acc = fix ? num(t.gps_accuracy_m) : null;
     var phoneFresh = phoneFix && Date.now() - (phoneFix.timestamp || 0) < 15000;
-    var gtxt = demo ? "DEMO" : (phoneFresh ? "PHONE ±" + Math.round(phoneFix.accuracy || 0) + "m" : (fix ? (t.device_online === false ? "LAST KNOWN" : "FIX" + (acc !== null ? " ±" + Math.round(acc) + "m" : "")) : "NO FIX"));
+    var gtxt = gpsDenied ? "RESTRICTED" : (demo ? "DEMO" : (phoneFresh ? "PHONE ±" + Math.round(phoneFix.accuracy || 0) + "m" : (fix ? (t.device_online === false ? "LAST KNOWN" : "FIX" + (acc !== null ? " ±" + Math.round(acc) + "m" : "")) : "NO FIX")));
     setText("mvGps", gtxt);
-    $("mvChipGps").className = "mv-chip " + (phoneFresh || (fix && t.device_online !== false) ? "ok" : (demo ? "" : "warn"));
+    $("mvChipGps").className = "mv-chip " + (gpsDenied ? "bad" : (phoneFresh || (fix && t.device_online !== false) ? "ok" : (demo ? "" : "warn")));
 
     var ws = window.roverWS;
     setText("mvSrv", demo ? "DEMO" : (ws && ws.readyState === 1 ? "REALTIME" : (ws && ws.readyState === 0 ? "CONNECTING" : "HTTP FALLBACK")));
@@ -604,6 +623,12 @@
 
   /* ---------- wiring ---------- */
   window.addEventListener("defenx-telemetry", function (e) { onTelemetry(e.detail); });
+  window.addEventListener("defenx:rbac-updated", function () {
+    if (typeof window.__defenxCanCamera !== "function" || window.__defenxCanCamera()) {
+      if (st.cfgDenied) { st.cfgDenied = false; loadCfg(); }
+    }
+    render();
+  });
   window.ROVER_MONITOR = { open: openMonitor, close: function () { closeMonitor(); }, reconnect: function () { reconnect(true); } };
 
   function init() {

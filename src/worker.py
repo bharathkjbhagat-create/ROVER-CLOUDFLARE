@@ -46,7 +46,7 @@ class RealtimeHub(DurableObject):
         return state if isinstance(state, dict) else None
 
     async def revoke_session(self, session_hash, expires_at):
-        """Persist logout revocation; never evict an unexpired revocation."""
+        """Persist logout revocation and close any matching active WebSockets."""
         session_hash = str(session_hash or "")
         if len(session_hash) != 64 or any(ch not in "0123456789abcdef" for ch in session_hash):
             return False
@@ -68,7 +68,136 @@ class RealtimeHub(DurableObject):
             return False
         sessions[session_hash] = expires_at
         await self.ctx.storage.put("revoked_sessions", sessions)
+        for ws in self.ctx.getWebSockets():
+            try:
+                att = ws.deserializeAttachment() or {}
+                if att.get("session_hash") == session_hash:
+                    try:
+                        ws.send(json.dumps({"type": "session-revoked", "reason": "Logged out"}))
+                    except Exception:
+                        pass
+                    try:
+                        ws.close(4001, "Session logged out")
+                    except Exception:
+                        pass
+            except Exception:
+                pass
         return True
+
+    async def revoke_user(self, user_id, username, revoked_at_ms=None):
+        """Revoke all existing sessions and active WebSockets for a user."""
+        cutoff = int(revoked_at_ms or int(time.time() * 1000))
+        uname = str(username or "").strip().upper()
+        uid = str(user_id or "").strip()
+        stored = await self.ctx.storage.get("revoked_users")
+        if not isinstance(stored, dict):
+            stored = {}
+        min_keep = cutoff - 13 * 60 * 60 * 1000
+        cleaned = {}
+        for k, v in stored.items():
+            try:
+                ts = int(v)
+                if ts > min_keep:
+                    cleaned[k] = ts
+            except (TypeError, ValueError):
+                continue
+        if uname:
+            cleaned["u:" + uname] = max(cleaned.get("u:" + uname, 0), cutoff)
+        if uid and uid not in {"env-admin"}:
+            cleaned["id:" + uid] = max(cleaned.get("id:" + uid, 0), cutoff)
+        await self.ctx.storage.put("revoked_users", cleaned)
+        for ws in self.ctx.getWebSockets():
+            try:
+                att = ws.deserializeAttachment() or {}
+                if att.get("kind") != "operator":
+                    continue
+                att_uid = str(att.get("user_id") or "")
+                att_uname = str(att.get("username") or "").strip().upper()
+                if (uname and att_uname == uname) or (uid and uid != "env-admin" and att_uid == uid):
+                    try:
+                        ws.send(json.dumps({"type": "session-revoked", "reason": "Access updated or revoked by ADMIN"}))
+                    except Exception:
+                        pass
+                    try:
+                        ws.close(4001, "Session revoked")
+                    except Exception:
+                        pass
+            except Exception:
+                pass
+        return True
+
+    async def is_user_revoked(self, user_id, username, login_at_ms=0):
+        stored = await self.ctx.storage.get("revoked_users")
+        if not isinstance(stored, dict) or not stored:
+            return False
+        uname = str(username or "").strip().upper()
+        uid = str(user_id or "").strip()
+        try:
+            login_ms = int(login_at_ms or 0)
+        except (TypeError, ValueError):
+            login_ms = 0
+        for key in (("u:" + uname if uname else ""), ("id:" + uid if uid and uid != "env-admin" else "")):
+            if key and key in stored:
+                try:
+                    if int(stored[key]) >= login_ms:
+                        return True
+                except (TypeError, ValueError):
+                    continue
+        return False
+
+    async def push_user_permissions(self, user_id, username, user_data):
+        """Immediately synchronize live operator WebSockets when ADMIN alters permissions."""
+        uname = str(username or "").strip().upper()
+        uid = str(user_id or "").strip()
+        if not isinstance(user_data, dict):
+            return False
+        now = int(time.time())
+        for ws in self.ctx.getWebSockets():
+            try:
+                att = ws.deserializeAttachment() or {}
+                if att.get("kind") != "operator":
+                    continue
+                att_uid = str(att.get("user_id") or "")
+                att_uname = str(att.get("username") or "").strip().upper()
+                if (uname and att_uname == uname) or (uid and uid != "env-admin" and att_uid == uid):
+                    att["can_camera"] = bool(user_data.get("can_camera", True))
+                    att["can_gps"] = bool(user_data.get("can_gps", True))
+                    att["can_control"] = bool(user_data.get("can_control", True))
+                    att["can_devices"] = bool(user_data.get("can_devices", True))
+                    att["can_activity"] = bool(user_data.get("can_activity", True))
+                    att["must_change_password"] = bool(user_data.get("must_change_password", False))
+                    att["perm_checked_at"] = now
+                    if not att["can_gps"] and att.get("phone_gps"):
+                        att.pop("phone_gps", None)
+                        self._broadcast_operator({
+                            "type": "phone_gps", "active": False, "session_id": str(att.get("id") or ""),
+                        }, exclude_session=str(att.get("id") or ""))
+                    if not att["can_camera"] and att.get("rtc_camera"):
+                        att["rtc_camera"] = False
+                        pid = str(att.get("rtc_peer_id") or "")
+                        if pid:
+                            self._rtc_broadcast({"type": "rtc_camera", "peer_id": pid, "active": False}, exclude_peer=pid)
+                    ws.serializeAttachment(att)
+                    ws.send(json.dumps({"type": "permissions-updated", "user": user_data}, separators=(",", ":")))
+            except Exception:
+                pass
+        return True
+
+    async def active_user_sessions(self):
+        counts = {}
+        total = 0
+        for ws in self.ctx.getWebSockets():
+            try:
+                att = ws.deserializeAttachment() or {}
+                if att.get("kind") != "operator":
+                    continue
+                uname = str(att.get("username") or "").strip().upper()
+                if uname:
+                    counts[uname] = counts.get(uname, 0) + 1
+                    total += 1
+            except Exception:
+                pass
+        return {"counts": counts, "total": total}
 
     async def is_session_revoked(self, session_hash, now=None):
         session_hash = str(session_hash or "")
@@ -195,6 +324,60 @@ class RealtimeHub(DurableObject):
     async def face_enrollment_op(self, request_json):
         return await FaceEnrollmentStore(self.ctx.storage, self._broadcast, self._face_lock).handle(request_json)
 
+    async def face_security_op(self, request_json):
+        """Persist admin-controlled face security policy and detection history in Durable Object storage."""
+        try:
+            req = json.loads(request_json) if isinstance(request_json, str) else request_json
+        except Exception:
+            return {"ok": False, "error": "bad_request"}
+        if not isinstance(req, dict):
+            return {"ok": False, "error": "bad_request"}
+        op = str(req.get("op") or "")
+        async with self._face_lock:
+            if op == "get_config":
+                cfg = await self.ctx.storage.get("face_security_config")
+                return {"ok": True, "config": cfg if isinstance(cfg, dict) else None}
+            if op == "set_config":
+                cfg = req.get("config")
+                if not isinstance(cfg, dict):
+                    return {"ok": False, "error": "bad_request"}
+                await self.ctx.storage.put("face_security_config", cfg)
+                self._broadcast({"type": "face_security_config_updated"})
+                return {"ok": True, "config": cfg}
+            if op == "append_history":
+                item = req.get("item")
+                if not isinstance(item, dict):
+                    return {"ok": False, "error": "bad_request"}
+                rows = await self.ctx.storage.get("detection_history")
+                if not isinstance(rows, list):
+                    rows = []
+                now = int(time.time())
+                cutoff = now - 30 * 24 * 60 * 60
+                retained = [r for r in rows if isinstance(r, dict) and int(r.get("epoch") or 0) >= cutoff]
+                retained.insert(0, item)
+                await self.ctx.storage.put("detection_history", retained[:1000])
+                return {"ok": True, "id": item.get("id")}
+            if op == "list_history":
+                rows = await self.ctx.storage.get("detection_history")
+                if not isinstance(rows, list):
+                    rows = []
+                return {"ok": True, "items": rows[:1000]}
+            if op == "review_history":
+                event_id = str(req.get("id") or "")
+                review = req.get("review")
+                if not event_id or not isinstance(review, dict):
+                    return {"ok": False, "error": "bad_request"}
+                rows = await self.ctx.storage.get("detection_history")
+                if not isinstance(rows, list):
+                    return {"ok": False, "error": "not_found"}
+                for r in rows:
+                    if isinstance(r, dict) and str(r.get("id") or "") == event_id:
+                        r["review"] = review
+                        await self.ctx.storage.put("detection_history", rows[:1000])
+                        return {"ok": True, "item": r}
+                return {"ok": False, "error": "not_found"}
+        return {"ok": False, "error": "bad_request"}
+
     async def fleet_op(self, request_json):
         """Device-fleet persistence (registry, status, replay table, command queue, events).
 
@@ -229,22 +412,68 @@ class RealtimeHub(DurableObject):
         self._broadcast({"type": "state", "telemetry": payload, "source": "sync"})
         return True
 
+    @staticmethod
+    def _redact_ws_telemetry(telemetry, attachment):
+        if not isinstance(telemetry, dict):
+            return telemetry
+        role = str((attachment or {}).get("role") or "user").lower()
+        if role == "admin":
+            return telemetry
+        out = dict(telemetry)
+        if not bool((attachment or {}).get("can_gps", True)):
+            out["lat"] = None
+            out["lon"] = None
+            out["gps_fix"] = False
+            out["gps_sats"] = 0
+            out["gps_accuracy_m"] = None
+            out["gps_source"] = "RESTRICTED"
+            out["track"] = []
+            out["last_known_loss"] = None
+            if isinstance(out.get("target"), dict):
+                t = dict(out["target"])
+                t["lat"] = None
+                t["lon"] = None
+                out["target"] = t
+        if not bool((attachment or {}).get("can_camera", True)):
+            out["camera"] = False
+            out["camera_source"] = "RESTRICTED"
+        return out
+
     def _broadcast(self, payload):
-        message = json.dumps(payload, separators=(",", ":"))
+        is_state = isinstance(payload, dict) and payload.get("type") == "state" and isinstance(payload.get("telemetry"), dict)
+        raw_message = None if is_state else json.dumps(payload, separators=(",", ":"))
         for ws in self.ctx.getWebSockets():
             try:
-                ws.send(message)
+                if not is_state:
+                    ws.send(raw_message)
+                    continue
+                att = ws.deserializeAttachment() or {}
+                if att.get("kind") == "operator" and att.get("must_change_password"):
+                    continue
+                if att.get("kind") == "operator" and str(att.get("role") or "user").lower() != "admin":
+                    redacted = dict(payload)
+                    redacted["telemetry"] = self._redact_ws_telemetry(payload["telemetry"], att)
+                    ws.send(json.dumps(redacted, separators=(",", ":")))
+                else:
+                    if raw_message is None:
+                        raw_message = json.dumps(payload, separators=(",", ":"))
+                    ws.send(raw_message)
             except Exception:
                 pass
 
     def _broadcast_operator(self, payload, exclude_session=None):
+        is_phone_gps = isinstance(payload, dict) and payload.get("type") == "phone_gps"
         message = json.dumps(payload, separators=(",", ":"))
         for ws in self.ctx.getWebSockets():
             try:
                 attachment = ws.deserializeAttachment() or {}
                 if attachment.get("kind") != "operator":
                     continue
+                if attachment.get("must_change_password"):
+                    continue
                 if exclude_session and attachment.get("id") == exclude_session:
+                    continue
+                if is_phone_gps and str(attachment.get("role") or "user").lower() != "admin" and not bool(attachment.get("can_gps", True)):
                     continue
                 ws.send(message)
             except Exception:
@@ -352,13 +581,53 @@ class RealtimeHub(DurableObject):
                 if serializer is None:
                     return Response("Authentication service unavailable", status=503)
                 try:
-                    serializer.loads(session_cookie, max_age=int(app.permanent_session_lifetime.total_seconds()))
+                    session_data = serializer.loads(
+                        session_cookie, max_age=int(app.permanent_session_lifetime.total_seconds())
+                    )
                 except Exception:
                     return Response("Authentication required", status=401)
                 session_hash = hashlib.sha256(session_cookie.encode("utf-8")).hexdigest()
                 if await self.is_session_revoked(session_hash):
                     return Response("Authentication required", status=401)
-                attachment = {"kind": "operator", "cookie": cookie}
+                cached_user = (session_data.get("user_cache") or session_data.get("fallback_user") or {}) if isinstance(session_data, dict) else {}
+                user_id = str(cached_user.get("id") or "")
+                username = str(cached_user.get("username") or "").strip().upper()
+                login_at_ms = int(session_data.get("login_at_ms") or 0) if isinstance(session_data, dict) else 0
+                if await self.is_user_revoked(user_id, username, login_at_ms):
+                    return Response("Authentication required", status=401)
+
+                # Fetch authoritative permissions and enabled status from /api/me before attaching socket.
+                auth_user = dict(cached_user)
+                try:
+                    me_req = js.Request.new(
+                        "https://defenx.internal/api/me",
+                        {"method": "GET", "headers": {"Cookie": cookie, "Accept": "application/json"}},
+                    )
+                    me_resp = await self.ctx.exports.Default.fetch(me_req)
+                    if int(me_resp.status) >= 400:
+                        return Response("Authentication required", status=401)
+                    me_body = json.loads(str(await me_resp.text() or "{}"))
+                    if isinstance(me_body.get("user"), dict):
+                        auth_user = me_body["user"]
+                except Exception:
+                    pass
+
+                role = str(auth_user.get("role") or "user").strip().lower()
+                attachment = {
+                    "kind": "operator",
+                    "cookie": cookie,
+                    "session_hash": session_hash,
+                    "user_id": str(auth_user.get("id") or user_id),
+                    "username": str(auth_user.get("username") or username).upper(),
+                    "role": role,
+                    "can_camera": True if role == "admin" else bool(auth_user.get("can_camera", True)),
+                    "can_gps": True if role == "admin" else bool(auth_user.get("can_gps", True)),
+                    "can_control": True if role == "admin" else bool(auth_user.get("can_control", True)),
+                    "can_devices": True if role == "admin" else bool(auth_user.get("can_devices", True)),
+                    "can_activity": True if role == "admin" else bool(auth_user.get("can_activity", True)),
+                    "must_change_password": bool(auth_user.get("must_change_password", False)),
+                    "perm_checked_at": int(time.time()),
+                }
             except Exception:
                 return Response("Authentication service unavailable", status=503)
 
@@ -372,12 +641,22 @@ class RealtimeHub(DurableObject):
         if attachment.get("kind") == "device":
             server.send(json.dumps({"type": "connected", "realtime": True, "device_id": attachment["device_id"]}))
         else:
-            server.send(json.dumps({"type": "connected", "realtime": True}))
-            state = await self.get_state()
-            if state:
-                server.send(json.dumps({
-                    "type": "state", "telemetry": state, "source": "initial"
-                }, separators=(",", ":")))
+            server.send(json.dumps({
+                "type": "connected",
+                "realtime": True,
+                "must_change_password": bool(attachment.get("must_change_password", False)),
+            }))
+            if not attachment.get("must_change_password"):
+                state = await self.get_state()
+                if state:
+                    server.send(json.dumps({
+                        "type": "state",
+                        "telemetry": self._redact_ws_telemetry(state, attachment),
+                        "source": "initial",
+                    }, separators=(",", ":")))
+                if attachment.get("role") == "admin" or attachment.get("can_gps", True):
+                    for gps_msg in self._active_phone_gps(exclude_session=session_id):
+                        server.send(json.dumps(gps_msg, separators=(",", ":")))
             for fix in self._active_phone_gps(exclude_session=session_id):
                 server.send(json.dumps(fix, separators=(",", ":")))
         return Response(None, status=101, web_socket=client)
@@ -618,11 +897,8 @@ class RealtimeHub(DurableObject):
             if not cookie:
                 ws.send(json.dumps({"type": "rtc_error", "error": "Authentication required"}))
                 return
-            # Validate on join and refresh the session check at most every 30 seconds.
-            # ICE candidates can arrive in bursts; checking every candidate would add
-            # avoidable API latency and make camera startup noticeably slower.
-            checked_at = int(attachment.get("rtc_auth_checked_at") or 0)
-            if action == "rtc_join" or int(time.time()) - checked_at >= 30:
+            checked_at = int(attachment.get("perm_checked_at") or attachment.get("rtc_auth_checked_at") or 0)
+            if action == "rtc_join" or int(time.time()) - checked_at >= 5:
                 try:
                     auth_request = js.Request.new(
                         "https://defenx.internal/api/me",
@@ -630,19 +906,44 @@ class RealtimeHub(DurableObject):
                     )
                     auth_response = await self.ctx.exports.Default.fetch(auth_request)
                     if int(auth_response.status) >= 400:
-                        ws.send(json.dumps({"type": "rtc_error", "error": "Authentication expired"}))
+                        ws.send(json.dumps({"type": "session-revoked", "error": "Authentication expired"}))
+                        try:
+                            ws.close(4001, "Authentication expired")
+                        except Exception:
+                            pass
                         return
+                    auth_body = json.loads(str(await auth_response.text() or "{}"))
+                    auth_user = auth_body.get("user") if isinstance(auth_body, dict) else None
+                    if isinstance(auth_user, dict):
+                        role = str(auth_user.get("role") or "user").strip().lower()
+                        attachment["role"] = role
+                        attachment["can_camera"] = True if role == "admin" else bool(auth_user.get("can_camera", True))
+                        attachment["can_gps"] = True if role == "admin" else bool(auth_user.get("can_gps", True))
+                        attachment["can_control"] = True if role == "admin" else bool(auth_user.get("can_control", True))
+                        attachment["must_change_password"] = bool(auth_user.get("must_change_password", False))
                     attachment["rtc_auth_checked_at"] = int(time.time())
+                    attachment["perm_checked_at"] = int(time.time())
                     ws.serializeAttachment(attachment)
                 except Exception:
                     ws.send(json.dumps({"type": "rtc_error", "error": "Camera authorization unavailable"}))
                     return
+            if attachment.get("must_change_password"):
+                ws.send(json.dumps({"type": "rtc_error", "error": "Password change required before using live channels"}))
+                return
+            is_admin = str(attachment.get("role") or "user").lower() == "admin"
             if action == "phone_gps":
+                if not is_admin and not bool(attachment.get("can_gps", True)):
+                    ws.send(json.dumps({"type": "error", "error": "GPS access has been disabled by ADMIN"}))
+                    return
                 self._handle_phone_gps_message(ws, data, attachment)
-            elif action.startswith("vision_"):
-                self._handle_vision_message(ws, data, attachment)
-            else:
-                self._handle_rtc_message(ws, data, attachment)
+            elif action.startswith("vision_") or action.startswith("rtc_"):
+                if not is_admin and not bool(attachment.get("can_camera", True)):
+                    ws.send(json.dumps({"type": "rtc_error", "error": "Camera access has been disabled by ADMIN"}))
+                    return
+                if action.startswith("vision_"):
+                    self._handle_vision_message(ws, data, attachment)
+                else:
+                    self._handle_rtc_message(ws, data, attachment)
             return
         if action not in {"command", "mode"}:
             return
@@ -650,8 +951,7 @@ class RealtimeHub(DurableObject):
             ws.send(json.dumps({"type": "command-error", "error": "Authentication required"}))
             return
 
-        # Re-check the session before each state-changing WebSocket command so
-        # logging out or invalidating the session immediately removes control.
+        # Re-check the session and control permission before each state-changing command.
         try:
             js = __import__("js")
             auth_request = js.Request.new(
@@ -664,7 +964,20 @@ class RealtimeHub(DurableObject):
             auth_response = await self.ctx.exports.Default.fetch(auth_request)
             if int(auth_response.status) >= 400:
                 ws.send(json.dumps({"type": "command-error", "error": "Authentication expired"}))
+                try:
+                    ws.close(4001, "Authentication expired")
+                except Exception:
+                    pass
                 return
+            auth_body = json.loads(str(await auth_response.text() or "{}"))
+            auth_user = auth_body.get("user") if isinstance(auth_body, dict) else {}
+            if isinstance(auth_user, dict):
+                if auth_user.get("must_change_password"):
+                    ws.send(json.dumps({"type": "command-error", "error": "Password change required before rover control"}))
+                    return
+                if str(auth_user.get("role") or "user").lower() != "admin" and not bool(auth_user.get("can_control", True)):
+                    ws.send(json.dumps({"type": "command-error", "error": "Rover-control permission required"}))
+                    return
         except Exception:
             ws.send(json.dumps({"type": "command-error", "error": "Authentication service unavailable"}))
             return
@@ -784,14 +1097,22 @@ class Default(WorkerEntrypoint):
     def _make_user(username, role, display_name=None, can_manage_users=False, user_id=None):
         username = str(username or "").strip().upper()
         role = str(role or "user").strip().lower()
+        is_admin = role == "admin"
         return {
             "id": str(user_id or f"local-{username.lower()}"),
             "username": username,
-            "display_name": str(display_name or username)[:120],
-            "role": role,
+            "display_name": str(display_name or ("Bharath K J" if is_admin else username))[:120],
+            "role": "admin" if is_admin else "user",
             "enabled": True,
+            "disabled_until": None,
+            "temporarily_disabled": False,
             "can_control": True,
-            "can_manage_users": bool(can_manage_users),
+            "can_camera": True,
+            "can_gps": True,
+            "can_devices": True,
+            "can_activity": True,
+            "can_manage_users": True if is_admin else bool(can_manage_users),
+            "must_change_password": False,
             "created_at": None,
             "last_login_at": None,
         }
@@ -799,6 +1120,7 @@ class Default(WorkerEntrypoint):
     def _local_authenticate(self, env, username, password):
         key = self._normalize_login(username)
         admin_name = self._env_value(env, "ADMIN_USERNAME", ADMIN_USERNAME).strip().upper() or "ADMIN"
+        admin_display = self._env_value(env, "ADMIN_DISPLAY_NAME", "Bharath K J").strip() or "Bharath K J"
         admin_password = self._env_value(env, "ADMIN_PASSWORD")
         admin_hash = self._env_value(env, "ADMIN_PASSWORD_HASH")
         admin_aliases = {
@@ -806,9 +1128,6 @@ class Default(WorkerEntrypoint):
             "DEFENXADMIN", "DEFENXADMINISTRATOR", "ROVERADMIN", "ROVERADMINISTRATOR",
             "ADMINUSER", "ADMINUSERID",
         }
-        # A configured admin secret must remain a valid admin credential even
-        # when Hyperdrive is bound. A binding may exist before Neon is reachable;
-        # its presence must not silently disable the environment admin account.
         if key in admin_aliases:
             valid = bool(admin_password) and hmac.compare_digest(password, admin_password)
             if not valid and admin_hash:
@@ -818,11 +1137,9 @@ class Default(WorkerEntrypoint):
                     valid = False
             if valid:
                 return self._make_user(
-                    admin_name, "admin", "ROVER Administrator",
+                    admin_name, "admin", admin_display,
                     can_manage_users=True, user_id="env-admin"
                 )
-        # DEFENX is admin-only: environment-configured friend credentials and
-        # database-managed regular-user accounts are intentionally not accepted.
         return None
 
     async def _legacy_authenticate(self, username, password):
@@ -907,6 +1224,7 @@ class Default(WorkerEntrypoint):
             "auth_source": auth_source,
             "auth_version": int(user.get("auth_version", 0)),
             "audit_session_id": str(uuid.uuid4()),
+            "login_at_ms": int(time.time() * 1000),
             "dashboard_entry": True,
         }
         return serializer.dumps(session_data)
@@ -1099,10 +1417,17 @@ class Default(WorkerEntrypoint):
                 "DEFENXADMIN", "DEFENXADMINISTRATOR", "ROVERADMIN", "ROVERADMINISTRATOR",
                 "ADMINUSER", "ADMINUSERID",
             }
-            approved_users = {"MAHANTESH", "DHANUSH", "MAMLESHWAR"}
+            approved_users = {"MAHANTESH", "DHANUSH", "MAMALESHWAR"}
             normalized_username = self._normalize_login(username)
             approved_user_ids = {self._normalize_login(name) for name in approved_users}
-            if normalized_username not in admin_aliases and normalized_username not in approved_user_ids:
+            db_configured = bool(
+                self._env_value(self.env, "NEON_DIRECT_DATABASE_URL")
+                or self._env_value(self.env, "DATABASE_URL")
+                or getattr(self.env, "HYPERDRIVE", None)
+            )
+            if normalized_username == "ANIRUDH":
+                return self._login_response(None)
+            if not db_configured and normalized_username not in admin_aliases and normalized_username not in approved_user_ids:
                 return self._login_response(None)
 
             # Admin credentials may be checked locally. Approved rover users
@@ -1278,22 +1603,44 @@ class Default(WorkerEntrypoint):
             extra = {"Retry-After": "5"} if err.status == 429 else None
             return self._json_response({"ok": False, "error": err.message, "code": err.code}, err.status, extra)
 
+    async def _authorize_worker_route(self, request, *, permission=None):
+        """Enforce live user session, forced password change, and granular permission."""
+        cookie = str(request.headers.get("Cookie") or "")
+        if not cookie:
+            return self._json_response({"ok": False, "error": "Authentication required"}, 401)
+        try:
+            me_req = js.Request.new(
+                "https://defenx.internal/api/me",
+                {"method": "GET", "headers": {"Cookie": cookie, "Accept": "application/json"}},
+            )
+            me_resp = await wsgi.fetch(app, me_req, self.env)
+            if int(me_resp.status) >= 400:
+                return self._json_response({"ok": False, "error": "Authentication required"}, int(me_resp.status))
+            me_body = json.loads(str(await me_resp.text() or "{}"))
+            user = me_body.get("user") if isinstance(me_body, dict) else None
+            if not isinstance(user, dict):
+                return self._json_response({"ok": False, "error": "Authentication required"}, 401)
+            if user.get("must_change_password"):
+                return self._json_response({
+                    "ok": False,
+                    "error": "Password change required before accessing the dashboard.",
+                    "code": "PASSWORD_CHANGE_REQUIRED",
+                    "must_change_password": True,
+                }, 403)
+            if permission and str(user.get("role") or "user").lower() != "admin" and not bool(user.get(permission, True)):
+                label = "Camera" if permission == "can_camera" else ("GPS" if permission == "can_gps" else "Feature")
+                return self._json_response({"ok": False, "error": f"{label} access has been disabled by ADMIN"}, 403)
+            return None
+        except BaseException:
+            return self._json_response({"ok": False, "error": "Authorization check unavailable"}, 503)
+
     async def fetch(self, request):
-        # Parse the route first, then guard Worker-level setup as well as the
-        # handler. A failure before _handle_login starts must not leak through
-        # as an opaque platform HTTP 500.
         url = urlparse(request.url)
         try:
-            # Pass this request's actual Cloudflare bindings into the Flask
-            # module. The module-level workers.env proxy is not reliable in
-            # every Python Worker runtime context; without this assignment,
-            # Flask cannot see HYPERDRIVE and reports the database as unconfigured.
             import app as rover_app
             rover_app.sync_worker_bindings(self.env)
             self._configure_app_secret()
 
-            # Signed Flask cookies are stateless; revoke them in Durable Object
-            # storage so copied cookies and existing WebSockets stop working after logout.
             session_cookie = self._session_cookie_from_request(request)
             valid_session_cookie = self._valid_session_cookie(session_cookie)
             session_hash = (
@@ -1313,6 +1660,16 @@ class Default(WorkerEntrypoint):
                 hub = self.env.REALTIME_HUB.getByName("defenx-global")
                 try:
                     revoked = await hub.is_session_revoked(session_hash, int(time.time()))
+                    if not revoked:
+                        serializer = app.session_interface.get_signing_serializer(app)
+                        sdata = serializer.loads(
+                            session_cookie, max_age=int(app.permanent_session_lifetime.total_seconds())
+                        ) if serializer else {}
+                        uinfo = (sdata.get("user_cache") or sdata.get("fallback_user") or {}) if isinstance(sdata, dict) else {}
+                        revoked = await hub.is_user_revoked(
+                            uinfo.get("id"), uinfo.get("username"),
+                            sdata.get("login_at_ms", 0) if isinstance(sdata, dict) else 0,
+                        )
                 except BaseException:
                     return Response(
                         json.dumps({"ok": False, "error": "Session security check unavailable. Please retry."}),
@@ -1320,9 +1677,6 @@ class Default(WorkerEntrypoint):
                         headers={"Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store"},
                     )
                 if revoked:
-                    # Browser page navigations must return to the login screen,
-                    # not display the API-style JSON error as a blank website.
-                    # Keep JSON 401 responses for API callers.
                     if url.path in {"/", "/index.html", "/face-lab", "/face-lab/", "/face-lab/index.html"}:
                         return Response(
                             "",
@@ -1344,6 +1698,9 @@ class Default(WorkerEntrypoint):
             if url.path == "/api/yolo/detect" and str(request.method).upper() == "POST":
                 if not valid_session_cookie:
                     return self._json_response({"ok": False, "error": "Authentication required"}, 401)
+                denied = await self._authorize_worker_route(request, permission="can_camera")
+                if denied is not None:
+                    return denied
                 return await self._handle_yolo_detect(request)
 
             if url.path == "/api/rtc/ice-config":
@@ -1353,6 +1710,9 @@ class Default(WorkerEntrypoint):
                         status=401,
                         headers={"Content-Type": "application/json", "Cache-Control": "no-store"},
                     )
+                denied = await self._authorize_worker_route(request, permission="can_camera")
+                if denied is not None:
+                    return denied
                 turn_key_id = self._env_value(self.env, "RTC_TURN_KEY_ID")
                 turn_api_token = self._env_value(self.env, "RTC_TURN_API_TOKEN")
                 if turn_key_id and turn_api_token:
@@ -1423,6 +1783,9 @@ class Default(WorkerEntrypoint):
             if url.path == "/api/login-location" and str(request.method).upper() == "POST":
                 if not valid_session_cookie:
                     return self._json_response({"ok": False, "error": "Authentication required"}, 401)
+                denied = await self._authorize_worker_route(request, permission="can_gps")
+                if denied is not None:
+                    return denied
                 return await self._handle_login_location(request)
 
             if url.path == "/api/login" and str(request.method).upper() == "POST":

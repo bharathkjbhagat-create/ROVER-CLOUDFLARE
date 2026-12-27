@@ -15,6 +15,7 @@ const set=(id,value)=>{const el=$(id);if(el)el.textContent=value;};
 const quality=m=>m<=20?"GOOD":m<=100?"FAIR":"POOR";
 const valid=(lat,lon)=>Number.isFinite(lat)&&lat>=-90&&lat<=90&&Number.isFinite(lon)&&lon>=-180&&lon<=180;
 function publish(active){
+ if(window.__defenxCanGps===false)return false;
  const ws=window.roverWS;
  if(!ws||ws.readyState!==WebSocket.OPEN){return false;}
  try{
@@ -30,6 +31,7 @@ function removeRemote(sessionId){
  remoteLocations.delete(sessionId);
 }
 function showRemote(message){
+ if(window.__defenxCanGps===false)return;
  const sessionId=String(message.session_id||"").slice(0,64);if(!sessionId)return;
  if(message.active!==true){removeRemote(sessionId);return;}
  const lat=Number(message.lat),lon=Number(message.lon),accuracy=Math.max(0,Number(message.accuracy_m)||0);
@@ -63,6 +65,7 @@ function render(){
 }
 function scheduleRender(){if(renderQueued)return;renderQueued=true;requestAnimationFrame(()=>{renderQueued=false;render();});}
 async function persistLoginLocation(fix){
+ if(window.__defenxCanGps===false)return;
  const now=Date.now();
  // Save the first usable fix, then refresh at most every 30 seconds or when
  // accuracy improves substantially. Failed requests remain eligible for retry.
@@ -144,6 +147,11 @@ function stop(){
  set("mapTileStatus","PHONE GPS SYNC OFF");set("deviceGpsState","OFF");set("mapCoords","PHONE GPS SYNC OFF");
 }
 function start(){
+ if(window.__defenxCanGps===false){
+  set("gpsHeader","GPS RESTRICTED");set("gpsHeaderSub","GPS access disabled by ADMIN");
+  set("gpsSignalText","GPS RESTRICTED");set("mapTileStatus","GPS RESTRICTED");set("deviceGpsState","RESTRICTED");
+  return;
+ }
  if(isDemo||watchId!==null)return;
  set("gpsHeader","PHONE GPS");set("gpsHeaderSub","Requesting location permission…");set("gpsSignalText","WAITING FOR PHONE GPS");set("mapTileStatus","ACQUIRING PHONE GPS…");set("deviceGpsState","ACQUIRING");
  if(!staleTimer)staleTimer=setInterval(checkStale,10000);
@@ -154,6 +162,13 @@ function start(){
  
 }
 window.DEFENX_PHONE_GPS_CONTROL=active=>active?start():stop();
+window.__defenxStopPhoneGps=()=>{
+ stop();
+ remoteLocations.forEach((_,id)=>removeRemote(id));
+ set("gpsHeader","GPS RESTRICTED");set("gpsHeaderSub","GPS access disabled by ADMIN");
+ set("gpsSignalText","GPS RESTRICTED");set("mapCoords","GPS ACCESS DISABLED BY ADMIN");
+ set("deviceGpsState","RESTRICTED");
+};
 window.DEFENX_PHONE_GPS_RENDER=render;
 window.DEFENX_PHONE_GPS_SYNC=()=>{if(watchId!==null&&latest){publish(true);}};
 window.DEFENX_PHONE_GPS_REMOTE=showRemote;

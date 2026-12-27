@@ -552,7 +552,7 @@
   };
 
   function connect() {
-    if (stopped || socket || !navigator.onLine) return;
+    if (stopped || socket || !navigator.onLine || window.__defenxCanCamera === false) return;
     const scheme = location.protocol === "https:" ? "wss:" : "ws:";
     const ws = new WebSocket(scheme + "//" + location.host + "/api/ws");
     socket = ws;
@@ -617,6 +617,23 @@
     if (socket) { try { socket.close(1000, "page hidden"); } catch (_) {} }
     socket = null;
   });
+
+  window.__defenxSetCameraPermission = allowed => {
+    if (!allowed) {
+      stopped = true;
+      clearTimeout(retryTimer);
+      clearInterval(heartbeatTimer);
+      clearTimeout(pongTimer);
+      attachLocalStream(null);
+      for (const id of Array.from(peers.keys())) closePeer(id);
+      if (socket) { try { socket.close(1000, "camera disabled"); } catch (_) {} }
+      socket = null;
+      status("CAMERA ACCESS DISABLED BY ADMIN", false);
+    } else if (stopped) {
+      stopped = false;
+      connect();
+    }
+  };
 
   if (document.readyState === "loading") {
     document.addEventListener("DOMContentLoaded", connect, { once: true });

@@ -37,9 +37,8 @@
         await a.whenReady(30000);
         if (!a.ready()) throw new Error("The licensed local SFace model did not become ready");
         modelReady = true;
-        // Only load MediaPipe FaceLandmarker on the main thread when 3-Step Liveness is selected.
-        // Instant Scan uses the off-thread YuNet + SFace Web Worker with zero main-thread WebGL stalls.
-        if (a.scanMode && a.scanMode() === "challenge") void maybeLoadMediaPipe(a);
+        // Always load local MediaPipe FaceLandmarker for multi-signal liveness (blink, motion, pose, 3D parallax proxy).
+        void maybeLoadMediaPipe(a);
         try { window.dispatchEvent(new CustomEvent("defenx-face-ready")); } catch (_) {}
         return true;
       })().catch(error => { modelPromise = null; throw error; });
@@ -128,11 +127,11 @@
   }
   let mediaPipe = null, mediaPipeTried = false, livenessTimer = 0;
   async function maybeLoadMediaPipe(a) {
-    if (!a || (a.scanMode && a.scanMode() !== "challenge")) return;
+    if (!a) return;
     const cfg = a.config() && a.config().liveness.mediapipe;
     if (mediaPipeTried || !cfg || !cfg.enabled) return;
     mediaPipeTried = true;
-    try { const m = await import("/arcface/face-liveness.js?v=20261206-sface-02"); mediaPipe = await m.createMediaPipeLandmarker(cfg); } catch (_) { mediaPipe = null; }
+    try { const m = await import("/arcface/face-liveness.js?v=20261227-pad-01"); mediaPipe = await m.createMediaPipeLandmarker(cfg); } catch (_) { mediaPipe = null; }
     if (!mediaPipe) mediaPipeTried = false;
   }
   const arc = () => window.DEFENX_ARCFACE;
@@ -185,7 +184,7 @@
   }
   async function processPipeline(ctx, a) {
     const { source, now } = ctx, pipe = a.pipeline();
-    if (a.scanMode && a.scanMode() === "challenge") void maybeLoadMediaPipe(a);
+    void maybeLoadMediaPipe(a);
     const r = await a.analyzeFrame(source, now);
     flushEvents(pipe);
     if (document.getElementById("roverRealCamera") !== source || !active()) return lastFaces;
@@ -279,51 +278,40 @@
         : "SCANNING FOR FACE • NO PROFILES ENROLLED YET", true);
       return;
     }
-    const primary = list.find(f => f.identity === STATUS.RECOGNIZED)
-      || list.find(f => f.identity === STATUS.UNKNOWN)
-      || list.find(f => f.identity === STATUS.SPOOF || f.spoof)
+    const primary = list.find(f => f.label === "SPOOF SUSPECTED" || f.identity === STATUS.SPOOF || f.spoof)
+      || list.find(f => f.label === "REAL PERSON VERIFIED" || f.identity === STATUS.RECOGNIZED)
+      || list.find(f => f.label === "UNKNOWN PERSON" || f.identity === STATUS.UNKNOWN)
       || list[0];
-    if (primary.identity === STATUS.RECOGNIZED) {
-      setBanner("recognized", "RECOGNIZED • " + primary.name + " (" + Math.round((primary.identityConfidence || 0) * 100) + "% MATCH)", true);
-    } else if (primary.identity === STATUS.SPOOF || primary.spoof) {
-      setBanner("spoof", "SPOOF / PHOTO DETECTED • NOT LIVE", true);
-    } else if (primary.identity === STATUS.UNKNOWN) {
+    if (primary.label === "SPOOF SUSPECTED" || primary.identity === STATUS.SPOOF || primary.spoof) {
+      const rsn = (primary.reasons && primary.reasons[0]) ? " • " + String(primary.reasons[0]).toUpperCase() : "";
+      setBanner("spoof", "SPOOF SUSPECTED" + rsn, true);
+    } else if (primary.label === "REAL PERSON VERIFIED" || primary.identity === STATUS.RECOGNIZED) {
+      setBanner("recognized", "REAL PERSON VERIFIED • " + primary.name + " (" + Math.round((primary.identityConfidence || 0) * 100) + "%)", true);
+    } else if (primary.label === "UNKNOWN PERSON" || primary.identity === STATUS.UNKNOWN) {
       setBanner("unknown", enrolled.length
-        ? "UNKNOWN PERSON • NOT RECOGNIZED"
+        ? "UNKNOWN PERSON • " + Math.round((primary.identityConfidence || 0) * 100) + "% CONF"
         : "UNKNOWN PERSON • ENROLL YOUR FACE FIRST", true);
     } else if (primary.identity === STATUS.NOT_CLEAR) {
       const why = (primary.reasons && primary.reasons[0]) ? " • " + String(primary.reasons[0]).toUpperCase() : "";
-      setBanner("unclear", "FACE NOT CLEAR" + why, true);
+      setBanner("unclear", "VERIFICATION REQUIRED" + why, true);
     } else {
-      const hint = primary.possible ? "MATCHING " + primary.possible + "…" : "IDENTIFYING FACE…";
-      setBanner("scanning", hint, true);
+      const why = primary.possible ? " • " + primary.possible + "?" : (primary.reasons && primary.reasons[0] ? " • " + String(primary.reasons[0]).toUpperCase() : "");
+      setBanner("scanning", "VERIFICATION REQUIRED" + why, true);
     }
   }
 
   function mountFaceQuickControls() {
     if (!bar || $("faceModeToggleBtn")) return;
-    modeBtn = document.createElement("button");
-    modeBtn.type = "button";
+    modeBtn = document.createElement("span");
     modeBtn.id = "faceModeToggleBtn";
     modeBtn.className = "mini";
     const syncModeBtn = () => {
-      const a = arc();
-      const mode = a && a.scanMode ? a.scanMode() : "instant";
-      modeBtn.textContent = mode === "challenge" ? "MODE: 3-STEP" : "MODE: INSTANT";
-      modeBtn.title = mode === "challenge"
-        ? "Strict 3-step live action check required before verdict (click to switch to Instant Scan)"
-        : "Immediate recognition & unknown verdict on camera start (click to switch to 3-Step Liveness)";
+      const a = arc(), st = a && a.state ? a.state() : {};
+      const policy = st.scanMode === "strict" ? "STRICT+CNN" : "MULTI-SIGNAL";
+      modeBtn.textContent = "LIVENESS: " + policy + (st.antispoof ? " • PAD ON" : "");
+      modeBtn.title = "Anti-spoofing & liveness policy is locked by ADMIN security settings.";
     };
-    modeBtn.addEventListener("click", () => {
-      const a = arc();
-      if (!a || !a.setScanMode) return;
-      const next = a.scanMode() === "challenge" ? "instant" : "challenge";
-      a.setScanMode(next);
-      if (next === "challenge") void maybeLoadMediaPipe(a);
-      reset();
-      syncModeBtn();
-      refreshBar();
-    });
+    modeBtn.setAttribute("role", "status");
     const enrollBtn = document.createElement("button");
     enrollBtn.type = "button";
     enrollBtn.id = "faceQuickEnrollBtn";
@@ -371,17 +359,19 @@
         row.append(document.createElement("b"), document.createElement("span"));
         faceStatusRows.set(key, row);
       }
-      const idLine = f.identity === STATUS.RECOGNIZED
-        ? STATUS.RECOGNIZED + " • " + f.name
-        : (f.identity === STATUS.UNKNOWN && !enrolled.length ? "UNKNOWN • NO ENROLLED FACES" : f.identity);
-      const conf = f.identity === STATUS.RECOGNIZED || (f.identity === STATUS.UNKNOWN && enrolled.length)
-        ? " • " + Math.round(f.identityConfidence * 100) + "%"
-        : "";
+      const idLabel = f.label || (f.identity === STATUS.RECOGNIZED ? "REAL PERSON VERIFIED" : f.identity === STATUS.UNKNOWN ? "UNKNOWN PERSON" : f.identity === STATUS.SPOOF ? "SPOOF SUSPECTED" : "VERIFICATION REQUIRED");
+      const idLine = idLabel === "REAL PERSON VERIFIED" && f.name
+        ? idLabel + " • " + f.name
+        : (f.identity === STATUS.UNKNOWN && !enrolled.length ? "UNKNOWN PERSON • NO ENROLLED FACES" : idLabel);
+      const conf = f.identity === STATUS.RECOGNIZED || f.identity === STATUS.UNKNOWN
+        ? " • " + Math.round((f.identityConfidence || 0) * 100) + "%"
+        : (typeof f.spoofRisk === "number" && f.spoof ? " • RISK " + Math.round(f.spoofRisk * 100) + "%" : "");
       const promptLabel = { blink: "BLINK", mouth: "OPEN AND CLOSE MOUTH", turn_left: "TURN HEAD LEFT", turn_right: "TURN HEAD RIGHT" };
       const prompt = f.liveChallenge ? " • ACTION " + ((f.challengeStep || 0) + 1) + "/3: " + (promptLabel[f.liveChallenge] || "FOLLOW PROMPT") : "";
-      const extra = (f.spoof ? " • " + STATUS.PHOTO : (f.reasons && f.reasons.length ? " • " + f.reasons.join(", ") : (f.identity === STATUS.UNVERIFIED && !f.live ? (f.possible ? " • MATCH: " + f.possible + " • confirm live action" : (f.identityVotes < 3 ? " • MATCHING FACE (" + (f.identityVotes || 0) + "/3)" : " • NO ENROLLED FACE MATCH")) : ""))) + prompt;
+      const sigBits = f.positiveSignals != null ? " • SIGNALS " + f.positiveSignals : "";
+      const extra = (f.spoof ? " • " + (f.reasons && f.reasons.length ? f.reasons.slice(0, 2).join(", ") : STATUS.SPOOF) : (f.reasons && f.reasons.length ? " • " + f.reasons.slice(0, 2).join(", ") : "")) + sigBits + prompt;
       const maskText = f.mask === STATUS.NOT_CLEAR && f.identity !== STATUS.NOT_CLEAR
-        ? (arc() && arc().scanMode && arc().scanMode() === "challenge" ? "MASK CHECKING" : "INSTANT SCAN")
+        ? "MASK CHECKING"
         : (f.mask + (f.mask === STATUS.NOT_CLEAR ? "" : " • " + Math.round(f.maskConfidence * 100) + "%"));
       row.children[0].textContent = idLine + conf;
       row.children[1].textContent = maskText + extra;
@@ -394,8 +384,9 @@
     }
   }
   function refreshBar() {
-    if (modeBtn && arc() && arc().scanMode) {
-      const nextLabel = arc().scanMode() === "challenge" ? "MODE: 3-STEP" : "MODE: INSTANT";
+    if (modeBtn && arc() && arc().state) {
+      const st = arc().state();
+      const nextLabel = "LIVENESS: " + (st.scanMode === "strict" ? "STRICT+CNN" : "MULTI-SIGNAL") + (st.antispoof ? " • PAD ON" : "");
       if (modeBtn.textContent !== nextLabel) modeBtn.textContent = nextLabel;
     }
     if (demoMode) { setState("demo", "FACE ID DISABLED IN DEMO MODE"); updateLiveBanner([]); return; }
@@ -404,7 +395,7 @@
     if (!wanted) { setState("paused", "FACE ID STOPPED BY OPERATOR"); updateLiveBanner([]); return; }
     if (!modelReady) { updateLiveBanner([]); return; }
     const a = arc(), st = a ? a.state() : { status: "idle" };
-    const modeLabel = a && a.scanMode && a.scanMode() === "challenge" ? "3-STEP LIVENESS" : "INSTANT SCAN";
+    const modeLabel = (st.scanMode === "strict" ? "STRICT+CNN" : "MULTI-SIGNAL") + (st.antispoof ? " • PAD" : "");
     const arcText = st.status === "ready"
       ? (st.health === "ok" ? " • SFACE " + a.galleryCount() + "/" + enrolled.filter(e => e.sface).length + " • " + modeLabel : " • AI UNAVAILABLE")
       : st.status === "loading" ? " • SFACE LOADING" : "";

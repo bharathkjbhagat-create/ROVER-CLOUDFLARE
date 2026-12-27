@@ -31,6 +31,7 @@ class AuditFrontendAndCiTests(unittest.TestCase):
             "camera-webrtc.js",
             "fleet-panel.js",
             "phone-gps.js",
+            "user-access-control.js",
             "sim-lab.js",
             "sim-lab-loader.js",
             "demo-status.js",

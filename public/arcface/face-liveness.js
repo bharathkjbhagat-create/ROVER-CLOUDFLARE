@@ -36,7 +36,7 @@ export function fuseLiveness({ challengeVerified, antispoof, pictureCue, policy 
   if (antispoof && antispoof.verdict === LIVENESS.SPOOF_SUSPECTED) reasons.push('anti-spoof model');
   if (reasons.length) return { live: false, spoof: true, verdict: LIVENESS.SPOOF_SUSPECTED, reasons };
   const passive = !!antispoof && antispoof.verdict === LIVENESS.LIVE_CANDIDATE;
-  const live = policy === 'instant' || !!challengeVerified || (policy === 'passive_or_challenge' && passive);
+  const live = !!challengeVerified || (policy === 'passive_or_challenge' && passive);
   return { live, spoof: false, verdict: live ? LIVENESS.LIVE_CANDIDATE : LIVENESS.UNVERIFIED, reasons: live ? [] : [challengeVerified === false && passive ? 'live action still required' : 'awaiting live action'] };
 }
 

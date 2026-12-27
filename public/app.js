@@ -382,7 +382,8 @@ return window.roverWS?.readyState===WebSocket.OPEN?"● ONLINE • REALTIME":"�
 }
 function applyRemoteState(message){
 if(!message)return;
-if(message.type==="phone_gps"){window.DEFENX_PHONE_GPS_REMOTE?.(message);return;}
+if(message.type==="phone_gps"){if(!me||me.role==="admin"||me.can_gps!==false)window.DEFENX_PHONE_GPS_REMOTE?.(message);return;}
+if(window.DEFENX_ACCESS_CONTROL?.handleWsMessage?.(message))return;
 if(message.type==="camera-command"&&message.command){
 const c=String(message.command).toUpperCase();
 setText("cmd",c);
@@ -451,9 +452,10 @@ ws.onerror=()=>{
 healthy=false;
 setText("conn","● RECONNECTING");
 };
-ws.onclose=()=>{
+ws.onclose=event=>{
 clearHeartbeat();
 if(window.roverWS===ws)window.roverWS=null;
+if(event?.code===4001){logoutSent=true;sessionStorage.removeItem("rover_user");location.replace("/login.html");return;}
 if(me&&!window.roverReconnectTimer){
 setText("conn","● RECONNECTING");
 const delay=Math.min(5000,Math.max(400,400*Math.pow(2,Math.min(4,attempt-1))));
@@ -481,42 +483,46 @@ Number.isFinite(incomingStamp)&&Number.isFinite(currentStamp)
 );
 if(staleVersion)return false;
 if(incomingVersion)window.ROVER_SYNC_VERSION=incomingVersion;
-const deviceGps=!demoMode&&String(rawInput.gps_source||"")==="ROVER_DEVICE"&&rawInput.gps_fix===true&&isValidMapPoint(rawInput.lat,rawInput.lon);
+const gpsRestricted=!!(me&&me.role!=="admin"&&me.can_gps===false);
+const camRestricted=!!(me&&me.role!=="admin"&&me.can_camera===false);
+const deviceGps=!demoMode&&!gpsRestricted&&String(rawInput.gps_source||"")==="ROVER_DEVICE"&&rawInput.gps_fix===true&&isValidMapPoint(rawInput.lat,rawInput.lon);
 const simPoint=randomDemoPoint(),simTarget=randomDemoPoint();
-const displayPoint=demoMode?simPoint:(deviceGps?{lat:Number(rawInput.lat),lon:Number(rawInput.lon)}:null);
+const displayPoint=gpsRestricted?null:(demoMode?simPoint:(deviceGps?{lat:Number(rawInput.lat),lon:Number(rawInput.lon)}:null));
 const rawTarget=rawInput.target&&typeof rawInput.target==="object"?rawInput.target:{};
 const deviceTarget=String(input&&input.target_source||"")==="ROVER_DEVICE";
+const showTargetData=deviceTarget&&!gpsRestricted;
 const safeTarget=Object.assign({},rawTarget,{
-type:deviceTarget?(rawTarget.type||"Object"):"Object",
-detected:deviceTarget&&rawTarget.detected===true,
-range_m:deviceTarget?(rawTarget.range_m||0):0,
-speed_kmh:deviceTarget?(rawTarget.speed_kmh||0):0,
-confidence:deviceTarget?(rawTarget.confidence||0):0,
+type:showTargetData?(rawTarget.type||"Object"):"Object",
+detected:showTargetData&&rawTarget.detected===true,
+range_m:showTargetData?(rawTarget.range_m||0):0,
+speed_kmh:showTargetData?(rawTarget.speed_kmh||0):0,
+confidence:showTargetData?(rawTarget.confidence||0):0,
 lat:simTarget.lat,lon:simTarget.lon
 });
 const validTrack=deviceGps&&Array.isArray(rawInput.track)?rawInput.track.filter(point=>point&&isValidMapPoint(point.lat,point.lon)).slice(-300):[];
-const d={...rawInput,lat:displayPoint?displayPoint.lat:null,lon:displayPoint?displayPoint.lon:null,gps_fix:deviceGps,gps_sats:deviceGps?Number(rawInput.gps_sats||0):0,gps_source:deviceGps?"ROVER_DEVICE":(demoMode?"SIMULATION":"NO_FIX"),gps_accuracy_m:deviceGps?rawInput.gps_accuracy_m??null:null,track:validTrack,target:safeTarget};
+const d={...rawInput,lat:displayPoint?displayPoint.lat:null,lon:displayPoint?displayPoint.lon:null,gps_fix:deviceGps,gps_sats:deviceGps?Number(rawInput.gps_sats||0):0,gps_source:gpsRestricted?"RESTRICTED":(deviceGps?"ROVER_DEVICE":(demoMode?"SIMULATION":"NO_FIX")),gps_accuracy_m:deviceGps?rawInput.gps_accuracy_m??null:null,camera:camRestricted?false:rawInput.camera,track:validTrack,target:safeTarget};
 window.defenxLatestTelemetry=d;window.roverTelemetry=d;
+window.DEFENX_ACCESS_CONTROL?.syncEstop?.(d);
 const verifiedRoverFix=d.gps_fix===true&&String(d.gps_source||"")==="ROVER_DEVICE"&&isValidMapPoint(d.lat,d.lon);
 const gpsQuality=d.gps_fix?(Number(d.gps_sats||0)>=8?"Excellent":Number(d.gps_sats||0)>=5?"Good":"Fair"):"No Fix";
 setText("battery",Math.round(Number(d.battery||0))+"%");setText("deviceBattery",Math.round(Number(d.battery||0))+"%");
 setText("signal",Math.round(Number(d.signal||0))+"%");setText("signalDevice",Number(d.signal||0)>=70?"Strong":Number(d.signal||0)>=45?"Medium":"Weak");
-setText("gps",d.gps_fix?"Good":"No Fix");setText("gpsHeader",d.gps_fix?"GPS":"GPS");setText("sats",(d.gps_sats??"--")+" sats");
+setText("gps",gpsRestricted?"RESTRICTED":(d.gps_fix?"Good":"No Fix"));setText("gpsHeader",gpsRestricted?"GPS RESTRICTED":(d.gps_fix?"GPS":"GPS"));setText("sats",gpsRestricted?"--":(d.gps_sats??"--")+" sats");
 const speed=Number(d.speed_kmh||0),heading=((Number(d.heading||0)%360)+360)%360;
 setText("speed",speed.toFixed(1)+" km/h");setText("heading","Heading "+Math.round(heading)+"°");updateCompass(heading);
-setText("lat",verifiedRoverFix?Number(d.lat).toFixed(6):"--");setText("lon",verifiedRoverFix?Number(d.lon).toFixed(6):"--");setText("updated",d.updated?new Date(d.updated).toLocaleTimeString():"--");
+setText("lat",gpsRestricted?"RESTRICTED":(verifiedRoverFix?Number(d.lat).toFixed(6):"--"));setText("lon",gpsRestricted?"RESTRICTED":(verifiedRoverFix?Number(d.lon).toFixed(6):"--"));setText("updated",d.updated?new Date(d.updated).toLocaleTimeString():"--");
 setText("deviceOnline",d.device_online===false?"● OFFLINE":"● ONLINE");
-setLastKnownLoss(d.last_known_loss||null);
-setText("mapCoords",verifiedRoverFix?Number(d.lat).toFixed(4)+"° "+(Number(d.lat)>=0?"N":"S")+"  "+Number(d.lon).toFixed(4)+"° "+(Number(d.lon)>=0?"E":"W"):(demoMode?"SIMULATION · NOT LIVE":"ROVER GPS NOT FIXED"));
+setLastKnownLoss(gpsRestricted?null:(d.last_known_loss||null));
+setText("mapCoords",gpsRestricted?"GPS ACCESS DISABLED BY ADMIN":(verifiedRoverFix?Number(d.lat).toFixed(4)+"° "+(Number(d.lat)>=0?"N":"S")+"  "+Number(d.lon).toFixed(4)+"° "+(Number(d.lon)>=0?"E":"W"):(demoMode?"SIMULATION · NOT LIVE":"ROVER GPS NOT FIXED")));
 const gpsSource=String(d.gps_source||"SIMULATION");
 const gpsAccuracy=Number(d.gps_accuracy_m);
 const hasGpsAccuracy=d.gps_accuracy_m!==null&&d.gps_accuracy_m!==undefined&&Number.isFinite(gpsAccuracy);
 const liveGps=verifiedRoverFix;
 window.ROVER_GPS_SOURCE=gpsSource;
-setText("gps",liveGps?"LIVE":(d.gps_fix?"DEMO":"NO FIX"));
-setText("gpsHeader",liveGps?"ROVER GPS LIVE":"GPS");setText("gpsHeaderSub",liveGps?(hasGpsAccuracy?"ROVER FIX · ±"+Math.round(gpsAccuracy)+" m":"ROVER FIX · ACCURACY N/A"):(demoMode?"SIMULATION · NOT LIVE":"ROVER GPS NOT FIXED"));
-setText("gpsSignalText",liveGps?(hasGpsAccuracy?"ROVER GPS • ±"+Math.round(gpsAccuracy)+" m":"ROVER GPS • FIXED"):(demoMode?"SIMULATION • NOT REAL GPS":"NO VERIFIED ROVER GPS"));
-setText("deviceGpsState",liveGps?(hasGpsAccuracy?"ROVER • ±"+Math.round(gpsAccuracy)+" m":"ROVER • FIXED"):(demoMode?"SIMULATED":"SEARCHING"));
+setText("gps",gpsRestricted?"RESTRICTED":(liveGps?"LIVE":(d.gps_fix?"DEMO":"NO FIX")));
+setText("gpsHeader",gpsRestricted?"GPS RESTRICTED":(liveGps?"ROVER GPS LIVE":"GPS"));setText("gpsHeaderSub",gpsRestricted?"Restricted by ADMIN":(liveGps?(hasGpsAccuracy?"ROVER FIX · ±"+Math.round(gpsAccuracy)+" m":"ROVER FIX · ACCURACY N/A"):(demoMode?"SIMULATION · NOT LIVE":"ROVER GPS NOT FIXED")));
+setText("gpsSignalText",gpsRestricted?"GPS ACCESS DISABLED BY ADMIN":(liveGps?(hasGpsAccuracy?"ROVER GPS • ±"+Math.round(gpsAccuracy)+" m":"ROVER GPS • FIXED"):(demoMode?"SIMULATION • NOT REAL GPS":"NO VERIFIED ROVER GPS")));
+setText("deviceGpsState",gpsRestricted?"RESTRICTED":(liveGps?(hasGpsAccuracy?"ROVER • ±"+Math.round(gpsAccuracy)+" m":"ROVER • FIXED"):(demoMode?"SIMULATED":"SEARCHING")));
 setText("modeBadge",d.mode||"MANUAL");
 const liveCommand=String(d.last_command||"STOP").toUpperCase();
 setText("cmd",liveCommand);
@@ -525,11 +531,11 @@ lastLiveCommand=liveCommand;
 if(window.ROVER_CAMERA_CONTROL)window.ROVER_CAMERA_CONTROL(liveCommand);
 const camera=$("cameraSceneLabel");
 if(camera){
-const labels={FORWARD:"CAMERA • FORWARD",REVERSE:"CAMERA • REVERSE",LEFT:"CAMERA • LEFT",RIGHT:"CAMERA • RIGHT",STOP:"CAMERA • STABILIZED"};
+const labels={FORWARD:"CAMERA • FORWARD",REVERSE:"CAMERA • REVERSE",LEFT:"CAMERA • LEFT",RIGHT:"CAMERA • RIGHT",STOP:"CAMERA • STABILIZED",EMERGENCY_STOP:"CAMERA • EMERGENCY STOP"};
 camera.textContent=labels[liveCommand]||"DEMO CAMERA VIEW • SIMULATION";
 }
 }
-setText("cameraStatus",window.__defenxRemoteCameraActive?"REMOTE DEVICE LIVE":(d.camera===false?"Offline":(String(d.camera_source||"SIMULATION")==="ROVER_DEVICE"?"ROVER CAMERA":"Working")));
+setText("cameraStatus",camRestricted?"Restricted":(window.__defenxRemoteCameraActive?"REMOTE DEVICE LIVE":(d.camera===false?"Offline":(String(d.camera_source||"SIMULATION")==="ROVER_DEVICE"?"ROVER CAMERA":"Working"))));
 setText("tempText",(d.temp_c??32)+"°C");
 if(realCameraActive&&d.camera===false&&!phoneCameraActive&&!window.__defenxRemoteCameraActive){
 const media=$("roverRealCamera");if(media){media.pause?.();media.src="";}
@@ -555,7 +561,7 @@ window.ROVER_CAMERA_TARGET_STATE={detected,type:t.type||"Object",range_m:range,s
 window.dispatchEvent(new CustomEvent("rover-target-state",{detail:window.ROVER_CAMERA_TARGET_STATE}));
 const pill=$("targetAlert");if(pill){pill.textContent=detected?"DETECTED":"CLEAR";pill.classList.toggle("clear",!detected)}
 if(!detected)hide("targetHud");else show("targetHud");
-setText("topName",me?.display_name||"Admin");setText("topRole",me?.role==="admin"?"Administrator":"Operator");
+setText("topName",me?.display_name||"Account");setText("topRole",me?.role==="admin"?(me.display_name||"Bharath K J")+" · ADMIN":(me?.display_name||me?.username||"Operator")+" · USER");
 setText("onlineUsers","Presence unavailable");setText("onlineUsersSub","Live user count not reported");
 if(rover){
 if(liveGps&&isValidMapPoint(d.lat,d.lon)){
@@ -749,6 +755,7 @@ const adminBtn=$("adminBtn"),deviceBtn=$("deviceBtn"),auditTabBtn=$("auditTabBtn
 if(adminBtn)adminBtn.classList.toggle("hidden",!manager);
 if(deviceBtn)deviceBtn.classList.toggle("hidden",!manager);
 if(auditTabBtn)auditTabBtn.classList.toggle("hidden",!(me&&me.role==="admin"));
+window.DEFENX_ACCESS_CONTROL?.applyUser?.(me);
 renderAlertCount();
 }
 async function loadMe(){
@@ -781,6 +788,14 @@ target:{type:"Person",range_m:842,speed_kmh:18.4,heading:Math.random()*360,direc
 }
 async function initRealCameraStream(){
 if(realCameraInitialized)return;
+if(me&&me.role!=="admin"&&me.can_camera===false){
+realCameraActive=false;
+const ph=$("camPlaceholder"),msg=$("camPlaceholderMsg");
+if(msg)msg.textContent="CAMERA ACCESS DISABLED BY ADMIN";
+if(ph)ph.hidden=false;
+setText("cameraSceneLabel","CAMERA ACCESS DISABLED BY ADMIN");
+return;
+}
 realCameraInitialized=true;
 if(demoMode){
 setText("cameraSceneLabel","DEMO CAMERA VIEW • SIMULATION ONLY");
@@ -807,7 +822,7 @@ if(!r.ok||!d.enabled||!d.url){
 realCameraActive=false;
 if(scene)scene.style.display="none";
 const placeholder=$("camPlaceholder"),message=$("camPlaceholderMsg");
-if(message)message.textContent="NO CAMERA FEED • CONNECT ROVER CAMERA OR TAP USE PHONE CAMERA";
+if(message)message.textContent=(r.status===403||(typeof window.__defenxCanCamera==="function"&&!window.__defenxCanCamera()))?"CAMERA ACCESS DISABLED BY ADMIN":"NO CAMERA FEED • CONNECT ROVER CAMERA OR TAP USE PHONE CAMERA";
 if(placeholder){
 placeholder.hidden=false;
 }
@@ -1053,13 +1068,13 @@ async function sendCommand(command){
 if(demoMode){addLog("DEMO","Rover commands are disabled in the read-only demo");return false;}
 if(!me){try{await loadMe()}catch(_){addLog("DENIED","User session is still loading");return false;}}
 const requested=String(command||"STOP").toUpperCase(),telemetry=window.defenxLatestTelemetry||window.roverTelemetry||null;
-if(requested!=="STOP"&&telemetry?.device_online===false){addLog("DENIED","Rover is offline; movement command was not sent");setText("permissionNotice","ROVER OFFLINE • MOVEMENT COMMAND NOT SENT");return false;}
+if(!["STOP","EMERGENCY_STOP","RESET_ESTOP"].includes(requested)&&telemetry?.device_online===false){addLog("DENIED","Rover is offline; movement command was not sent");setText("permissionNotice","ROVER OFFLINE • MOVEMENT COMMAND NOT SENT");return false;}
 const fleet=window.DEFENX_FLEET;
-if(fleet&&fleet.active()&&["FORWARD","REVERSE","LEFT","RIGHT","STOP"].includes(requested)){
+if(fleet&&fleet.active()&&["FORWARD","REVERSE","LEFT","RIGHT","STOP","EMERGENCY_STOP","RESET_ESTOP"].includes(requested)){
 const res=await fleet.command(requested);
 if(!res.ok){addLog("DENIED","Safety gate: "+res.message);setText("permissionNotice","COMMAND REFUSED · "+String(res.message).toUpperCase());return false;}
 setText("cmd",requested);addLog("COMMAND",requested+" queued for rover; waiting for device acknowledgement");
-if(requested==="STOP"&&motionStopTimer){clearTimeout(motionStopTimer);motionStopTimer=null;}
+if(["STOP","EMERGENCY_STOP"].includes(requested)&&motionStopTimer){clearTimeout(motionStopTimer);motionStopTimer=null;}
 return true;
 }
 try{
@@ -1068,7 +1083,7 @@ if(!r.ok||d.ok!==true){addLog("DENIED",d.error||"Control centre rejected the com
 if(d.telemetry)updateUI(d.telemetry);else setText("cmd",requested);
 if(window.ROVER_CAMERA_CONTROL)window.ROVER_CAMERA_CONTROL(requested);
 addLog("COMMAND","Control centre accepted "+requested);
-if(requested==="STOP"&&motionStopTimer){clearTimeout(motionStopTimer);motionStopTimer=null;}
+if(["STOP","EMERGENCY_STOP"].includes(requested)&&motionStopTimer){clearTimeout(motionStopTimer);motionStopTimer=null;}
 return true;
 }catch(_){addLog("RECONNECT","Command was not sent; check the connection and retry");return false;}
 }
@@ -1117,65 +1132,9 @@ const r=await api("/api/profile",{method:"POST",headers:{"Content-Type":"applica
 setText("profileMsg",d.ok?"Profile saved.":(d.error||"Could not save profile"));if(d.ok){me=d.user;setText("who",me.display_name+" · "+me.role.toUpperCase());setTimeout(()=>closeModal("profileModal"),600)}
 });
 }
-async function loadUsers(){
-const r=await api("/api/users");const d=await r.json();
-if(!r.ok){$("userTable").innerHTML="<div class='empty'>"+esc(d.error||"Could not load users")+"</div>";return}
-const users=Array.isArray(d.users)?d.users:[];
-const friendCount=users.filter(u=>u.role==="user").length;
-const adminCount=users.filter(u=>u.role==="admin").length;
-const actionsDisabled=d.db_connected===false?" disabled":"";
-const statusNote=d.warning?"<p>"+esc(d.warning)+"</p>":"";
-$("userTable").innerHTML="<b>"+friendCount+" USERS"+(adminCount?" + "+adminCount+" ADMIN":"")+"</b>"+statusNote+
-"<table><tr><th>ID</th><th>User</th><th>Role</th><th>State</th><th>Ctrl</th><th>Mgmt</th><th>Last</th><th>Actions</th></tr>"+
-users.map(u=>{
-const isEnvAdmin=u.id==="env-admin";
-const isProtectedAdmin=u.role==="admin"&&(!me||me.role!=="admin");
-const actionsCell=isEnvAdmin
-  ?"<small style='opacity:.78;letter-spacing:.03em'>SYSTEM ADMIN · USE PROFILE</small>"
-  :(isProtectedAdmin
-    ?"<small style='opacity:.78;letter-spacing:.03em'>ADMIN ACCOUNT</small>"
-    :"<button class='mini'"+actionsDisabled+" data-user='"+esc(u.id)+"' data-action='toggle' data-value='"+(!u.enabled)+"'>"+(u.enabled?"OFF":"ON")+"</button> <button class='mini'"+actionsDisabled+" data-user='"+esc(u.id)+"' data-action='control' data-value='"+(!u.can_control)+"'>"+(u.can_control?"CTRL OFF":"CTRL ON")+"</button> "+(me&&me.role==="admin"?"<button class='mini'"+actionsDisabled+" data-user='"+esc(u.id)+"' data-action='manage' data-value='"+(!u.can_manage_users)+"'>"+(u.can_manage_users?"MGMT OFF":"MGMT ON")+"</button> ":"")+"<button class='mini'"+actionsDisabled+" data-user='"+esc(u.id)+"' data-action='name'>EDIT NAME</button> <button class='mini dangerMini'"+actionsDisabled+" data-user='"+esc(u.id)+"' data-action='password' data-username='"+esc(u.username)+"'>RESET PASSWORD</button>");
-return "<tr><td><small>"+esc(u.id)+"</small></td><td><b>"+esc(u.display_name)+"</b><small>"+esc(u.username)+"</small>"+(u.database_pending?"<small>WAITING FOR DATABASE</small>":"")+"</td><td>"+esc(u.role)+"</td><td>"+(u.enabled?"ENABLED":"DISABLED")+"</td><td>"+(u.can_control?"YES":"NO")+"</td><td>"+(u.can_manage_users?"YES":"NO")+"</td><td>"+esc(u.last_login_at?new Date(u.last_login_at).toLocaleString():"Never")+"</td><td>"+actionsCell+"</td></tr>";
-}).join("")+"</table>";
-}
-async function userAction(el){
-if(el.dataset.busy==="1")return;
-const id=el.dataset.user,action=el.dataset.action;let body={};
-if(action==="toggle")body.enabled=el.dataset.value==="true";
-if(action==="control")body.can_control=el.dataset.value==="true";
-if(action==="manage")body.can_manage_users=el.dataset.value==="true";
-if(action==="name"){
-const cells=el.closest("tr").querySelectorAll("td");
-const current=(cells[1]?.querySelector("b")?.textContent||"").trim();
-const res=await showActionModal({title:"Edit Display Name",message:"Update the operator display name.",fields:[{name:"name",label:"Display name",value:current,validate:v=>v.trim()?"":"Display name cannot be empty."}],confirmText:"Save Name"});
-if(!res)return;
-body.display_name=res.name.trim();
-}
-if(action==="password"){
-if(me?.role!=="admin"){setText("userMsg","Only the Admin can reset passwords.");return}
-const username=el.dataset.username||"this user";
-const res=await showActionModal({title:"Reset Password",message:"Set a new password for "+username+" (minimum 10 characters).",fields:[{name:"password",label:"New password",type:"password",autocomplete:"new-password",validate:v=>v.length>=10?"":"Password must be at least 10 characters."},{name:"confirm",label:"Confirm new password",type:"password",autocomplete:"new-password",validate:(v,all)=>v===all.password?"":"Passwords do not match."}],confirmText:"Reset Password"});
-if(!res)return;
-return withBusyButton(el,"SAVING…",async()=>{
-const r=await api("/api/users/"+encodeURIComponent(id)+"/reset-password",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({password:res.password})});
-const d=await r.json();
-setText("userMsg",r.ok?("Password reset successfully for "+username+"."):(d.error||"Password reset failed"));
-if(r.ok){await loadUsers();await loadAudit();}
-});
-}
-return withBusyButton(el,null,async()=>{
-const r=await api("/api/users/"+encodeURIComponent(id),{method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
-const d=await r.json();
-if(!r.ok)setText("userMsg",d.error||"Update failed");
-await loadUsers();await loadAudit();
-});
-}
-async function createUser(){
-return withBusyButton($("createUserBtn"),"CREATING…",async()=>{
-const body={username:$("newUsername").value.trim(),display_name:$("newDisplayName").value.trim(),password:$("newPassword").value,role:$("newRole").value,can_control:$("newControl").checked,can_manage_users:$("newManage").checked};
-const r=await api("/api/users",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});const d=await r.json();setText("userMsg",d.ok?"User created successfully.":(d.error||"Could not create user"));if(d.ok){["newUsername","newDisplayName","newPassword"].forEach(id=>$(id).value="");$("newControl").checked=false;$("newManage").checked=false;await loadUsers();await loadAudit()}
-});
-}
+async function loadUsers(){return window.DEFENX_ACCESS_CONTROL?.loadUsersPanel?.()}
+async function userAction(){}
+async function createUser(){}
 async function loadAudit(){
 const r=await api("/api/audit?limit=5000");const d=await r.json();
 if(!r.ok){$("auditTable").innerHTML="<div class='empty'>"+esc(d.error||"Could not load audit log")+"</div>";return}
@@ -1217,15 +1176,7 @@ addLog("UI",light?"Light theme enabled":"Dark theme enabled");
 recordActivity("THEME_CHANGED",light?"Light theme enabled":"Dark theme enabled");
 }
 function loadDashboardAudit(){
-const el=$("dashboardAuditTable");if(!el)return;
-if(!me||me.role!=="admin"){el.innerHTML="<div class='empty'>Admin.</div>";return}
-api("/api/login-events?limit=100").then(r=>r.json()).then(d=>{
-const logs=(Array.isArray(d.logs)?d.logs:[]);
-if(!logs.length){el.innerHTML="<div class='empty'>No recent admin events.</div>";return}
-const m=new Map();logs.forEach(x=>{const k=x.session_id||x.id||x.created_at+":"+x.action,s=m.get(k)||{};s[x.action==="LOGIN"?"login":"logout"]=x;m.set(k,s)});
-const fmt=x=>x?new Date(x).toLocaleString():"—";
-el.innerHTML="<table><tr><th>User</th><th>Login</th><th>Logout</th><th>Details</th><th>IP / device</th><th>GPS location</th></tr>"+[...m.values()].map(s=>{const x=s.login||s.logout,d=[s.login&&("Login: "+(s.login.details||"OK")),s.logout&&("Logout: "+(s.logout.details||"Done"))].filter(Boolean).join(" • ");return "<tr><td><b>"+esc(x.display_name||x.username||"Unknown")+"</b><small>"+esc(x.role||"")+"</small></td><td>"+esc(fmt(s.login?.created_at))+"</td><td>"+esc(fmt(s.logout?.created_at))+"</td><td>"+esc(d||"—")+"</td><td>"+esc(x.ip_address||"—")+"<small>"+esc(x.user_agent||"")+"</small></td><td>"+window.DEFENX_AUDIT_LOCATION_HTML(s.login)+"</td></tr>"}).join("")+"</table>";
-}).catch(()=>{el.innerHTML="<div class='empty'>Load failed.</div>"});
+if(window.DEFENX_ACCESS_CONTROL?.loadDashboardAudit){window.DEFENX_ACCESS_CONTROL.loadDashboardAudit();return;}
 }
 function scrollToSection(id){$(id)?.scrollIntoView({behavior:"smooth",block:"start"})}
 async function captureScreen(){
@@ -1477,6 +1428,7 @@ $("mapFullscreenBtn")?.addEventListener("click",toggleMapFullscreen);
 document.addEventListener("fullscreenchange",syncMapFullscreenUI);
 $("quickFitBtn")?.addEventListener("click",fitTrack);$("quickSatBtn")?.addEventListener("click",()=>setMapMode(satelliteOn?"map":"satellite"));$("liveTrackBtn")?.addEventListener("click",setLiveTracking);$("nightModeBtn")?.addEventListener("click",toggleNightMode);
 $("camShotBtn")?.addEventListener("click",captureScreen);$("camRecordBtn")?.addEventListener("click",toggleCameraRecording);
+$("camPlaceholderRetry")?.addEventListener("click",()=>{realCameraInitialized=false;initRealCameraStream();});
 $("camFullscreenBtn")?.addEventListener("click",async()=>{
 const el=$("cameraViewport");if(!el)return;
 try{
@@ -1485,12 +1437,12 @@ else if(el.requestFullscreen){await el.requestFullscreen();}
 else{el.classList.toggle("camera-fullscreen");}
 }catch(_){el.classList.toggle("camera-fullscreen");}
 });
-$("recentViewAll")?.addEventListener("click",()=>{if(me?.role==="admin"){openModal("adminModal");hide("usersTab");show("auditTab");loadAudit()}else scrollToSection("eventLogSection")});
+$("recentViewAll")?.addEventListener("click",()=>{if(me?.role==="admin"){openModal("adminModal");hide("usersTab");show("auditTab");loadAudit()}else window.DEFENX_ACCESS_CONTROL?.openRecentActivity?.()});
 $("userTable")?.addEventListener("click",e=>{const b=e.target.closest("button[data-user]");if(b)userAction(b)});
 $("usersTabBtn")?.addEventListener("click",async()=>{show("usersTab");hide("auditTab");await loadUsers()});
 $("devicesTabBtn")?.addEventListener("click",async()=>{closeModal("adminModal");await openDevices()});
 $("auditTabBtn")?.addEventListener("click",async()=>{hide("usersTab");show("auditTab");await loadAudit()});
-document.querySelectorAll(".navItem").forEach(b=>b.addEventListener("click",()=>{document.querySelectorAll(".navItem").forEach(x=>x.classList.remove("active"));b.classList.add("active");const a=b.dataset.action;if(a==="users"){openModal("adminModal");loadUsers();return}if(a==="devices"){openDevices();return}if(a==="settings"){openQuickSettings();return}if(b.dataset.scroll)scrollToSection(b.dataset.scroll)}));
+document.querySelectorAll(".navItem").forEach(b=>b.addEventListener("click",()=>{document.querySelectorAll(".navItem").forEach(x=>x.classList.remove("active"));b.classList.add("active");const a=b.dataset.action;if(a==="users"){openModal("adminModal");loadUsers();return}if(a==="devices"){if(me?.role==="admin")openDevices();else window.DEFENX_ACCESS_CONTROL?.openUserDevicesModal?.();return}if(a==="settings"){openQuickSettings();return}if(b.dataset.scroll)scrollToSection(b.dataset.scroll)}));
 observeAdminTabs();
 initMobileNav();
 initCamera3DRoom();
@@ -1524,8 +1476,11 @@ setInterval(tickClock,1000);
 tickClock();
 return;
 }
+window.__defenxAppBridge={api,showActionModal,setText,esc,sendCommand,loadAudit,loadUsers,pushRecent,getMe:()=>me,setMe:u=>{me=u;updatePermissionUI();},refreshCamera:()=>{realCameraInitialized=false;initRealCameraStream();},clearMapGps:()=>{roverGpsValid=false;lastRoverPoint=null;if(rover)rover.setOpacity(0);if(trackLine&&map){map.removeLayer(trackLine);trackLine=null;}if(geofence&&map){map.removeLayer(geofence);geofence=null;}trackPts=[];}};
 try{
 await loadBootstrap();
+window.DEFENX_ACCESS_CONTROL?.onBoot?.(me);
+if(me&&me.must_change_password)return;
 await loadLastKnownLocation();
 loadMapAsync();
 connectRealtime();

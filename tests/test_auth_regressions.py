@@ -103,7 +103,7 @@ class AuthenticationRegressionTests(unittest.TestCase):
         data = response.get_json()
         self.assertFalse(data["db_connected"])
         names = {row["username"] for row in data["users"]}
-        self.assertTrue({"MAHANTESH", "DHANUSH", "MAMLESHWAR"}.issubset(names))
+        self.assertTrue({"MAHANTESH", "DHANUSH", "MAMALESHWAR"}.issubset(names))
 
 
     def test_get_db_prefers_cloudflare_hyperdrive_over_stale_database_url(self):
@@ -179,7 +179,7 @@ class AuthenticationRegressionTests(unittest.TestCase):
                 setattr(rover_app, name, value)
 
     def test_three_approved_regular_user_ids_are_whitelisted_and_preserved(self):
-        self.assertEqual(rover_app.KNOWN_FRIEND_USERNAMES, ("MAHANTESH", "DHANUSH", "MAMLESHWAR"))
+        self.assertEqual(rover_app.KNOWN_FRIEND_USERNAMES, ("MAHANTESH", "DHANUSH", "MAMALESHWAR"))
         source = (ROOT / "src" / "app.py").read_text(encoding="utf-8")
         self.assertIn("DELETE FROM users WHERE UPPER(username)='ANIRUDH'", source)
         self.assertIn("for username in KNOWN_FRIEND_USERNAMES:", source)
@@ -224,7 +224,7 @@ class AuthenticationRegressionTests(unittest.TestCase):
         end = source.index("async def fetch(self, request)", start)
         handler = source[start:end]
         self.assertLess(handler.index("fallback_response = await wsgi.fetch"), handler.index("legacy_user = await self._legacy_authenticate"))
-        self.assertIn('approved_users = {"MAHANTESH", "DHANUSH", "MAMLESHWAR"}', handler)
+        self.assertIn('approved_users = {"MAHANTESH", "DHANUSH", "MAMALESHWAR"}', handler)
         self.assertNotIn("if self._normalize_login(username) not in admin_aliases:", handler)
 
     def test_worker_normalizes_database_login_5xx_to_retryable_503(self):
@@ -266,7 +266,7 @@ class AuthenticationRegressionTests(unittest.TestCase):
         source = (ROOT / "src" / "app.py").read_text(encoding="utf-8")
         self.assertIn("DELETE FROM users WHERE UPPER(username)='ANIRUDH'", source)
         self.assertIn("role='admin',enabled=TRUE", source)
-        self.assertIn('KNOWN_FRIEND_USERNAMES = ("MAHANTESH", "DHANUSH", "MAMLESHWAR")', source)
+        self.assertIn('KNOWN_FRIEND_USERNAMES = ("MAHANTESH", "DHANUSH", "MAMALESHWAR")', source)
         self.assertIn("runtime_users = {}", source)
         self.assertIn("runtime_password_hashes = {}", source)
         self.assertIn("for username in KNOWN_FRIEND_USERNAMES:", source)
@@ -313,7 +313,7 @@ class PasswordResetRegressionTests(unittest.TestCase):
         target_id = "7f2c2a9d-8a42-4a51-a8b8-2d6f8e2d9a10"
         new_password = "Test-Reset-Password-123"
         cursor = MagicMock()
-        cursor.fetchone.return_value = {"id": target_id, "username": "DHANUSH"}
+        cursor.fetchone.side_effect = [{"id": target_id, "username": "DHANUSH"}, {}]
         connection = MagicMock()
         connection.__enter__.return_value = connection
         connection.cursor.return_value.__enter__.return_value = cursor
@@ -328,8 +328,8 @@ class PasswordResetRegressionTests(unittest.TestCase):
             )
 
         self.assertEqual(response.status_code, 200, response.get_data(as_text=True))
-        self.assertEqual(response.get_json(), {"ok": True, "db_connected": True})
-        self.assertEqual(cursor.execute.call_count, 2)
+        self.assertEqual(response.get_json(), {"ok": True, "db_connected": True, "must_change_password": True})
+        self.assertGreaterEqual(cursor.execute.call_count, 2)
         select_sql, select_params = cursor.execute.call_args_list[0].args
         update_sql, update_params = cursor.execute.call_args_list[1].args
         self.assertIn("id::text=%s OR UPPER(username)=UPPER(%s)", select_sql)
@@ -342,7 +342,7 @@ class PasswordResetRegressionTests(unittest.TestCase):
     def test_reset_password_supports_username_fallback_for_stale_ui_identifier(self):
         target_id = "7f2c2a9d-8a42-4a51-a8b8-2d6f8e2d9a10"
         cursor = MagicMock()
-        cursor.fetchone.return_value = {"id": target_id, "username": "MAHANTESH"}
+        cursor.fetchone.side_effect = [{"id": target_id, "username": "MAHANTESH"}, {}]
         connection = MagicMock()
         connection.__enter__.return_value = connection
         connection.cursor.return_value.__enter__.return_value = cursor

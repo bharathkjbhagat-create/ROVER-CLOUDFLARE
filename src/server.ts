@@ -92,7 +92,7 @@ const DEVICE_OFFLINE_AFTER_SECONDS = Number.isFinite(offlineParsed)
   ? Math.max(5, offlineParsed)
   : 8;
 
-const KNOWN_FRIEND_USERNAMES = ["MAHANTESH", "DHANUSH", "MAMLESHWAR"] as const;
+const KNOWN_FRIEND_USERNAMES = ["MAHANTESH", "DHANUSH", "MAMALESHWAR"] as const;
 
 interface StoredUser extends FleetUser {
   password_hash: string;
@@ -163,9 +163,9 @@ function seedKnownFriends(): void {
       hash: config("FRIEND_DHANUSH_PASSWORD_HASH"),
     },
     {
-      username: "MAMLESHWAR",
-      pw: config("FRIEND_MAMLESHWAR_PASSWORD", config("FRIEND4_PASSWORD")),
-      hash: config("FRIEND_MAMLESH_PASSWORD_HASH", config("FRIEND4_PASSWORD_HASH")),
+      username: "MAMALESHWAR",
+      pw: config("FRIEND_MAMALESHWAR_PASSWORD", config("FRIEND_MAMLESHWAR_PASSWORD", config("FRIEND4_PASSWORD"))),
+      hash: config("FRIEND_MAMALESHWAR_PASSWORD_HASH", config("FRIEND_MAMLESHWAR_PASSWORD_HASH", config("FRIEND_MAMLESH_PASSWORD_HASH", config("FRIEND4_PASSWORD_HASH")))),
     },
   ];
   for (const c of configs) {

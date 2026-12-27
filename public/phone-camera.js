@@ -33,6 +33,12 @@ function restoreElement(){
 }
 async function start(){
  if(active||pending)return;
+ if(window.__defenxCanCamera===false){
+  notice("CAMERA ACCESS DISABLED BY ADMIN");
+  label("cameraSceneLabel","CAMERA ACCESS DISABLED BY ADMIN");
+  label("cameraStatus","Restricted");
+  return;
+ }
  const viewport=$("cameraViewport");
  if(!viewport){label("cameraSceneLabel","CAMERA VIEW UNAVAILABLE");return;}
  if(!window.isSecureContext||!navigator.mediaDevices?.getUserMedia){
@@ -113,8 +119,8 @@ async function start(){
   stream=acquired;active=true;liveDispatched=false;
   const scene=$("camera3DScene");if(scene)scene.style.display="none";
   window.__defenxSetPhoneCameraActive?.(true);
-  // Phone GPS follows the phone camera; the browser will request location permission if needed.
-  window.DEFENX_PHONE_GPS_CONTROL?.(true);
+  // Phone GPS follows the phone camera when GPS permission is enabled.
+  if(window.__defenxCanGps!==false)window.DEFENX_PHONE_GPS_CONTROL?.(true);
   window.dispatchEvent(new CustomEvent("defenx-camera-stream",{detail:{stream:acquired,active:true}}));
   setButton();
   try{await created.play();}catch(playError){
@@ -194,6 +200,8 @@ function bind(){
  }
  setButton();
 }
+window.DEFENX_PHONE_CAMERA_STOP=stop;
+window.__defenxStopPhoneCamera=stop;
 if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",bind,{once:true});
 else bind();
 window.addEventListener("pagehide",()=>{if(frameTimer)clearTimeout(frameTimer);if(playRetryTimer)clearTimeout(playRetryTimer);window.dispatchEvent(new CustomEvent("defenx-camera-stream",{detail:{stream:null,active:false}}));stopTracks(stream);stream=null;active=false;});

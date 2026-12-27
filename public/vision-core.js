@@ -18,7 +18,7 @@
     SPOOF: "SPOOF SUSPECTED", AI_UNAVAILABLE: "AI UNAVAILABLE", CAMERA_ERROR: "CAMERA ERROR"
   };
   const VEHICLE_CLASSES = new Set(["bicycle", "car", "motorcycle", "bus", "truck", "train"]);
-  const SCREEN_CLASSES = new Set(["tv", "laptop", "cell phone", "book"]);
+  const SCREEN_CLASSES = new Set(["tv", "laptop", "cell phone", "book", "tablet", "monitor", "picture frame", "poster", "smartphone", "screen"]);
   const DEFAULT_ALERT_OBJECTS = ["backpack", "handbag", "suitcase", "knife", "scissors", "baseball bat"];
   const T = {
     personScore: 0.55, vehicleScore: 0.5, objectScore: 0.6,
@@ -162,7 +162,9 @@
       return { status: STATUS.PHOTO, reasons, cue: true };
     }
     const b = ctx.border, g = ctx.graphic;
-    if (g && g.high && (b && b.all)) return { status: STATUS.VIRTUAL, reasons: ["flat graphic content with frame"], cue: true };
+    if (ctx.screenBezel) return { status: STATUS.PHOTO, reasons: ["rectangular screen or photo frame"], cue: true };
+    if (g && g.high && b && b.all) return { status: STATUS.VIRTUAL, reasons: ["flat graphic content with frame"], cue: true };
+    if (b && b.all && ctx.glare) return { status: STATUS.PHOTO, reasons: ["framed glossy or screen reflection"], cue: true };
     if (g && g.high) return { status: STATUS.UNVERIFIED, reasons: ["flat graphic content"], cue: true };
     if (b && b.all) return { status: STATUS.UNVERIFIED, reasons: ["picture-frame edges"], cue: true };
     const fill = ctx.frameArea ? area(det.bbox) / ctx.frameArea : 0;

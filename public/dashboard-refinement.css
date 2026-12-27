@@ -394,3 +394,146 @@ body.defenx-drawer-open .defenx-drawer-backdrop {
     white-space: nowrap !important;
   }
 }
+
+/* Warning alarm controls moved cleanly out of inline markup */
+.warningButtonRow { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 7px; }
+#warningOnBtn, #warningOffBtn, #warningToggleBtn {
+  padding: 7px 10px; border-radius: 7px; font-weight: 800; font-size: 11px; cursor: pointer;
+}
+#warningOnBtn { border: 1px solid #52c6a8; background: #10332d; color: #baf7e5; }
+#warningOffBtn { border: 1px solid #f0b44c; background: #38280d; color: #ffe1a0; }
+#warningToggleBtn { border: 1px solid #8b9bb0; background: #182434; color: #e8eef7; }
+
+/* Strict role-based dashboard visibility (fail-closed until ADMIN confirmed) */
+body:not(.defenx-role-admin) #simLabPage,
+body:not(.defenx-role-admin) #fleetMount,
+body:not(.defenx-role-admin) #fleetSection,
+body:not(.defenx-role-admin) .targetCard,
+body:not(.defenx-role-admin) #eventLogSection,
+body:not(.defenx-role-admin) #quickActionsSection,
+body:not(.defenx-role-admin) .safetyStrip,
+body:not(.defenx-role-admin) #settingsBtn,
+body:not(.defenx-role-admin) #alertBtn,
+body:not(.defenx-role-admin) #deviceBtn,
+body:not(.defenx-role-admin) #adminBtn,
+body:not(.defenx-role-admin) .navItem[data-action="simlab"],
+body:not(.defenx-role-admin) .navItem[href="/face-lab"],
+body:not(.defenx-role-admin) .navItem[data-scroll="eventLogSection"],
+body:not(.defenx-role-admin) .navItem[data-action="users"],
+body:not(.defenx-role-admin) .navItem[data-action="settings"],
+body.defenx-role-user .returnBaseControls {
+  display: none !important;
+}
+
+.adminPanelTopBtn {
+  background: linear-gradient(135deg, #1b3b5a, #12283e);
+  border: 1px solid #4ca3ff;
+  color: #e6f2ff;
+  font-weight: 800;
+}
+
+.emergencyControlRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+.emergencyStopBtn {
+  flex: 1 1 180px;
+  min-height: 44px;
+  border: 1.5px solid #ff5c6c !important;
+  background: linear-gradient(135deg, #5d111a, #34080e) !important;
+  color: #ffe3e6 !important;
+  font-weight: 900 !important;
+  letter-spacing: .06em;
+  border-radius: 9px;
+}
+.emergencyStopBtn:disabled { opacity: .45; cursor: not-allowed; }
+.emergencyStopBtn.active { box-shadow: 0 0 18px rgba(255, 71, 87, .45); }
+.resetEstopBtn {
+  padding: 0 14px;
+  min-height: 44px;
+  border: 1px solid #52c6a8;
+  border-radius: 9px;
+  background: #10332d;
+  color: #baf7e5;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.defenxPwWrap { position: relative; display: flex; align-items: center; width: 100%; }
+.defenxPwWrap > input { width: 100%; padding-right: 40px !important; }
+.defenxPwEye {
+  position: absolute; right: 8px; top: 50%; transform: translateY(-50%);
+  background: transparent; border: 0; color: #9db4c8; cursor: pointer; padding: 4px;
+  display: inline-flex; align-items: center; justify-content: center;
+}
+.defenxPwEye:hover { color: #fff; }
+
+.profileAccountMeta {
+  background: rgba(15, 30, 44, .75); border: 1px solid rgba(90, 130, 165, .3);
+  border-radius: 8px; padding: 10px 12px; margin-bottom: 12px; font-size: 12px;
+  display: grid; gap: 4px;
+}
+.forcePasswordModal { z-index: 10200 !important; background: rgba(5, 10, 16, .88) !important; }
+.forcePwNote { font-size: 13px; color: #cddae6; line-height: 1.5; margin: 6px 0 12px; }
+.forcePwActions { display: flex; gap: 10px; margin-top: 12px; flex-wrap: wrap; }
+.forcePwActions > button:first-child { flex: 1 1 200px; }
+
+.userInspectorCard {
+  background: rgba(10, 22, 34, .82);
+  border: 1px solid rgba(82, 130, 175, .35);
+  border-radius: 10px;
+  padding: 12px 14px;
+  margin-bottom: 14px;
+}
+.inspectorHeader {
+  display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 10px;
+}
+.inspectorHeader small { display: block; color: #9db4c8; font-size: 11px; }
+.inspectorHeader select {
+  min-width: 240px; max-width: 100%; padding: 8px 10px; border-radius: 7px;
+  background: #0d1a27; color: #eef5fb; border: 1px solid #35516a; font-weight: 700;
+}
+.inspectorMetaGrid {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(145px, 1fr)); gap: 8px; margin-bottom: 10px;
+}
+.inspectorMetaGrid > div {
+  background: rgba(255, 255, 255, .03); border: 1px solid rgba(255, 255, 255, .08);
+  border-radius: 7px; padding: 7px 9px;
+}
+.inspectorMetaGrid small { display: block; font-size: 10px; color: #8da6bc; letter-spacing: .04em; }
+.inspectorMetaGrid b { font-size: 12px; word-break: break-word; }
+.statusGood { color: #4ce0a6; }
+.statusWarn { color: #ff7b86; }
+.inspectorEditRow { margin-bottom: 10px; }
+.inspectorEditRow label { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 11px; font-weight: 700; }
+.inspectorEditRow input { padding: 6px 10px; border-radius: 6px; border: 1px solid #35516a; background: #0d1a27; color: #fff; flex: 1 1 200px; }
+.inspectorPermGrid {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; margin-bottom: 10px;
+  font-size: 12px;
+}
+.inspectorActions { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
+.tempDisableGroup { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.tempDisableGroup select { padding: 6px 8px; border-radius: 6px; background: #0d1a27; color: #eef5fb; border: 1px solid #35516a; }
+.permPill { display: inline-block; padding: 2px 6px; border-radius: 5px; font-size: 10px; font-weight: 800; }
+.permPill.on { background: rgba(33, 213, 164, .18); color: #52f2c3; border: 1px solid rgba(33, 213, 164, .4); }
+.permPill.off { background: rgba(255, 92, 108, .14); color: #ff8c98; border: 1px solid rgba(255, 92, 108, .35); }
+.auditFilterBar { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0; align-items: center; }
+.auditFilterBar select, .auditFilterBar input {
+  padding: 7px 10px; border-radius: 7px; background: #0d1a27; color: #eef5fb; border: 1px solid #35516a;
+}
+.auditActionBadge {
+  display: inline-block; padding: 2px 7px; border-radius: 5px; font-size: 10px; font-weight: 800;
+  background: rgba(76, 163, 255, .15); color: #9ecbff;
+}
+.mapRestrictedBanner {
+  position: absolute; inset: auto 12px 48px 12px; z-index: 950;
+  background: rgba(52, 12, 18, .92); border: 1px solid #ff6b7a; color: #ffd9de;
+  padding: 10px 14px; border-radius: 8px; font-size: 12px; font-weight: 700; text-align: center;
+}
+@media (max-width: 720px) {
+  .inspectorHeader select { width: 100%; }
+  .emergencyControlRow { flex-direction: column; }
+  .forcePwActions { flex-direction: column; }
+}
