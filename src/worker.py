@@ -29,6 +29,7 @@ class RealtimeHub(DurableObject):
         self.env = env
         self.sessions = {}
         self._face_lock = asyncio.Lock()
+        self._login_event_lock = asyncio.Lock()
 
         for ws in self.ctx.getWebSockets():
             attachment = ws.deserializeAttachment() or {}
@@ -92,26 +93,77 @@ class RealtimeHub(DurableObject):
     async def append_login_event(self, event):
         if not isinstance(event, dict):
             return False
-        events = await self.ctx.storage.get("login_events")
-        if not isinstance(events, list):
-            events = []
+        async with self._login_event_lock:
+            events = await self.ctx.storage.get("login_events")
+            if not isinstance(events, list):
+                events = []
+            now = int(time.time())
+            retained = []
+            for item in events:
+                try:
+                    expires = int(item.get("expires_at") or 0)
+                    if not expires:
+                        from datetime import datetime
+                        stamp = datetime.fromisoformat(str(item.get("created_at", "")).replace("Z", "+00:00"))
+                        expires = int(stamp.timestamp()) + 7 * 24 * 60 * 60
+                    if expires > now:
+                        retained.append(item)
+                except (TypeError, ValueError, OverflowError):
+                    continue
+            # A session/action pair is one audit event. Replace it if another
+            # authenticated path already recorded the same login.
+            session_id = str(event.get("session_id") or "")
+            action = str(event.get("action") or "").upper()
+            if session_id:
+                retained = [
+                    item for item in retained
+                    if not (str(item.get("session_id") or "") == session_id
+                            and str(item.get("action") or "").upper() == action)
+                ]
+            retained.insert(0, event)
+            # Keep the complete seven-day event window; cap only pathological volumes.
+            await self.ctx.storage.put("login_events", retained[:5000])
+            return True
+
+    async def update_login_event_location(self, session_id, location):
+        session_id = str(session_id or "").strip()
+        if not session_id or len(session_id) > 128 or not isinstance(location, dict):
+            return False
+        try:
+            lat = float(location.get("latitude"))
+            lon = float(location.get("longitude"))
+            accuracy = float(location.get("accuracy_m"))
+        except (TypeError, ValueError, OverflowError):
+            return False
+        if (not math.isfinite(lat) or not math.isfinite(lon) or not math.isfinite(accuracy)
+                or not -90 <= lat <= 90 or not -180 <= lon <= 180
+                or not 0 <= accuracy <= 1000000):
+            return False
         now = int(time.time())
-        retained = []
-        for item in events:
-            try:
-                expires = int(item.get("expires_at") or 0)
-                if not expires:
-                    from datetime import datetime
-                    stamp = datetime.fromisoformat(str(item.get("created_at", "")).replace("Z", "+00:00"))
-                    expires = int(stamp.timestamp()) + 7 * 24 * 60 * 60
-                if expires > now:
-                    retained.append(item)
-            except (TypeError, ValueError, OverflowError):
-                continue
-        retained.insert(0, event)
-        # Keep the complete seven-day event window; cap only pathological volumes.
-        await self.ctx.storage.put("login_events", retained[:5000])
-        return True
+        async with self._login_event_lock:
+            events = await self.ctx.storage.get("login_events")
+            if not isinstance(events, list):
+                return False
+            for event in events:
+                if (isinstance(event, dict)
+                        and str(event.get("session_id") or "") == session_id
+                        and str(event.get("action") or "").upper() == "LOGIN"):
+                    try:
+                        if int(event.get("expires_at") or 0) <= now:
+                            return False
+                    except (TypeError, ValueError):
+                        return False
+                    event["location"] = {
+                        "latitude": lat,
+                        "longitude": lon,
+                        "accuracy_m": accuracy,
+                        "captured_at": str(location.get("captured_at") or "")[:40],
+                        "received_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(now)),
+                        "source": "browser-geolocation",
+                    }
+                    await self.ctx.storage.put("login_events", events[:5000])
+                    return True
+        return False
 
     async def get_login_events(self, limit=100):
         try:
@@ -927,6 +979,47 @@ class Default(WorkerEntrypoint):
             print(f"DEFENX {action.lower()} audit write failed: {type(exc).__name__}")
             return False
 
+    async def _handle_login_location(self, request):
+        cookie = self._session_cookie_from_request(request)
+        if not cookie or not self._valid_session_cookie(cookie):
+            return self._json_response({"ok": False, "error": "Authentication required"}, 401)
+        try:
+            serializer = app.session_interface.get_signing_serializer(app)
+            session_data = serializer.loads(
+                cookie, max_age=int(app.permanent_session_lifetime.total_seconds())
+            )
+            user = session_data.get("fallback_user") or session_data.get("user_cache")
+            session_id = str(session_data.get("audit_session_id") or "")
+            if not isinstance(user, dict) or not session_id:
+                return self._json_response({"ok": False, "error": "Authenticated login session not found"}, 401)
+            session_hash = hashlib.sha256(cookie.encode("utf-8")).hexdigest()
+            hub = self.env.REALTIME_HUB.getByName("defenx-global")
+            if await hub.is_session_revoked(session_hash, int(time.time())):
+                return self._json_response({"ok": False, "error": "Session expired"}, 401)
+            try:
+                data = json.loads(str(await request.text() or "{}"))
+            except Exception:
+                data = {}
+            if not isinstance(data, dict):
+                return self._json_response({"ok": False, "error": "Invalid location payload"}, 400)
+            location = {
+                "latitude": data.get("latitude"),
+                "longitude": data.get("longitude"),
+                "accuracy_m": data.get("accuracy_m"),
+                "captured_at": data.get("captured_at"),
+            }
+            saved = await hub.update_login_event_location(session_id, location)
+            if not saved:
+                return self._json_response({
+                    "ok": False,
+                    "saved": False,
+                    "error": "The login audit record is not available yet. Location will be retried.",
+                }, 409)
+            return self._json_response({"ok": True, "saved": True})
+        except BaseException as exc:
+            print(f"DEFENX login location audit failed: {type(exc).__name__}")
+            return self._json_response({"ok": False, "error": "Could not save login location"}, 503)
+
     def _login_response(self, user, auth_source="environment"):
         # Use the same response constructor for both error and success paths.
         # This avoids runtime differences in Response.json() when Set-Cookie
@@ -1062,6 +1155,22 @@ class Default(WorkerEntrypoint):
                         "Retry-After": "3",
                     },
                 )
+            if fallback_status == 200:
+                # Mirror the Flask/Neon login into the shared audit store so a
+                # later consented browser GPS fix can update this exact session.
+                try:
+                    cookie_header = str(fallback_response.headers.get("Set-Cookie") or "")
+                    cookie_value = cookie_header.split(";", 1)[0].split("=", 1)[1]
+                    serializer = app.session_interface.get_signing_serializer(app)
+                    session_data = serializer.loads(cookie_value)
+                    fallback_user = session_data.get("fallback_user") or session_data.get("user_cache")
+                    if isinstance(fallback_user, dict):
+                        await self._record_auth_event(
+                            fallback_user, "LOGIN", session_data.get("audit_session_id"),
+                            request, "Successful login"
+                        )
+                except BaseException as exc:
+                    print(f"DEFENX database login audit mirror failed: {type(exc).__name__}")
             if fallback_status != 401:
                 return fallback_response
             try:
@@ -1310,6 +1419,11 @@ class Default(WorkerEntrypoint):
                     return Response("Expected WebSocket", status=426)
                 stub = self.env.REALTIME_HUB.getByName("defenx-global")
                 return await stub.fetch(request)
+
+            if url.path == "/api/login-location" and str(request.method).upper() == "POST":
+                if not valid_session_cookie:
+                    return self._json_response({"ok": False, "error": "Authentication required"}, 401)
+                return await self._handle_login_location(request)
 
             if url.path == "/api/login" and str(request.method).upper() == "POST":
                 if await self._login_edge_rate_limited(request):
