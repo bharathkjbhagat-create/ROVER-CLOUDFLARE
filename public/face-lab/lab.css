@@ -733,23 +733,31 @@ a:focus-visible {
   }
   .topbar {
     padding: 0 12px;
-    gap: 10px;
+    gap: 8px;
   }
   .brand {
-    font-size: 14px;
+    font-size: 13px;
+    min-width: 0;
+    flex: 1 1 auto;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
   .topnav {
     gap: 0;
     overflow: visible;
     flex: 0 0 auto;
-    margin-left: auto;
+    margin-left: 0;
+  }
+  .topbar-cta {
+    flex-shrink: 0;
   }
   .topnav a:not([href="/"]) {
     display: none;
   }
   .btn {
-    min-height: 38px;
-    padding: 0 12px;
+    min-height: 36px;
+    padding: 0 11px;
+    white-space: nowrap;
   }
   .unknown-alert-popup {
     top: auto;
