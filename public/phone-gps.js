@@ -1,5 +1,6 @@
 (()=>{"use strict";
 let watchId=null,latest=null,marker=null,accuracyCircle=null,centered=false,following=true,mapBound=false,pendingRender=false,lastCenter=null,phoneIcon=null,renderQueued=false,staleTimer=null;
+let auditLocationBusy=false,auditLocationLastSent=0,auditLocationLastAccuracy=Infinity;
 const remoteLocations=new Map();
 const isDemo=window.location.pathname==="/demo"||new URLSearchParams(window.location.search).get("demo")==="1";
 const $=id=>document.getElementById(id);
@@ -54,12 +55,40 @@ function render(){
  else if(following&&lastCenter){const moved=Math.hypot((lastCenter[0]-lat)*111000,(lastCenter[1]-lon)*111000*Math.cos(lat*Math.PI/180));if(moved>=4){map.panTo([lat,lon],{animate:false});lastCenter=[lat,lon];}}
 }
 function scheduleRender(){if(renderQueued)return;renderQueued=true;requestAnimationFrame(()=>{renderQueued=false;render();});}
+async function persistLoginLocation(fix){
+ const now=Date.now();
+ // Save the first usable fix, then refresh at most every 30 seconds or when
+ // accuracy improves substantially. Failed requests remain eligible for retry.
+ if(auditLocationBusy||(now-auditLocationLastSent<30000&&fix.accuracy>=auditLocationLastAccuracy*0.8))return;
+ auditLocationBusy=true;auditLocationLastSent=now;auditLocationLastAccuracy=fix.accuracy;
+ try{
+  const response=await fetch("/api/login-location",{
+   method:"POST",credentials:"same-origin",cache:"no-store",
+   headers:{"Content-Type":"application/json","Accept":"application/json"},
+   body:JSON.stringify({
+    latitude:fix.lat,longitude:fix.lon,accuracy_m:fix.accuracy,
+    captured_at:new Date(fix.timestamp).toISOString()
+   })
+  });
+  const result=await response.json().catch(()=>({}));
+  if(response.ok&&result.saved){
+   set("gpsHeaderSub","LOGIN LOCATION SAVED • ±"+Math.round(fix.accuracy)+" m accuracy");
+  }else if(response.status===401){
+   set("gpsHeaderSub","GPS LIVE • login session expired");
+  }
+ }catch(_){
+  // The next location fix retries without interrupting camera or GPS.
+ }finally{
+  auditLocationBusy=false;
+ }
+}
 function onPosition(position){
  const c=position?.coords;if(!c)return;
  const lat=Number(c.latitude),lon=Number(c.longitude),accuracy=Math.max(0,Number(c.accuracy)||0);
  if(!valid(lat,lon))return;
  latest={lat,lon,accuracy,timestamp:position.timestamp||Date.now()};
  window.DEFENX_PHONE_GPS_LATEST=latest;
+ persistLoginLocation(latest);
  set("gpsHeader","PHONE GPS LIVE");set("gpsHeaderSub","±"+Math.round(accuracy)+" m accuracy • "+quality(accuracy));
  set("gpsSignalText","PHONE GPS • ±"+Math.round(accuracy)+" m • "+quality(accuracy));
  set("mapCoords",lat.toFixed(6)+"° "+(lat>=0?"N":"S")+"  "+lon.toFixed(6)+"° "+(lon>=0?"E":"W"));
