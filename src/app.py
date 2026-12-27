@@ -2295,7 +2295,14 @@ def audit_logs():
                 action,
                 str(item.get("details") or ""),
             ))
-        dedup[key] = item
+        existing = dedup.get(key)
+        if existing is not None:
+            # Preserve consented GPS data when merging DB, shared, and local copies.
+            if item.get("location") and not existing.get("location"):
+                existing["location"] = item["location"]
+            dedup[key] = existing
+        else:
+            dedup[key] = item
     rows = list(dedup.values())
     rows.sort(key=lambda x: str(x.get("created_at", "")), reverse=True)
     result = {"ok": True, "logs": rows[:limit]}
@@ -2376,7 +2383,14 @@ def login_events():
             "session:" + session_id + "|" + action
             if session_id else f'{item.get("username","")}|{item.get("created_at","")}|{action}'
         )
-        dedup[key] = item
+        existing = dedup.get(key)
+        if existing is not None:
+            # Preserve consented GPS data when merging DB, shared, and local copies.
+            if item.get("location") and not existing.get("location"):
+                existing["location"] = item["location"]
+            dedup[key] = existing
+        else:
+            dedup[key] = item
     rows = list(dedup.values())
     rows.sort(key=lambda x: str(x.get("created_at", "")), reverse=True)
     result = {"ok": True, "logs": rows[:limit]}
