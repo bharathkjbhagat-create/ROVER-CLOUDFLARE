@@ -1,0 +1,1 @@
+(function(){var ok=false;try{ok=sessionStorage.getItem("defenx_tab_auth")==="1"}catch(_){}if(!ok){document.documentElement.style.visibility="hidden";location.replace("/login.html?reason=tab-session")}else{document.documentElement.style.visibility="visible"}})();
