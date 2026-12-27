@@ -183,16 +183,51 @@ jobs:
           print(f"Prepared {len(names)} supported application secrets; existing account secrets are preserved.")
           PY
           if [ -s /tmp/defenx-secrets.json ] && [ "$(cat /tmp/defenx-secrets.json)" != "{}" ]; then
-            # Retry transient Cloudflare version conflicts caused by concurrent Worker updates.
+            # Use Cloudflare's bulk-secrets API directly. PyWrangler compiles the
+            # Python Worker/Pyodide dependency lock even for secret-only changes,
+            # which can fail when the Pyodide CDN is unavailable.
+            python - <<'PY'
+          import json
+          with open("/tmp/defenx-secrets.json", encoding="utf-8") as handle:
+              values = json.load(handle)
+          body = {"secrets": {
+              name: {"name": name, "type": "secret_text", "text": value}
+              for name, value in values.items()
+          }}
+          with open("/tmp/defenx-secrets-api.json", "w", encoding="utf-8") as handle:
+              json.dump(body, handle)
+          print(f"Prepared {len(values)} secret updates for Cloudflare's bulk endpoint.")
+          PY
             secret_sync_ok=false
             for attempt in 1 2 3 4 5; do
-              if uv run pywrangler versions secret bulk /tmp/defenx-secrets.json; then
+              code="$(curl --connect-timeout 15 --max-time 60 -sS -o /tmp/defenx-secret-sync-response.json -w '%{http_code}' \
+                -X PATCH "https://api.cloudflare.com/client/v4/accounts/${CLOUDFLARE_ACCOUNT_ID}/workers/scripts/defenx/secrets-bulk" \
+                -H "Authorization: Bearer ${CLOUDFLARE_API_TOKEN}" \
+                -H "Content-Type: application/json" \
+                --data-binary @/tmp/defenx-secrets-api.json || true)"
+              if [ "$code" -ge 200 ] && [ "$code" -lt 300 ] && python - <<'PY'
+          import json
+          with open("/tmp/defenx-secret-sync-response.json", encoding="utf-8") as handle:
+              response = json.load(handle)
+          raise SystemExit(0 if response.get("success") is True else 1)
+          PY
+              then
+                echo "Cloudflare bulk secret sync: PASS (HTTP $code)."
                 secret_sync_ok=true
                 break
               fi
+              python - <<'PY'
+          import json
+          try:
+              with open("/tmp/defenx-secret-sync-response.json", encoding="utf-8") as handle:
+                  response = json.load(handle)
+              print("Cloudflare secret API errors:", response.get("errors", []))
+          except Exception:
+              print("Cloudflare secret API returned a non-JSON response.")
+          PY
               if [ "$attempt" -lt 5 ]; then
                 delay=$((attempt * 5))
-                echo "Cloudflare secret sync attempt $attempt failed; retrying in ${delay}s."
+                echo "Cloudflare secret sync attempt $attempt failed (HTTP ${code}); retrying in ${delay}s."
                 sleep "$delay"
               fi
             done
