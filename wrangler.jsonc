@@ -14,6 +14,8 @@
       "/index.html",
       "/demo",
       "/secure-login",
+      "/face-lab",
+      "/face-lab/*",
       "/api/*"
     ],
     "html_handling": "none"
