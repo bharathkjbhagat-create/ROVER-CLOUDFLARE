@@ -1205,14 +1205,7 @@ const metaTheme=document.querySelector('meta[name="theme-color"]');
 if(metaTheme)metaTheme.setAttribute("content",light?"#f1f5f9":"#090e14");
 }
 function syncAdminTabs(){
-const map=[["usersTab","usersTabBtn"],["auditTab","auditTabBtn"],["faceTab","faceTabBtn"]];
-map.forEach(([panelId,btnId])=>{
-const panel=$(panelId),btn=$(btnId);
-if(!panel||!btn)return;
-const active=!panel.classList.contains("hidden");
-btn.classList.toggle("active",active);
-btn.setAttribute("aria-selected",active?"true":"false");
-});
+["users","audit","face"].forEach(name=>{const panel=$(name+"Tab"),btn=$(name+"TabBtn");if(panel&&btn){const active=!panel.classList.contains("hidden");btn.classList.toggle("active",active);btn.setAttribute("aria-selected",active?"true":"false")}});
 }
 function observeAdminTabs(){
 if(!window.MutationObserver)return;
@@ -1243,9 +1236,7 @@ const fmt=x=>x?new Date(x).toLocaleString():"—";
 el.innerHTML="<table><tr><th>User</th><th>Login</th><th>Logout</th><th>Details</th><th>IP / device</th><th>GPS location</th></tr>"+[...m.values()].map(s=>{const x=s.login||s.logout,d=[s.login&&("Login: "+(s.login.details||"OK")),s.logout&&("Logout: "+(s.logout.details||"Done"))].filter(Boolean).join(" • ");return "<tr><td><b>"+esc(x.display_name||x.username||"Unknown")+"</b><small>"+esc(x.role||"")+"</small></td><td>"+esc(fmt(s.login?.created_at))+"</td><td>"+esc(fmt(s.logout?.created_at))+"</td><td>"+esc(d||"—")+"</td><td>"+esc(x.ip_address||"—")+"<small>"+esc(x.user_agent||"")+"</small></td><td>"+window.DEFENX_AUDIT_LOCATION_HTML(s.login)+"</td></tr>"}).join("")+"</table>";
 }).catch(()=>{el.innerHTML="<div class='empty'>Load failed.</div>"});
 }
-function scrollToSection(id){
-const el=$(id);if(el)el.scrollIntoView({behavior:"smooth",block:"start"});
-}
+function scrollToSection(id){$(id)?.scrollIntoView({behavior:"smooth",block:"start"})}
 async function captureScreen(){
 addLog("CAMERA","Screenshot action requested");
 if(navigator.mediaDevices?.getDisplayMedia){
