@@ -97,6 +97,16 @@ captured.text().then(raw => process.stdout.write(raw));
         self.assertIn("window.__defenxLatestAuditLogs", app_js)
         self.assertIn("for _attempt in range(2):", worker_py)
 
+    def test_face_security_runs_in_background_without_extra_ui_panels(self):
+        sec = (PUBLIC / "face-security-admin.js").read_text(encoding="utf-8")
+        self.assertNotIn("mountAdminControls", sec)
+        self.assertNotIn("ADMIN SECURITY POLICY", sec)
+        self.assertNotIn("DETECTION HISTORY", sec)
+        self.assertNotIn("secSaveBtn", sec)
+        self.assertIn("/api/face-security/config", sec)
+        self.assertIn("applyConfig(activeCfg)", sec)
+        self.assertIn("recordDetection", sec)
+
 
 class AuditBackendPermissionAndActivityTests(unittest.TestCase):
     def setUp(self):
