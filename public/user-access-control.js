@@ -312,13 +312,13 @@
         '<div><b>Role:</b> ' + (isAdmin ? "ADMIN (Unrestricted)" : "Standard User") + '</div>' +
         '<div><b>Status:</b> ' + (user.enabled === false ? "Disabled" : "Active") + '</div>' +
         '<div><b>Permissions:</b> ' + esc(perms) + '</div>' +
-        (isAdmin ? '<small class="muted">Primary ADMIN credential is configured in Cloudflare Secrets; display name updates save to PostgreSQL.</small>' : "");
+        (isAdmin ? '<small class="muted">You can update the ADMIN display name or password here or in Admin Panel.</small>' : "");
     }
     const curInp = $("profileCurrentPassword");
     if (curInp && curInp.previousElementSibling) {
-      curInp.hidden = isAdmin;
-      curInp.previousElementSibling.hidden = isAdmin;
-      if (curInp.parentElement?.classList.contains("defenxPwWrap")) curInp.parentElement.hidden = isAdmin;
+      curInp.hidden = false;
+      curInp.previousElementSibling.hidden = false;
+      if (curInp.parentElement?.classList.contains("defenxPwWrap")) curInp.parentElement.hidden = false;
     }
 
     // Enforce camera access immediately.
@@ -557,7 +557,10 @@
         '<div><small>PASSWORD STATUS</small><b>' + (user.password_configured === false ? "NOT SET" : "CONFIGURED") + '</b></div>' +
       '</div>' +
       (isAdminUser
-        ? '<p class="muted">ADMIN has unrestricted access across all systems and cannot be disabled or deleted. Edit display name in My Profile.</p>'
+        ? '<p class="muted">ADMIN has unrestricted access across all systems and cannot be disabled or deleted. Edit display name in My Profile or update the ADMIN password below.</p>' +
+          '<div class="inspectorActions">' +
+            '<button type="button" id="inspResetPwBtn" class="mini"' + dis + '>CHANGE ADMIN PASSWORD</button>' +
+          '</div>'
         : (
           '<div class="inspectorEditRow">' +
             '<label>DISPLAY NAME <input id="inspDisplayName" value="' + esc(user.display_name || user.username) + '"' + dis + '></label>' +
@@ -578,6 +581,7 @@
           '</div>'
         ));
 
+    $("inspResetPwBtn")?.addEventListener("click", () => promptResetPassword(user));
     if (!isAdminUser) {
       $("inspSaveBtn")?.addEventListener("click", async () => {
         const name = ($("inspDisplayName")?.value || "").trim() || user.username;
@@ -593,7 +597,6 @@
       $("inspToggleBtn")?.addEventListener("click", async () => {
         await patchUser(user.id, { enabled: !user.enabled }, (user.enabled ? "Disabled " : "Enabled ") + user.username + ".");
       });
-      $("inspResetPwBtn")?.addEventListener("click", () => promptResetPassword(user));
       $("inspRevokeBtn")?.addEventListener("click", () => revokeUserSessions(user));
       $("inspDeleteBtn")?.addEventListener("click", () => deleteUserAccount(user));
     }
@@ -619,14 +622,17 @@
   async function promptResetPassword(user) {
     const showActionModal = bridge().showActionModal;
     if (!showActionModal) return;
+    const isAdminTarget = user.role === "admin";
     const res = await showActionModal({
-      title: "Reset Password for " + user.username,
-      message: "Set a new password (min 10 characters). Active sessions will be revoked immediately.",
+      title: isAdminTarget ? "Change ADMIN Password" : ("Reset Password for " + user.username),
+      message: isAdminTarget
+        ? "Set a new ADMIN password (min 10 characters). Older sessions will be revoked while your current session stays active."
+        : "Set a new password (min 10 characters). Active sessions will be revoked immediately.",
       fields: [
         { name: "password", label: "New Password", type: "password", autocomplete: "new-password", validate: v => v.length >= 10 ? "" : "Minimum 10 characters required." },
         { name: "confirm", label: "Confirm Password", type: "password", autocomplete: "new-password", validate: (v, all) => v === all.password ? "" : "Passwords do not match." },
       ],
-      confirmText: "Reset Password",
+      confirmText: isAdminTarget ? "Update Password" : "Reset Password",
     });
     if (!res) return;
     const r = await api("/api/users/" + encodeURIComponent(user.id) + "/reset-password", {
@@ -635,7 +641,10 @@
       body: JSON.stringify({ password: res.password, must_change_password: false }),
     });
     const d = await r.json();
-    setText("userMsg", r.ok ? ("Password updated for " + user.username + ". Active sessions revoked.") : (d.error || "Password reset failed."));
+    const okMsg = isAdminTarget
+      ? "ADMIN password updated. Older sessions revoked."
+      : ("Password updated for " + user.username + ". Active sessions revoked.");
+    setText("userMsg", r.ok ? okMsg : (d.error || "Password reset failed."));
     if (r.ok) {
       user.must_change_password = false;
       user.password_configured = true;

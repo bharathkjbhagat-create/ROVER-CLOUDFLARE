@@ -203,6 +203,48 @@ def run_e2e():
                 p4.wait_for_url("**/login.html", timeout=10000)
                 ctx4.close()
 
+                # -------- 5. ADMIN Panel Password Change Flow --------
+                ctx5 = browser.new_context(viewport={"width": 1280, "height": 840})
+                p5 = ctx5.new_page()
+                attach_err(p5, "ADMIN_PW_CHANGE")
+                p5.goto(base + "/login.html", wait_until="domcontentloaded")
+                p5.fill("#desktop-username", "ADMIN")
+                p5.fill("#desktop-password", "AdminPass-E2E-2026!")
+                p5.click("#desktop-submit")
+                p5.wait_for_url("**/index.html", timeout=10000)
+                p5.click("#adminBtn")
+                p5.wait_for_selector("#userTable table", timeout=10000)
+                p5.select_option("#adminUserSelect", label="ADMIN — Bharath K J (ADMIN)")
+                p5.wait_for_selector("#inspResetPwBtn", timeout=5000)
+                assert "CHANGE ADMIN PASSWORD" in (p5.text_content("#inspResetPwBtn") or "")
+                p5.click("#inspResetPwBtn")
+                p5.wait_for_selector("#defenxActionDialog input[type='password']", timeout=5000)
+                pw_fields = p5.locator("#defenxActionDialog input[type='password']")
+                pw_fields.nth(0).fill("AdminPanelChanged-E2E-2026!")
+                pw_fields.nth(1).fill("AdminPanelChanged-E2E-2026!")
+                p5.click("#defenxActionDialog .defenxDialogOk")
+                p5.wait_for_function(
+                    "document.getElementById('userMsg')?.textContent.includes('ADMIN password updated')",
+                    timeout=10000,
+                )
+                # Confirm current ADMIN session remains active after change, then sign out and test logins.
+                assert p5.locator("#userTable table").is_visible()
+                p5.click("#adminModal [data-close='adminModal']")
+                p5.click("#logoutBtn")
+                p5.wait_for_url("**/login.html", timeout=10000)
+                p5.fill("#desktop-username", "ADMIN")
+                p5.fill("#desktop-password", "AdminPass-E2E-2026!")
+                p5.click("#desktop-submit")
+                p5.wait_for_function(
+                    "(document.getElementById('desktop-error')?.textContent || '').length > 0",
+                    timeout=5000,
+                )
+                p5.fill("#desktop-password", "AdminPanelChanged-E2E-2026!")
+                p5.click("#desktop-submit")
+                p5.wait_for_url("**/index.html", timeout=10000)
+                p5.wait_for_selector("#adminBtn:not(.hidden)", timeout=10000)
+                ctx5.close()
+
                 browser.close()
                 assert not errors, f"Uncaught JS page errors: {errors}"
                 print("DEFENX Playwright E2E across ADMIN, MAHANTESH, DHANUSH, MAMALESHWAR (desktop + mobile): PASS")

@@ -2247,7 +2247,36 @@ def login():
             admin_password_valid = safe_check_password_hash(ADMIN_PASSWORD_HASH, password)
         except Exception:
             admin_password_valid = False
-    if is_admin_login and ADMIN_USERNAME and admin_password_valid:
+    admin_db_override = False
+    admin_db_row = None
+    if is_admin_login and ADMIN_USERNAME and db_available():
+        try:
+            ensure_db()
+            if db_available():
+                with get_db() as conn:
+                    with conn.cursor(row_factory=_dict_row_factory()) as cur:
+                        cur.execute(
+                            """SELECT u.id, u.display_name, u.password_hash,
+                                      COALESCE(c.password_origin, 'environment') AS password_origin
+                               FROM users u
+                               LEFT JOIN user_access_controls c ON c.user_id = u.id
+                               WHERE UPPER(u.username)=UPPER(%s) LIMIT 1""",
+                            (ADMIN_USERNAME,),
+                        )
+                        admin_db_row = cur.fetchone()
+                        if admin_db_row:
+                            pw_origin = str(admin_db_row.get("password_origin") or "").strip().lower()
+                            pw_hash = str(admin_db_row.get("password_hash") or "")
+                            if pw_origin in {"admin_reset", "user_changed"} and pw_hash and not pw_hash.startswith("disabled$"):
+                                admin_db_override = True
+        except Exception:
+            admin_db_row = None
+            admin_db_override = False
+    if is_admin_login and admin_db_override:
+        # ADMIN has a database-managed password override; fall through to PostgreSQL verification below
+        # so the new DB password is enforced and the old environment secret is rejected.
+        fast_user = None
+    elif is_admin_login and ADMIN_USERNAME and admin_password_valid:
         fast_user = {
             "id": "env-admin",
             "username": ADMIN_USERNAME or "ADMIN",
@@ -2266,21 +2295,17 @@ def login():
             "created_at": None,
             "last_login_at": datetime.now(timezone.utc).isoformat(),
         }
-        if db_available():
-            try:
-                ensure_db()
-                if db_available():
+        if admin_db_row:
+            fast_user["id"] = str(admin_db_row["id"])
+            if admin_db_row.get("display_name"):
+                fast_user["display_name"] = admin_db_row["display_name"]
+            if db_available():
+                try:
                     with get_db() as conn:
-                        with conn.cursor(row_factory=_dict_row_factory()) as cur:
-                            cur.execute("SELECT id, display_name FROM users WHERE UPPER(username)=UPPER(%s) LIMIT 1", (ADMIN_USERNAME,))
-                            admin_row = cur.fetchone()
-                            if admin_row:
-                                fast_user["id"] = str(admin_row["id"])
-                                if admin_row.get("display_name"):
-                                    fast_user["display_name"] = admin_row["display_name"]
-                                cur.execute("UPDATE users SET last_login_at=NOW() WHERE id=%s", (admin_row["id"],))
-            except Exception:
-                pass
+                        with conn.cursor() as cur:
+                            cur.execute("UPDATE users SET last_login_at=NOW() WHERE id=%s", (admin_db_row["id"],))
+                except Exception:
+                    pass
     elif is_admin_login:
         fast_user = None
         record_login_failure(ip)
@@ -2579,29 +2604,53 @@ def profile():
         return jsonify({"ok": True, "user": u, "db_connected": False,
                         "warning": "Profile display name is session-only until the account database is available."})
 
-    if new_password and session.get("auth_source") in {"environment", "legacy"} and u.get("role") == "admin":
-        return jsonify({"ok": False, "error": "Primary ADMIN password is managed via Cloudflare Secrets. Display name can still be updated."}), 400
-
+    updated_user_id = None
+    updated_username = None
+    new_auth_version = None
     with get_db() as conn:
         with conn.cursor(row_factory=_dict_row_factory()) as cur:
             if new_password:
-                cur.execute("SELECT password_hash FROM users WHERE id=%s", (u["id"],))
+                lookup_id = str(u["id"])
+                cur.execute(
+                    """SELECT u.id, u.username, u.password_hash, u.auth_version,
+                              COALESCE(c.password_origin, 'environment') AS password_origin
+                       FROM users u
+                       LEFT JOIN user_access_controls c ON c.user_id = u.id
+                       WHERE u.id::text=%s OR UPPER(u.username)=UPPER(%s)
+                       ORDER BY CASE WHEN u.id::text=%s THEN 0 ELSE 1 END
+                       LIMIT 1""",
+                    (lookup_id, str(u["username"]), lookup_id),
+                )
                 row = cur.fetchone()
                 if not row:
                     return jsonify({"ok": False, "error": "Account not found in PostgreSQL."}), 404
                 if not current_password:
                     return jsonify({"ok": False, "error": "Current password is required to set a new password."}), 400
-                if not safe_check_password_hash(row["password_hash"], current_password):
+                pw_hash = str(row.get("password_hash") or "")
+                pw_origin = str(row.get("password_origin") or "").strip().lower()
+                if u.get("role") == "admin" and (pw_hash.startswith("disabled$") or pw_origin not in {"admin_reset", "user_changed"}):
+                    cur_valid = bool(ADMIN_PASSWORD and _safe_equal(current_password, ADMIN_PASSWORD))
+                    if not cur_valid and ADMIN_PASSWORD_HASH:
+                        try:
+                            cur_valid = safe_check_password_hash(ADMIN_PASSWORD_HASH, current_password)
+                        except Exception:
+                            cur_valid = False
+                else:
+                    cur_valid = safe_check_password_hash(pw_hash, current_password)
+                if not cur_valid:
                     return jsonify({"ok": False, "error": "Current password is incorrect."}), 403
                 if _safe_equal(current_password, new_password):
                     return jsonify({"ok": False, "error": "New password must differ from your current password."}), 400
                 cur.execute(
                     "UPDATE users SET display_name=%s,password_hash=%s,auth_version=auth_version+1 WHERE id=%s",
-                    (display_name, generate_password_hash(new_password), u["id"]),
+                    (display_name, generate_password_hash(new_password), row["id"]),
                 )
                 _upsert_user_access_controls(
-                    cur, u["id"], must_change_password=False, password_origin="user_changed"
+                    cur, row["id"], must_change_password=False, password_origin="user_changed"
                 )
+                updated_user_id = str(row["id"])
+                updated_username = str(row["username"]).upper()
+                new_auth_version = int(row.get("auth_version") or 0) + 1
             else:
                 if u.get("role") == "admin":
                     cur.execute("UPDATE users SET display_name=%s WHERE UPPER(username)=UPPER(%s)", (display_name, u["username"]))
@@ -2610,9 +2659,17 @@ def profile():
 
     public = dict(u)
     public["display_name"] = display_name
-    if new_password:
+    if new_password and updated_user_id:
+        revoke_ms = int(time.time() * 1000)
+        _realtime_call("revoke_user", updated_user_id, updated_username, revoke_ms)
+        public["id"] = updated_user_id
         public["must_change_password"] = False
-        session["auth_version"] = int(session.get("auth_version", 0)) + 1
+        public["password_origin"] = "user_changed"
+        session["user_id"] = updated_user_id
+        session["auth_source"] = "database"
+        session["auth_version"] = new_auth_version
+        session["login_at_ms"] = revoke_ms + 1
+        session.pop("fallback_user", None)
     session["user_cache"] = public
     if session.get("fallback_user"):
         session["fallback_user"] = dict(public)
@@ -2922,12 +2979,13 @@ def reset_password(user_id):
             conn.autocommit = False
             with conn.cursor(row_factory=_dict_row_factory()) as cur:
                 stage = "lookup_user"
+                lookup_key = ADMIN_USERNAME if str(user_id) == "env-admin" else str(user_id)
                 cur.execute(
-                    """SELECT id,username FROM users
+                    """SELECT id,username,role,auth_version FROM users
                        WHERE id::text=%s OR UPPER(username)=UPPER(%s)
                        ORDER BY CASE WHEN id::text=%s THEN 0 ELSE 1 END
                        LIMIT 1""",
-                    (str(user_id), str(user_id), str(user_id)),
+                    (lookup_key, lookup_key, lookup_key),
                 )
                 target = cur.fetchone()
                 if not target:
@@ -2944,7 +3002,21 @@ def reset_password(user_id):
                     must_change_password=False,
                     password_origin="admin_reset",
                 )
-        _realtime_call("revoke_user", str(target["id"]), str(target["username"]).upper(), int(time.time() * 1000))
+        revoke_ms = int(time.time() * 1000)
+        is_self = str(target["username"]).upper() == str(actor.get("username") or "").upper()
+        _realtime_call("revoke_user", str(target["id"]), str(target["username"]).upper(), revoke_ms)
+        if is_self:
+            new_auth_version = int(target.get("auth_version") or 0) + 1
+            session["user_id"] = str(target["id"])
+            session["auth_source"] = "database"
+            session["auth_version"] = new_auth_version
+            session["login_at_ms"] = revoke_ms + 1
+            session.pop("fallback_user", None)
+            cached = dict(session.get("user_cache")) if isinstance(session.get("user_cache"), dict) else dict(actor)
+            cached["id"] = str(target["id"])
+            cached["must_change_password"] = False
+            cached["password_origin"] = "admin_reset"
+            session["user_cache"] = cached
         audit(
             "PASSWORD_RESET",
             f"Reset password for {target['username']}",

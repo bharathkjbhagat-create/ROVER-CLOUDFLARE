@@ -443,6 +443,38 @@ class LoginErrorUniformityTests(unittest.TestCase):
         self.assertFalse(body["session_secret_dedicated"])
         self.assertNotIn("derived-secret-test-pw", out.stdout + out.stderr)
 
+    def test_worker_routes_admin_login_through_database_when_configured(self):
+        source = (ROOT / "src" / "worker.py").read_text(encoding="utf-8")
+        self.assertIn("user = None if db_configured else self._local_authenticate(self.env, username, password)", source)
+
+    def test_admin_self_reset_preserves_current_session_above_revoke_cutoff(self):
+        with patch.object(rover_app, "ensure_db", return_value=None), \
+             patch.object(rover_app, "db_available", return_value=True):
+            cursor = MagicMock()
+            cursor.fetchone.return_value = {"id": "admin-uuid-1", "username": "ADMIN", "role": "admin", "auth_version": 2}
+            connection = MagicMock()
+            connection.__enter__.return_value = connection
+            connection.cursor.return_value.__enter__.return_value = cursor
+            client = rover_app.app.test_client()
+            with client.session_transaction() as sess:
+                sess["auth_source"] = "environment"
+                sess["fallback_user"] = {
+                    "id": "env-admin", "username": "ADMIN", "display_name": "Bharath K J",
+                    "role": "admin", "enabled": True, "can_control": True, "can_manage_users": True,
+                }
+            with patch.object(rover_app, "get_db", return_value=connection), \
+                 patch.object(rover_app, "_upsert_user_access_controls"), \
+                 patch.object(rover_app, "_realtime_call") as rt_call, \
+                 patch.object(rover_app, "audit"):
+                resp = client.post("/api/users/env-admin/reset-password", json={"password": "NewAdminPanel-Pw-2026!"})
+            self.assertEqual(resp.status_code, 200, resp.get_data(as_text=True))
+            revoke_ms = rt_call.call_args.args[3]
+            with client.session_transaction() as sess:
+                self.assertEqual(sess["auth_source"], "database")
+                self.assertEqual(sess["user_id"], "admin-uuid-1")
+                self.assertEqual(sess["auth_version"], 3)
+                self.assertGreater(sess["login_at_ms"], revoke_ms)
+
 
 if __name__ == "__main__":
     unittest.main()

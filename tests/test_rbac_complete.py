@@ -237,8 +237,12 @@ class _FakeCursor:
                 found = [u for u in self.db.users.values() if u["username"].upper() == uname]
                 self._rows = [self._joined(found[0])] if found else []
             elif "WHERE U.ID::TEXT=%S OR UPPER(U.USERNAME)=UPPER(%S)" in q_upper:
-                key = str(params[0])
-                found = [u for u in self.db.users.values() if str(u["id"]) == key or u["username"].upper() == key.upper()]
+                key0 = str(params[0])
+                key1 = str(params[1]) if len(params) > 1 else key0
+                found = [
+                    u for u in self.db.users.values()
+                    if str(u["id"]) == key0 or u["username"].upper() == key1.upper()
+                ]
                 self._rows = [self._joined(found[0])] if found else []
             else:
                 rows = [self._joined(u) for u in self.db.users.values()]
@@ -246,11 +250,24 @@ class _FakeCursor:
                 self._rows = rows
             return self
 
-        if q_upper.startswith("SELECT ID,USERNAME,ROLE FROM USERS WHERE ID::TEXT=%S") or q_upper.startswith("SELECT ID,USERNAME FROM USERS WHERE ID::TEXT=%S"):
-            key = str(params[0])
-            found = [u for u in self.db.users.values() if str(u["id"]) == key or u["username"].upper() == key.upper()]
+        if (
+            q_upper.startswith("SELECT ID,USERNAME,ROLE,AUTH_VERSION FROM USERS WHERE ID::TEXT=%S")
+            or q_upper.startswith("SELECT ID,USERNAME,ROLE FROM USERS WHERE ID::TEXT=%S")
+            or q_upper.startswith("SELECT ID,USERNAME FROM USERS WHERE ID::TEXT=%S")
+        ):
+            key0 = str(params[0])
+            key1 = str(params[1]) if len(params) > 1 else key0
+            found = [
+                u for u in self.db.users.values()
+                if str(u["id"]) == key0 or u["username"].upper() == key1.upper()
+            ]
             if found:
-                self._rows = [{"id": found[0]["id"], "username": found[0]["username"], "role": found[0]["role"]}]
+                self._rows = [{
+                    "id": found[0]["id"],
+                    "username": found[0]["username"],
+                    "role": found[0]["role"],
+                    "auth_version": found[0].get("auth_version", 0),
+                }]
             return self
 
         if q_upper.startswith("SELECT PASSWORD_HASH FROM USERS WHERE ID=%S"):
@@ -575,6 +592,82 @@ class CompleteRBACTests(unittest.TestCase):
             self.assertEqual(admin_c.delete(f"/api/users/{new_uid}").status_code, 200)
             adm_uid = next(uid for uid, u in self.db.users.items() if u["username"] == "ADMIN")
             self.assertEqual(admin_c.delete(f"/api/users/{adm_uid}").status_code, 400)
+
+
+class AdminPasswordManagementTests(unittest.TestCase):
+    """Verify ADMIN can change/reset ADMIN password in Admin Panel and My Profile with full enforcement."""
+
+    def test_admin_panel_reset_and_profile_password_change_override_env_secret(self):
+        db = InMemoryPostgresMock()
+        uid = str(uuid.uuid4())
+        db.users[uid] = {
+            "id": uid, "username": "MAHANTESH", "display_name": "MAHANTESH",
+            "password_hash": rover_app.generate_password_hash("Mahantesh-Init-2026!"),
+            "role": "user", "enabled": True, "can_control": True, "can_manage_users": False,
+            "auth_version": 0, "created_at": datetime.now(timezone.utc), "last_login_at": None,
+        }
+        with patch.dict(os.environ, {"DATABASE_URL": "postgresql://mock-db/neondb"}, clear=False), \
+             patch.object(rover_app, "DATABASE_URL", "postgresql://mock-db/neondb"), \
+             patch.object(rover_app, "_cf_hyperdrive", return_value=None), \
+             patch.object(rover_app, "db_available", return_value=True), \
+             patch.object(rover_app, "get_db", side_effect=lambda: db.conn()):
+            rover_app._db_initialized = False
+            rover_app.ensure_db()
+
+            # 1. Start from an initial env-admin session and change password via /api/profile first.
+            adm_env = rover_app.app.test_client()
+            with adm_env.session_transaction() as sess:
+                sess["auth_source"] = "environment"
+                sess["fallback_user"] = {
+                    "id": "env-admin", "username": "ADMIN", "display_name": "Bharath K J",
+                    "role": "admin", "enabled": True, "can_control": True, "can_camera": True,
+                    "can_gps": True, "can_devices": True, "can_activity": True, "can_manage_users": True,
+                }
+            # Wrong current password must fail with 403.
+            bad_prof = adm_env.post("/api/profile", json={
+                "display_name": "Bharath K J",
+                "current_password": "WrongEnvPassword!",
+                "new_password": "AdminFirstChange-2026!",
+            })
+            self.assertEqual(bad_prof.status_code, 403)
+            # Correct env ADMIN_PASSWORD succeeds and promotes ADMIN to PostgreSQL auth.
+            ok_prof = adm_env.post("/api/profile", json={
+                "display_name": "Bharath K J",
+                "current_password": rover_app.ADMIN_PASSWORD,
+                "new_password": "AdminFirstChange-2026!",
+            })
+            self.assertEqual(ok_prof.status_code, 200, ok_prof.get_data(as_text=True))
+            self.assertEqual(ok_prof.get_json()["user"]["password_origin"], "user_changed")
+            # Active ADMIN session remains valid after updating own password.
+            self.assertEqual(adm_env.get("/api/users").status_code, 200)
+
+            # 2. Old env ADMIN_PASSWORD must now be rejected while DB is connected; new password works.
+            fresh = rover_app.app.test_client()
+            rover_app.clear_login_failures("127.0.0.1")
+            self.assertEqual(fresh.post("/api/login", json={"username": "ADMIN", "password": rover_app.ADMIN_PASSWORD}).status_code, 401)
+            rover_app.clear_login_failures("127.0.0.1")
+            ok_login1 = fresh.post("/api/login", json={"username": "ADMIN", "password": "AdminFirstChange-2026!"})
+            self.assertEqual(ok_login1.status_code, 200, ok_login1.get_data(as_text=True))
+
+            # 3. Standard user cannot reset ADMIN password.
+            std = rover_app.app.test_client()
+            self.assertEqual(std.post("/api/login", json={"username": "MAHANTESH", "password": "Mahantesh-Init-2026!"}).status_code, 200)
+            users_list = fresh.get("/api/users").get_json()["users"]
+            admin_row = next(u for u in users_list if u["role"] == "admin")
+            self.assertEqual(std.post(f"/api/users/{admin_row['id']}/reset-password", json={"password": "HackAttempt-2026!"}).status_code, 403)
+
+            # 4. ADMIN resets ADMIN password inside Admin Panel endpoint.
+            reset_resp = fresh.post(f"/api/users/{admin_row['id']}/reset-password", json={"password": "AdminPanelReset-2026!"})
+            self.assertEqual(reset_resp.status_code, 200, reset_resp.get_data(as_text=True))
+            # Current Admin Panel session stays authenticated!
+            self.assertEqual(fresh.get("/api/users").status_code, 200)
+
+            # Previous password fails, Admin Panel password succeeds.
+            c2 = rover_app.app.test_client()
+            rover_app.clear_login_failures("127.0.0.1")
+            self.assertEqual(c2.post("/api/login", json={"username": "ADMIN", "password": "AdminFirstChange-2026!"}).status_code, 401)
+            rover_app.clear_login_failures("127.0.0.1")
+            self.assertEqual(c2.post("/api/login", json={"username": "ADMIN", "password": "AdminPanelReset-2026!"}).status_code, 200)
 
 
 if __name__ == "__main__":
