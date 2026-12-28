@@ -194,6 +194,14 @@ class _Pg8000Connection:
     def __getattr__(self, name):
         return getattr(self._connection, name)
 
+    @property
+    def autocommit(self):
+        return self._connection.autocommit
+
+    @autocommit.setter
+    def autocommit(self, value):
+        self._connection.autocommit = bool(value)
+
     def cursor(self, row_factory=None):
         return _Pg8000Cursor(self._connection.cursor(), dict_rows=row_factory is _DICT_ROW)
 
@@ -201,14 +209,109 @@ class _Pg8000Connection:
         return self
 
     def __exit__(self, exc_type, exc_value, traceback):
+        sock = getattr(self._connection, "_sock", None)
         try:
             if exc_type is None:
-                self._connection.commit()
+                if not (
+                    sock is not None
+                    and getattr(self._connection, "autocommit", False)
+                    and not getattr(self._connection, "_in_transaction", False)
+                ):
+                    self._connection.commit()
             else:
-                self._connection.rollback()
+                if not (
+                    sock is not None
+                    and not getattr(self._connection, "_in_transaction", False)
+                ):
+                    self._connection.rollback()
         finally:
             self._connection.close()
         return False
+
+
+_PG_H_PACK = None
+_PG_I_PACK = None
+
+
+def _install_hyperdrive_single_sync_pipeline(connection):
+    """Send Parse/Describe/Bind/Execute/Sync in one atomic packet per query.
+
+    Stock pg8000.execute_unnamed emits three SYNC round-trips per query
+    (PARSE+SYNC, DESCRIBE+SYNC, BIND+EXECUTE+SYNC). In autocommit mode over
+    Cloudflare Hyperdrive transaction pooling, an intermediate ReadyForQuery('I')
+    lets the pooler detach or swap the backend connection mid-query, causing
+    PostgreSQL SQLSTATE 26000 (unnamed prepared statement missing) or 08P01
+    (parameter count/protocol mismatch). Pipelining with one final SYNC and
+    using simple queries for parameterless statements avoids mid-query detaches.
+    """
+    if not (
+        hasattr(connection, "execute_unnamed")
+        and hasattr(connection, "execute_simple")
+        and hasattr(connection, "_sock")
+    ):
+        return connection
+    try:
+        import struct
+        import types
+        import pg8000.core as core
+    except Exception:
+        return connection
+
+    global _PG_H_PACK, _PG_I_PACK
+    if _PG_H_PACK is None:
+        _PG_H_PACK = struct.Struct("!H").pack
+        _PG_I_PACK = struct.Struct("!i").pack
+
+    orig_execute_unnamed = connection.execute_unnamed
+
+    def _atomic_execute_unnamed(self_conn, statement, vals=(), oids=(), stream=None):
+        if stream is not None:
+            return orig_execute_unnamed(statement, vals=vals, oids=oids, stream=stream)
+        if not vals and not oids:
+            return self_conn.execute_simple(statement)
+
+        params = core.make_params(self_conn.py_types, vals)
+        context = core.Context(statement, stream=None)
+        enc = self_conn._client_encoding
+        stmt_bytes = statement.encode(enc) + core.NULL_BYTE
+        oids_bytes = b"".join(_PG_I_PACK(0 if oid == -1 else oid) for oid in oids)
+        parse_data = core.NULL_BYTE + stmt_bytes + _PG_H_PACK(len(oids)) + oids_bytes
+        desc_data = core.STATEMENT + core.NULL_BYTE
+        bind_data = bytearray(
+            core.NULL_BYTE + core.NULL_BYTE + _PG_H_PACK(0) + _PG_H_PACK(len(params))
+        )
+        for value in params:
+            if value is None:
+                bind_data.extend(_PG_I_PACK(-1))
+            else:
+                val = value.encode(enc)
+                bind_data.extend(_PG_I_PACK(len(val)))
+                bind_data.extend(val)
+        bind_data.extend(_PG_H_PACK(0))
+        exec_data = core.NULL_BYTE + _PG_I_PACK(0)
+        packet = (
+            core._create_message(core.PARSE, parse_data)
+            + core._create_message(core.DESCRIBE, desc_data)
+            + core._create_message(core.BIND, bytes(bind_data))
+            + core._create_message(core.EXECUTE, exec_data)
+            + core.SYNC_MSG
+        )
+        try:
+            core._write(self_conn._sock, packet)
+            core._flush(self_conn._sock)
+        except ValueError as exc:
+            if str(exc) == "write to closed file":
+                raise core.InterfaceError("connection is closed") from exc
+            raise
+        except AttributeError as exc:
+            if self_conn._sock is None:
+                raise core.InterfaceError("connection is closed") from exc
+            raise
+        self_conn.handle_messages(context)
+        return context
+
+    connection.execute_unnamed = types.MethodType(_atomic_execute_unnamed, connection)
+    return connection
 
 
 class _Pg8000Compat:
@@ -272,6 +375,7 @@ class _Pg8000Compat:
 
         connection = self._driver.connect(**kwargs)
         connection.autocommit = autocommit
+        _install_hyperdrive_single_sync_pipeline(connection)
         return _Pg8000Connection(connection)
 
 
@@ -1042,6 +1146,7 @@ def ensure_db():
         stage = "connect"
         try:
             with get_db() as conn:
+                conn.autocommit = False
                 with conn.cursor() as cur:
                     statements = [s.strip() for s in SCHEMA.split(";") if s.strip()]
                     for statement in statements:
@@ -1466,6 +1571,7 @@ def audit(action, details="", user=None):
     if db_available():
         try:
             with get_db() as conn:
+                conn.autocommit = False
                 with conn.cursor() as cur:
                     cur.execute(
                         """DELETE FROM audit_log
