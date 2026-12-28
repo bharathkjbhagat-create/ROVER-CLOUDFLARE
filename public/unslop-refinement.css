@@ -613,6 +613,11 @@ body:before, body:after { animation: none !important; display: none !important; 
 }
 .camera3DRoom { will-change: auto !important; }
 .camera3DRoom.isDragging { will-change: transform !important; }
+#eventLogSection, #quickActionsSection, .safetyStrip, footer {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 240px;
+}
+footer { contain-intrinsic-size: auto 34px; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
 }

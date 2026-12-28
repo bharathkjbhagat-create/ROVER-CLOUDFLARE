@@ -597,7 +597,12 @@
   document.addEventListener("keydown", function (e) {
     if (st.open && e.key === "Escape") { e.preventDefault(); closeMonitor(); }
   });
-  window.addEventListener("resize", function () { if (st.open && st.map) st.map.invalidateSize(); });
+  var mvResizeQueued = false;
+  window.addEventListener("resize", function () {
+    if (!st.open || !st.map || mvResizeQueued) return;
+    mvResizeQueued = true;
+    requestAnimationFrame(function () { mvResizeQueued = false; if (st.open && st.map) st.map.invalidateSize({ pan: false }); });
+  }, { passive: true });
 
   /* ---------- snapshot ---------- */
   function snapshot() {

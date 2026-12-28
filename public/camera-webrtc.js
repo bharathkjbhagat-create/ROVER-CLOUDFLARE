@@ -567,7 +567,7 @@
       clearInterval(heartbeatTimer);
       heartbeatTimer = setInterval(() => {
         if (ws.readyState !== WebSocket.OPEN) return;
-        send({ type: "ping", t: Date.now() });
+        try { ws.send("ping"); } catch (_) {}
         clearTimeout(pongTimer);
         pongTimer = setTimeout(() => {
           try { ws.close(4000, "Camera sync heartbeat timeout"); } catch (_) {}
@@ -575,6 +575,7 @@
       }, 20000);
     };
     ws.onmessage = event => {
+      if (event.data === "pong") { clearTimeout(pongTimer); pongTimer = null; return; }
       try { handleMessage(JSON.parse(event.data)); } catch (_) {}
     };
     ws.onerror = () => { try { ws.close(); } catch (_) {} };

@@ -556,7 +556,7 @@ def read_shared_login_events(limit=20, since=None):
 # Shared live-control state for Cloudflare.
 # A Durable Object is the authoritative cross-instance live state and WebSocket hub.
 BLOB_LIVE_PREFIX = "defenx-live/state/"
-LIVE_STATE_CACHE_SECONDS = 0.05
+LIVE_STATE_CACHE_SECONDS = 0.5
 BLOB_DEVICE_LOCATION_PREFIX = "defenx-device/location/"
 try:
     DEVICE_OFFLINE_AFTER_SECONDS = max(5, int(_config("DEVICE_OFFLINE_AFTER_SECONDS", "8")))
@@ -620,13 +620,23 @@ def write_shared_live_state(source="system"):
         _last_realtime_push_at = time.monotonic()
     return payload
 
+def _clone_live_snapshot(snapshot):
+    if not isinstance(snapshot, dict):
+        return snapshot
+    cloned = dict(snapshot)
+    for nested_key in ("target", "ai", "last_known_loss", "rtb", "fleet_link"):
+        val = cloned.get(nested_key)
+        if isinstance(val, dict):
+            cloned[nested_key] = dict(val)
+    return cloned
+
 def read_shared_live_state(force=False):
     now = time.monotonic()
     with _shared_live_lock:
         cached = _shared_live_cache.get("state")
         expires = _shared_live_cache.get("expires", 0.0)
         if not force and cached is not None and now < expires:
-            return json.loads(json.dumps(cached))
+            return _clone_live_snapshot(cached)
     snapshot = _realtime_call("get_state")
     if isinstance(snapshot, dict):
         snapshot = mark_device_offline_if_stale(snapshot)
@@ -1559,20 +1569,11 @@ def recent_action(action, details="", user=None):
         other = [x for x in recent_actions if x.get("action") not in AUDIT_RETENTION_ACTIONS][:100]
         recent_actions[:] = sorted(retained + other, key=lambda x: str(x.get("created_at", "")), reverse=True)
 
+_last_audit_prune_at = 0.0
+_AUDIT_PRUNE_INTERVAL_SECONDS = 3600.0
+
 def audit(action, details="", user=None):
-    # Keep successful login and logout records for seven days.
-    if db_available():
-        try:
-            with get_db() as conn:
-                conn.autocommit = False
-                with conn.cursor() as cur:
-                    cur.execute(
-                        """DELETE FROM audit_log
-                           WHERE action IN ('LOGIN','LOGOUT')
-                             AND created_at < NOW() - INTERVAL '7 days'"""
-                    )
-        except Exception:
-            mark_db_unavailable()
+    global _last_audit_prune_at
     prune_local_login_events()
     if not db_available():
         recent_action(action, details, user)
@@ -1580,9 +1581,19 @@ def audit(action, details="", user=None):
             write_shared_login_event(user or current_user(), details, action)
         return
     u = user or current_user()
+    now_mono = time.monotonic()
+    should_prune = action in AUDIT_RETENTION_ACTIONS or (now_mono - _last_audit_prune_at >= _AUDIT_PRUNE_INTERVAL_SECONDS)
     try:
+        # Reuse one database connection for optional retention pruning and the insert.
         with get_db() as conn:
             with conn.cursor() as cur:
+                if should_prune:
+                    cur.execute(
+                        """DELETE FROM audit_log
+                           WHERE action IN ('LOGIN','LOGOUT')
+                             AND created_at < NOW() - INTERVAL '7 days'"""
+                    )
+                    _last_audit_prune_at = now_mono
                 cur.execute(
                     """INSERT INTO audit_log
                        (username,display_name,role,action,details,ip_address,user_agent,session_id)

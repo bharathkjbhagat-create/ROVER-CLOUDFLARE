@@ -24,7 +24,8 @@
     const video = Array.from(document.querySelectorAll("video[data-defenx-remote-camera='1']"))
       .find(node => node.dataset.defenxPeerId === peerId);
     let canvas = overlays.get(peerId);
-    if (!video || !video.getBoundingClientRect().width) {
+    const rect = video ? video.getBoundingClientRect() : null;
+    if (!video || !rect || !rect.width) {
       if (canvas) canvas.hidden = true;
       return;
     }
@@ -36,14 +37,22 @@
       document.body.appendChild(canvas);
       overlays.set(peerId, canvas);
     }
-    const rect = video.getBoundingClientRect(), ratio = window.devicePixelRatio || 1;
-    canvas.hidden = false;
-    canvas.style.left = rect.left + "px";
-    canvas.style.top = rect.top + "px";
-    canvas.style.width = rect.width + "px";
-    canvas.style.height = rect.height + "px";
-    canvas.width = Math.max(1, Math.round(rect.width * ratio));
-    canvas.height = Math.max(1, Math.round(rect.height * ratio));
+    const ratio = window.devicePixelRatio || 1;
+    const cw = Math.max(1, Math.round(rect.width * ratio));
+    const ch = Math.max(1, Math.round(rect.height * ratio));
+    const geoKey = rect.left + "," + rect.top + "," + rect.width + "," + rect.height;
+    if (canvas.hidden) canvas.hidden = false;
+    if (canvas.dataset.geo !== geoKey) {
+      canvas.dataset.geo = geoKey;
+      canvas.style.left = rect.left + "px";
+      canvas.style.top = rect.top + "px";
+      canvas.style.width = rect.width + "px";
+      canvas.style.height = rect.height + "px";
+    }
+    if (canvas.width !== cw || canvas.height !== ch) {
+      canvas.width = cw;
+      canvas.height = ch;
+    }
     const context = canvas.getContext("2d");
     context.clearRect(0, 0, canvas.width, canvas.height);
     context.lineWidth = Math.max(2, canvas.width / 220);

@@ -116,6 +116,7 @@
     return alarmWavUrl;
   }
 
+  const UNLOCK_EVENTS = ["pointerdown", "keydown", "click", "touchstart"];
   function unlockAudio() {
     try {
       const Ctx = window.AudioContext || window.webkitAudioContext;
@@ -124,9 +125,12 @@
         if (audioCtx.state === "suspended") audioCtx.resume().catch(() => {});
       }
       buildAlarmWavUrl();
+      if (alarmWavUrl && (!Ctx || (audioCtx && audioCtx.state === "running"))) {
+        UNLOCK_EVENTS.forEach((ev) => window.removeEventListener(ev, unlockAudio));
+      }
     } catch (_) {}
   }
-  ["pointerdown", "keydown", "click", "touchstart"].forEach((ev) => {
+  UNLOCK_EVENTS.forEach((ev) => {
     window.addEventListener(ev, unlockAudio, { passive: true });
   });
 

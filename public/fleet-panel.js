@@ -262,17 +262,37 @@
     } catch (_) { fails++; setAttr(conn, "s", fails > 2 ? "offline" : "reconnecting"); setTxt(conn, fails > 2 ? "API OFFLINE" : "RECONNECTING"); }
     busy = false;
     if (!window.__defenxAuthRedirectHold) {
-      pollTimer = setTimeout(poll, document.hidden ? 10000 : 4000);
+      pollTimer = setTimeout(poll, document.hidden ? 20000 : 5000);
     }
   }
   buildActions();
-  fetch("/api/me", { credentials: "same-origin" }).then(r => r.json()).then(j => {
-    me = j.user || j;
+  let fleetBooted = false;
+  function startFleet(user) {
+    if (fleetBooted) return;
+    fleetBooted = true;
+    me = user || null;
     actionsState(false);
     if (me && me.role === "admin") buildDeviceAdmin();
     poll(true);
-  }).catch(() => {
-    if (!window.__defenxAuthRedirectHold) poll(true);
+  }
+  const existingUser = window.__defenxAppBridge && window.__defenxAppBridge.getMe && window.__defenxAppBridge.getMe();
+  if (existingUser) {
+    startFleet(existingUser);
+  } else {
+    window.addEventListener("defenx-bootstrapped", ev => startFleet(ev && ev.detail), { once: true });
+    setTimeout(() => {
+      if (fleetBooted || window.__defenxAuthRedirectHold) return;
+      const cur = window.__defenxAppBridge && window.__defenxAppBridge.getMe && window.__defenxAppBridge.getMe();
+      if (cur) return startFleet(cur);
+      fetch("/api/me", { credentials: "same-origin" }).then(r => r.json()).then(j => {
+        startFleet(j.user || j);
+      }).catch(() => {
+        if (!window.__defenxAuthRedirectHold) startFleet(null);
+      });
+    }, 2500);
+  }
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden && fleetBooted && !busy && !window.__defenxAuthRedirectHold) poll(true);
   });
   window.DEFENX_FLEET = { active, command, returnToBase, saveBase, get primary() { return primary; } };
 })();

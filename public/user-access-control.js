@@ -7,11 +7,16 @@
   const api = (url, opt) => (bridge().api ? bridge().api(url, opt) : fetch(url, { credentials: "same-origin", cache: "no-store", ...(opt || {}) }));
   const setText = (id, text) => { const el = $(id); if (el) el.textContent = text; };
 
+  const dateFmt = typeof Intl !== "undefined" ? new Intl.DateTimeFormat(undefined, { year: "numeric", month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit", second: "2-digit" }) : null;
+  const timeFmt = typeof Intl !== "undefined" ? new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit" }) : null;
+  const fmtDate = v => v ? (dateFmt ? dateFmt.format(new Date(v)) : new Date(v).toLocaleString()) : "—";
+  const fmtTime = v => v ? (timeFmt ? timeFmt.format(new Date(v)) : new Date(v).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })) : "--";
   let lastUsersList = [];
   let selectedUserId = "";
   let cachedAuditLogs = [];
   let auditFilterMode = "ALL";
   let auditFilterUser = "";
+  let auditSearchTimer = 0;
   let auditExtraHooked = false;
   let userActivityTimer = null;
 
@@ -50,12 +55,25 @@
 
   function observeModalPasswords() {
     if (!window.MutationObserver) return;
+    const targets = ["profileModal", "adminModal", "deviceModal"].map(id => $(id)).filter(Boolean);
+    if (!targets.length) return;
     const obs = new MutationObserver(muts => {
-      muts.forEach(m => m.addedNodes.forEach(n => {
-        if (n.nodeType === 1) attachPasswordTogglesDeep(n);
-      }));
+      for (const m of muts) {
+        for (const n of m.addedNodes) {
+          if (n.nodeType !== 1) continue;
+          if (n.tagName === "INPUT") attachPasswordToggle(n);
+          else if (n.firstElementChild) attachPasswordTogglesDeep(n);
+        }
+      }
     });
-    obs.observe(document.body, { childList: true, subtree: true });
+    targets.forEach(t => obs.observe(t, { childList: true, subtree: true }));
+    new MutationObserver(muts => {
+      for (const m of muts) {
+        for (const n of m.addedNodes) {
+          if (n.nodeType === 1 && n.id === "defenxActionDialog") attachPasswordTogglesDeep(n);
+        }
+      }
+    }).observe(document.body, { childList: true });
   }
 
   function ensureTopAdminButton() {
@@ -229,7 +247,11 @@
         '<button type="button" id="downloadFullAuditCsvBtn" class="mini">EXPORT FULL AUDIT CSV</button>';
       auditTools.insertAdjacentElement("afterend", bar);
       $("auditCategoryFilter")?.addEventListener("change", e => { auditFilterMode = e.target.value; renderFullAuditTable(); });
-      $("auditUserSearch")?.addEventListener("input", e => { auditFilterUser = e.target.value.trim().toUpperCase(); renderFullAuditTable(); });
+      $("auditUserSearch")?.addEventListener("input", e => {
+        const val = e.target.value.trim().toUpperCase();
+        clearTimeout(auditSearchTimer);
+        auditSearchTimer = setTimeout(() => { auditFilterUser = val; renderFullAuditTable(); }, 120);
+      });
       $("downloadFullAuditCsvBtn")?.addEventListener("click", downloadAuditCsv);
     }
   }
@@ -455,7 +477,7 @@
       el.innerHTML = logs.slice(0, 8).map(item =>
         '<div class="recentItem"><span class="recentIcon">•</span><div><b>' + esc(item.action) +
         '</b><span>' + esc(item.details || "") + '</span></div><time>' +
-        esc(item.created_at ? new Date(item.created_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "--") +
+        esc(fmtTime(item.created_at)) +
         '</time></div>'
       ).join("");
     } catch (_) {}
@@ -494,7 +516,7 @@
       const logs = Array.isArray(d.logs) ? d.logs : [];
       box.innerHTML = logs.length
         ? '<table><tr><th>Time</th><th>Action</th><th>Details</th></tr>' + logs.map(x =>
-            '<tr><td>' + esc(x.created_at ? new Date(x.created_at).toLocaleString() : "—") + '</td><td><b>' + esc(x.action) + '</b></td><td>' + esc(x.details || "—") + '</td></tr>'
+            '<tr><td>' + esc(fmtDate(x.created_at)) + '</td><td><b>' + esc(x.action) + '</b></td><td>' + esc(x.details || "—") + '</td></tr>'
           ).join("") + '</table>'
         : '<div class="empty">No permitted activity recorded yet.</div>';
     } catch (_) {
@@ -544,7 +566,7 @@
     const isAdminUser = user.role === "admin";
     const dis = dbConnected === false || user.database_pending ? " disabled" : "";
     const statusLabel = user.enabled ? "ACTIVE" : "DISABLED";
-    const lastLogin = user.last_login_at ? new Date(user.last_login_at).toLocaleString() : "Never";
+    const lastLogin = user.last_login_at ? fmtDate(user.last_login_at) : "Never";
     const activeSessions = Number(user.active_sessions || 0);
 
     body.innerHTML =
@@ -772,7 +794,7 @@
               ["ACT", u.can_activity !== false],
             ].map(([lbl, on]) => '<span class="permPill ' + (on ? "on" : "off") + '">' + lbl + '</span>').join(" ");
         const st = u.enabled ? "ENABLED" : "DISABLED";
-        const last = u.last_login_at ? new Date(u.last_login_at).toLocaleString() : "Never";
+        const last = u.last_login_at ? fmtDate(u.last_login_at) : "Never";
         const btns = isAdm
           ? '<button class="mini" data-select-user="' + esc(u.id) + '">INSPECT</button>'
           : '<button class="mini" data-select-user="' + esc(u.id) + '">MANAGE</button> ' +
@@ -812,7 +834,7 @@
     const html = logs.length
       ? '<table><tr><th>Time</th><th>User</th><th>Role</th><th>Action</th><th>Details</th><th>IP</th></tr>' +
         logs.slice(0, 200).map(x =>
-          '<tr><td>' + esc(x.created_at ? new Date(x.created_at).toLocaleString() : "—") + '</td>' +
+          '<tr><td>' + esc(fmtDate(x.created_at)) + '</td>' +
           '<td><b>' + esc(x.display_name || x.username || "—") + '</b><small>' + esc(x.username || "") + '</small></td>' +
           '<td>' + esc(x.role || "—") + '</td><td><span class="auditActionBadge">' + esc(x.action) + '</span></td>' +
           '<td>' + esc(x.details || "—") + '</td><td>' + esc(x.ip_address || "—") + '</td></tr>'

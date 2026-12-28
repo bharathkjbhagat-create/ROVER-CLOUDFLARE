@@ -134,8 +134,11 @@ updateNotificationSoundUI();
 setText("alertStatus",notificationSoundEnabled?"Notification sound ENABLED.":"Notification sound MUTED.");
 }
 const demoCenter=[12.9716,77.5946];
-const $=id=>document.getElementById(id);
+const elCache=new Map();
+const $=id=>{let e=elCache.get(id);if(e&&e.isConnected)return e;e=document.getElementById(id);if(e)elCache.set(id,e);return e;};
 const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const dateTimeFmt=typeof Intl!=="undefined"?new Intl.DateTimeFormat(undefined,{year:"numeric",month:"numeric",day:"numeric",hour:"2-digit",minute:"2-digit",second:"2-digit"}):null;
+const fmtDT=v=>v?(dateTimeFmt?dateTimeFmt.format(new Date(v)):new Date(v).toLocaleString()):"—";
 function setText(id,v){const target=id==="conn"?"connStatus":id;const e=$(target);const next=String(v??"");if(e&&e.textContent!==next)e.textContent=next;}
 function show(id){const e=$(id);if(e)e.classList.remove("hidden")}
 function hide(id){const e=$(id);if(e)e.classList.add("hidden")}
@@ -421,7 +424,7 @@ const clearHeartbeat=()=>{if(heartbeatTimer)clearInterval(heartbeatTimer);heartb
 const heartbeat=()=>{
 if(ws.readyState!==WebSocket.OPEN)return;
 try{
-ws.send(JSON.stringify({type:"ping",t:Date.now()}));
+ws.send("ping");
 if(pongTimer)clearTimeout(pongTimer);
 pongTimer=setTimeout(()=>{healthy=false;try{ws.close(4000,"Heartbeat timeout")}catch(_){}},9000);
 }catch(_){try{ws.close(4000,"Heartbeat send failed")}catch(__){}}
@@ -431,7 +434,7 @@ window.roverReconnectAttempts=0;
 healthy=true;
 setText("conn","● ONLINE • REALTIME");
 window.DEFENX_PHONE_GPS_SYNC?.();
-try{ws.send(JSON.stringify({type:"ping",t:Date.now()}))}catch(_){ }
+try{ws.send("ping")}catch(_){ }
 if(window.roverReconnectTimer){clearTimeout(window.roverReconnectTimer);window.roverReconnectTimer=null}
 clearHeartbeat();
 heartbeatTimer=setInterval(heartbeat,15000);
@@ -439,6 +442,7 @@ heartbeat();
 loop();
 };
 ws.onmessage=e=>{
+if(e.data==="pong"){healthy=true;if(pongTimer){clearTimeout(pongTimer);pongTimer=null}return;}
 try{
 const message=JSON.parse(e.data);
 if(message?.type==="pong"){
@@ -544,8 +548,8 @@ if($("camera3DScene"))$("camera3DScene").style.display="";
 realCameraActive=false;
 }
 const batteryPct=Math.max(0,Math.min(100,Number(d.battery||0)));const signalPct=Math.max(0,Math.min(100,Number(d.signal||0)));
-const batteryBar=$("batteryBar");if(batteryBar)batteryBar.style.width=batteryPct+"%";
-const signalBar=$("signalBar");if(signalBar)signalBar.style.width=signalPct+"%";
+if(batteryPct!==lastBatteryPct){lastBatteryPct=batteryPct;const batteryBar=$("batteryBar");if(batteryBar)batteryBar.style.width=batteryPct+"%";}
+if(signalPct!==lastSignalPct){lastSignalPct=signalPct;const signalBar=$("signalBar");if(signalBar)signalBar.style.width=signalPct+"%";}
 setText("person","0");setText("vehicle","0");setText("object","0");setText("obstacle",(d.obstacle_cm??"--")+" cm");setText("confidence","0%");
 setText("deviceCameraState",window.__defenxRemoteCameraActive?"REMOTE LIVE":(d.camera===false?"OFF":"READY"));setText("deviceAiState","WAITING");
 setText("missionObstacle",(d.obstacle_cm??"--")+" cm");setText("missionTracking",d.tracking===false?"PAUSED":"ACTIVE");setText("missionGeofence",d.geofence===false?"OFF":"ACTIVE");setText("missionNetwork",d.network||"ONLINE");setText("missionState",(Number(d.obstacle_cm||999)<45)?"WARNING":"READY");
@@ -565,16 +569,17 @@ if(!detected)hide("targetHud");else show("targetHud");
 setText("topName",me?.display_name||"Account");setText("topRole",me?.role==="admin"?(me.display_name||"Bharath K J")+" · ADMIN":(me?.display_name||me?.username||"Operator")+" · USER");
 setText("onlineUsers","Presence unavailable");setText("onlineUsersSub","Live user count not reported");
 if(rover){
+const rhd=Math.round(heading);
 if(liveGps&&isValidMapPoint(d.lat,d.lon)){
 lastRoverPoint=[Number(d.lat),Number(d.lon)];roverGpsValid=true;
 rover.setLatLng(lastRoverPoint);rover.setOpacity(1);
-const markerEl=$("roverMapMarker");if(markerEl)markerEl.style.transform="rotate("+heading+"deg)";
+if(rhd!==lastMarkerHeading){lastMarkerHeading=rhd;const markerEl=$("roverMapMarker");if(markerEl)markerEl.style.transform="rotate("+rhd+"deg)";}
 if(geofence)geofence.setLatLng(lastRoverPoint);
 else if(mapReady)geofence=L.circle(lastRoverPoint,{radius:600,color:"#18d6a3",fill:false,weight:1,dashArray:"6 6"}).addTo(map);
 if(map&&followRover&&liveTracking){const center=map.getCenter();const moved=Math.hypot((center.lat-lastRoverPoint[0])*111000,(center.lng-lastRoverPoint[1])*111000*Math.cos(lastRoverPoint[0]*Math.PI/180));if(moved>=4)map.panTo(lastRoverPoint,{animate:false});}
 }else if(demoMode&&isValidMapPoint(d.lat,d.lon)){
 rover.setLatLng([Number(d.lat),Number(d.lon)]);rover.setOpacity(.72);
-const markerEl=$("roverMapMarker");if(markerEl)markerEl.style.transform="rotate("+heading+"deg)";
+if(rhd!==lastMarkerHeading){lastMarkerHeading=rhd;const markerEl=$("roverMapMarker");if(markerEl)markerEl.style.transform="rotate("+rhd+"deg)";}
 }else{
 roverGpsValid=false;lastRoverPoint=null;rover.setOpacity(0);
 if(geofence&&map){map.removeLayer(geofence);geofence=null;}
@@ -590,19 +595,22 @@ if(!previous||Math.abs(previous[0]-lastRoverPoint[0])>0.000001||Math.abs(previou
 if(trackPts.length>300)trackPts=trackPts.slice(-300);
 }else if(!demoMode){trackPts=[];}
 if(map&&trackPts.length>1){
-if(!trackLine)trackLine=L.polyline(trackPts,{color:"#21d5a4",weight:4,opacity:.9}).addTo(map);
-else trackLine.setLatLngs(trackPts);
-}else if(trackLine&&map){map.removeLayer(trackLine);trackLine=null;}
+const tail=trackPts[trackPts.length-1],tSig=trackPts.length+":"+tail[0]+","+tail[1];
+if(!trackLine){trackLine=L.polyline(trackPts,{color:"#21d5a4",weight:4,opacity:.9}).addTo(map);lastTrackSig=tSig;}
+else if(tSig!==lastTrackSig){trackLine.setLatLngs(trackPts);lastTrackSig=tSig;}
+}else if(trackLine&&map){map.removeLayer(trackLine);trackLine=null;lastTrackSig="";}
 addSample(d);
 if(phoneCameraActive)window.DEFENX_PHONE_GPS_RENDER?.();
 }
+let lastCompassHeading=null,lastMarkerHeading=null,lastBatteryPct=-1,lastSignalPct=-1,lastTrackSig="";
 function updateCompass(heading){
-const compass=$("mapCompass");
-const needle=$("compassNeedle");
+const h=((Number(heading||0)%360)+360)%360,rh=Math.round(h);
+if(rh===lastCompassHeading)return;
+const compass=$("mapCompass"),needle=$("compassNeedle");
 if(!needle)return;
-const h=((Number(heading||0)%360)+360)%360;
-needle.style.transform="translate(-50%,-50%) rotate("+h+"deg)";
-if(compass)compass.setAttribute("aria-label","Rover heading "+Math.round(h)+" degrees");
+lastCompassHeading=rh;
+needle.style.transform="translate(-50%,-50%) rotate("+rh+"deg)";
+if(compass)compass.setAttribute("aria-label","Rover heading "+rh+" degrees");
 }
 function bearingToDirection(deg){
 const dirs=["N","NE","E","SE","S","SW","W","NW"];
@@ -641,7 +649,7 @@ let normalized=null;
 if(record&&Number.isFinite(Number(record.lat))&&Number.isFinite(Number(record.lon))){
 normalized={...record,lat:Number(record.lat),lon:Number(record.lon)};
 }
-const key=normalized?JSON.stringify(normalized):"";
+const key=normalized?(normalized.device_id||"")+"|"+(normalized.captured_at||"")+"|"+(normalized.lost_at||"")+"|"+normalized.lat+"|"+normalized.lon:"";
 if(key===lastKnownLossKey)return;
 lastKnownLoss=normalized;lastKnownLossKey=key;renderRecentActivity();
 }
@@ -1152,9 +1160,10 @@ if(x.action==="LOGIN"){if(!row.login||String(x.created_at)>String(row.login.crea
 else if(!row.logout||String(x.created_at)>String(row.logout.created_at))row.logout=x;
 });
 const sessionRows=Array.from(sessions.values()).sort((a,b)=>String(b.login?.created_at||b.logout?.created_at||"").localeCompare(String(a.login?.created_at||a.logout?.created_at||"")));
-const fmt=x=>x&&x.created_at?new Date(x.created_at).toLocaleString():"—";
-$("auditTable").innerHTML="<div class='auditRetentionNote'>All users • administrators and standard users • successful logins and logouts retained for 7 days. "+(d.warning?esc(d.warning):"")+"</div><table><tr><th>User</th><th>Role</th><th>Login date &amp; time</th><th>Logout date &amp; time</th><th>IP address</th><th>Device</th><th>GPS</th></tr>"+
-sessionRows.map(s=>{const x=s.login||s.logout;return "<tr><td><b>"+esc(x.display_name||x.username||"Unknown")+"</b><small>"+esc(x.username||"")+"</small></td><td>"+esc(x.role||"—")+"</td><td>"+esc(fmt(s.login))+"</td><td>"+esc(fmt(s.logout))+"</td><td>"+esc(x.ip_address||"—")+"</td><td>"+esc(x.user_agent||"—")+"</td><td>"+window.DEFENX_AUDIT_LOCATION_HTML(s.login)+"</td></tr>"}).join("")+
+const shownRows=sessionRows.slice(0,300);
+const fmt=x=>x&&x.created_at?fmtDT(x.created_at):"—";
+$("auditTable").innerHTML="<div class='auditRetentionNote'>All users • administrators and standard users • successful logins and logouts retained for 7 days"+(sessionRows.length>shownRows.length?" • showing newest "+shownRows.length+" of "+sessionRows.length+" (export for full history)":"")+". "+(d.warning?esc(d.warning):"")+"</div><table><tr><th>User</th><th>Role</th><th>Login date &amp; time</th><th>Logout date &amp; time</th><th>IP address</th><th>Device</th><th>GPS</th></tr>"+
+shownRows.map(s=>{const x=s.login||s.logout;return "<tr><td><b>"+esc(x.display_name||x.username||"Unknown")+"</b><small>"+esc(x.username||"")+"</small></td><td>"+esc(x.role||"—")+"</td><td>"+esc(fmt(s.login))+"</td><td>"+esc(fmt(s.logout))+"</td><td>"+esc(x.ip_address||"—")+"</td><td>"+esc(x.user_agent||"—")+"</td><td>"+window.DEFENX_AUDIT_LOCATION_HTML(s.login)+"</td></tr>"}).join("")+
 "</table>";
 }
 function applyTheme(){
@@ -1336,6 +1345,7 @@ lastAppliedType=normalizedType;
 if(normalizedDetected)showTarget(normalizedType);else hideAll();
 };
 window.addEventListener("rover-target-state",e=>{
+if(document.body.classList.contains("mvReal"))return;
 const d=e.detail||{};
 applyTarget(!!d.detected,d.type||"object");
 });
@@ -1450,8 +1460,9 @@ initMobileNav();
 initCamera3DRoom();
 initRealCameraStream();
 }
-function tickClock(){const s=new Date().toLocaleTimeString();setText("clock",s);setText("vtime",s)}
-window.addEventListener("resize",()=>{if(map)map.invalidateSize()});
+function tickClock(){if(document.hidden)return;const s=new Date().toLocaleTimeString();setText("clock",s);setText("vtime",s)}
+let winResizeQueued=false;
+window.addEventListener("resize",()=>{if(!map||winResizeQueued)return;winResizeQueued=true;requestAnimationFrame(()=>{winResizeQueued=false;if(map)map.invalidateSize({pan:false});});},{passive:true});
 window.addEventListener("error",()=>{if(me)setText("conn","● DEGRADED")});
 window.addEventListener("unhandledrejection",()=>{if(me)setText("conn","● DEGRADED")});
 window.addEventListener("offline",()=>{if(me)setText("conn","● DASHBOARD NETWORK OFFLINE")});
@@ -1463,7 +1474,7 @@ loadBootstrap().then(()=>loadLastKnownLocation()).catch(()=>{});
 }
 });
 async function bootDashboard(){
-const leftImg=$("leftRoverImage"); if(leftImg&&window.ROVER_LEFT_IMAGE) leftImg.src=window.ROVER_LEFT_IMAGE;
+const leftImg=$("leftRoverImage"); if(leftImg&&!leftImg.getAttribute("src")&&window.ROVER_LEFT_IMAGE) leftImg.src=window.ROVER_LEFT_IMAGE;
 bindUI();
 updateNotificationSoundUI();
 if(demoMode){
@@ -1481,6 +1492,7 @@ return;
 window.__defenxAppBridge={api,showActionModal,setText,esc,sendCommand,loadAudit,loadUsers,pushRecent,getMe:()=>me,setMe:u=>{me=u;updatePermissionUI();},refreshCamera:()=>{realCameraInitialized=false;initRealCameraStream();},clearMapGps:()=>{roverGpsValid=false;lastRoverPoint=null;if(rover)rover.setOpacity(0);if(trackLine&&map){map.removeLayer(trackLine);trackLine=null;}if(geofence&&map){map.removeLayer(geofence);geofence=null;}trackPts=[];}};
 try{
 await loadBootstrap();
+window.dispatchEvent(new CustomEvent("defenx-bootstrapped",{detail:me}));
 window.DEFENX_ACCESS_CONTROL?.onBoot?.(me);
 await loadLastKnownLocation();
 loadMapAsync();
@@ -1492,7 +1504,7 @@ if(me&&me.role==="admin"){
 pollLoginAlerts().catch(()=>{});
 loadDashboardAudit();
 setInterval(()=>{if(!document.hidden&&me&&!logoutSent)pollLoginAlerts().catch(()=>{})},10000);
-setInterval(()=>{if(document.hidden||!me||logoutSent)return;const adminOpen=$("adminModal")&&!$("adminModal").classList.contains("hidden");if(adminOpen)loadAudit().catch(()=>{});loadDashboardAudit()},20000);
+setInterval(()=>{if(document.hidden||!me||logoutSent)return;const adminOpen=$("adminModal")&&!$("adminModal").classList.contains("hidden");if(adminOpen)loadAudit().catch(()=>{});else loadDashboardAudit();},20000);
 }
 setInterval(tickClock,1000);tickClock();pushRecent("SYSTEM","Command centre online");
 }catch(e){

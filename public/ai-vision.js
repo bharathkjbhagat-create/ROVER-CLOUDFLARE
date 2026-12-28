@@ -223,7 +223,6 @@
     [STATUS.SPOOF]: "#ff8a3d", [STATUS.AI_UNAVAILABLE]: "#9aa7ad", [STATUS.CAMERA_ERROR]: "#9aa7ad"
   };
   function label(x, y, lines, color) {
-    context.font = "700 11px system-ui, sans-serif";
     const w = Math.max(...lines.map(l => context.measureText(l).width)) + 10, h = lines.length * 14 + 4;
     const top = Math.max(0, y - h - 1);
     context.fillStyle = color; context.fillRect(x, top, w, h);
@@ -242,6 +241,7 @@
     const vw = cachedHostW, vh = cachedHostH;
     if (canvas.width !== vw || canvas.height !== vh) { canvas.width = vw; canvas.height = vh; }
     context.clearRect(0, 0, vw, vh);
+    context.font = "700 11px system-ui, sans-serif";
     const d = sourceSize(source);
     if (!d.width || !d.height) return zeroCounts();
     if (cachedSourceEl !== source) {

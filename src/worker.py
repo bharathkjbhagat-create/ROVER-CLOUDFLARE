@@ -175,6 +175,44 @@ class RealtimeHub(DurableObject):
                     continue
         return False
 
+    async def is_auth_revoked(self, session_hash, user_id="", username="", login_at_ms=0, now=None):
+        """Check both session and user revocation in a single Durable Object RPC."""
+        session_hash = str(session_hash or "")
+        now = int(now or time.time())
+        sessions, stored_users = await asyncio.gather(
+            self.ctx.storage.get("revoked_sessions"),
+            self.ctx.storage.get("revoked_users"),
+        )
+        if (
+            len(session_hash) == 64
+            and all(ch in "0123456789abcdef" for ch in session_hash)
+            and isinstance(sessions, dict)
+            and session_hash in sessions
+        ):
+            expiry = sessions.get(session_hash)
+            try:
+                if int(expiry) > now:
+                    return True
+            except (TypeError, ValueError):
+                pass
+            sessions.pop(session_hash, None)
+            await self.ctx.storage.put("revoked_sessions", sessions)
+        if isinstance(stored_users, dict) and stored_users:
+            uname = str(username or "").strip().upper()
+            uid = str(user_id or "").strip()
+            try:
+                login_ms = int(login_at_ms or 0)
+            except (TypeError, ValueError):
+                login_ms = 0
+            for key in (("u:" + uname if uname else ""), ("id:" + uid if uid and uid != "env-admin" else "")):
+                if key and key in stored_users:
+                    try:
+                        if int(stored_users[key]) >= login_ms:
+                            return True
+                    except (TypeError, ValueError):
+                        continue
+        return False
+
     async def push_user_permissions(self, user_id, username, user_data):
         """Immediately synchronize live operator WebSockets when ADMIN alters permissions."""
         uname = str(username or "").strip().upper()
@@ -684,8 +722,6 @@ class RealtimeHub(DurableObject):
             if attachment.get("role") == "admin" or attachment.get("can_gps", True):
                 for gps_msg in self._active_phone_gps(exclude_session=session_id):
                     server.send(json.dumps(gps_msg, separators=(",", ":")))
-            for fix in self._active_phone_gps(exclude_session=session_id):
-                server.send(json.dumps(fix, separators=(",", ":")))
         return Response(None, status=101, web_socket=client)
 
     async def _device_websocket_message(self, ws, data, attachment):
@@ -981,7 +1017,6 @@ class RealtimeHub(DurableObject):
 
         # Re-check the session and control permission before each state-changing command.
         try:
-            js = __import__("js")
             auth_request = js.Request.new(
                 "https://defenx.internal/api/me",
                 {
@@ -1021,7 +1056,7 @@ class RealtimeHub(DurableObject):
         # Loop back into the same Worker/Flask API. This keeps authorization,
         # audit logging and command validation in the existing application.
         try:
-            request = __import__("js").Request.new(
+            request = js.Request.new(
                 "https://defenx.internal" + path,
                 {
                     "method": "POST",
@@ -1663,20 +1698,24 @@ class Default(WorkerEntrypoint):
             elif session_hash and self._needs_revocation_check(url.path):
                 revoked = False
                 last_revocation_exc = None
+                serializer = app.session_interface.get_signing_serializer(app)
+                sdata = {}
+                if serializer:
+                    try:
+                        sdata = serializer.loads(
+                            session_cookie, max_age=int(app.permanent_session_lifetime.total_seconds())
+                        )
+                    except Exception:
+                        sdata = {}
+                uinfo = (sdata.get("user_cache") or sdata.get("fallback_user") or {}) if isinstance(sdata, dict) else {}
+                login_at_ms = sdata.get("login_at_ms", 0) if isinstance(sdata, dict) else 0
+                now_ts = int(time.time())
                 for _attempt in range(2):
                     try:
                         hub = self.env.REALTIME_HUB.getByName("defenx-global")
-                        revoked = await hub.is_session_revoked(session_hash, int(time.time()))
-                        if not revoked:
-                            serializer = app.session_interface.get_signing_serializer(app)
-                            sdata = serializer.loads(
-                                session_cookie, max_age=int(app.permanent_session_lifetime.total_seconds())
-                            ) if serializer else {}
-                            uinfo = (sdata.get("user_cache") or sdata.get("fallback_user") or {}) if isinstance(sdata, dict) else {}
-                            revoked = await hub.is_user_revoked(
-                                uinfo.get("id"), uinfo.get("username"),
-                                sdata.get("login_at_ms", 0) if isinstance(sdata, dict) else 0,
-                            )
+                        revoked = await hub.is_auth_revoked(
+                            session_hash, uinfo.get("id"), uinfo.get("username"), login_at_ms, now_ts
+                        )
                         last_revocation_exc = None
                         break
                     except BaseException as exc:
