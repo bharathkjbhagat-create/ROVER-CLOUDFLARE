@@ -443,6 +443,7 @@
       btn.disabled = true;
       btn.textContent = "SAVING…";
       setText("forcePwMsg", "");
+      window.__defenxAuthRedirectHold = true;
       try {
         const r = await api("/api/password/change", {
           method: "POST",
@@ -451,14 +452,18 @@
         });
         const d = await r.json();
         if (!r.ok || !d.ok) {
+          window.__defenxAuthRedirectHold = false;
           setText("forcePwMsg", d.error || "Could not update password.");
           btn.disabled = false;
           btn.textContent = "SET NEW PASSWORD & CONTINUE";
           return;
         }
+        try { sessionStorage.setItem("defenx_tab_auth", "1"); } catch (_) {}
+        if (d.user) bridge().setMe?.(d.user);
         setText("forcePwMsg", "Password updated. Loading dashboard…");
-        setTimeout(() => location.replace("/"), 500);
+        location.replace("/");
       } catch (_) {
+        window.__defenxAuthRedirectHold = false;
         setText("forcePwMsg", "Connection error. Please retry.");
         btn.disabled = false;
         btn.textContent = "SET NEW PASSWORD & CONTINUE";
@@ -719,7 +724,13 @@
     });
     const d = await r.json();
     setText("userMsg", r.ok ? ("Temporary password set for " + user.username + ". Active sessions revoked.") : (d.error || "Password reset failed."));
-    if (r.ok) { await loadUsersPanel(); await bridge().loadAudit?.(); }
+    if (r.ok) {
+      user.must_change_password = d.must_change_password !== false;
+      user.password_configured = true;
+      renderUserInspector(user, d.db_connected !== false);
+      await loadUsersPanel();
+      await bridge().loadAudit?.();
+    }
   }
 
   async function revokeUserSessions(user) {
@@ -893,9 +904,15 @@
     }
   }
 
-  async function refreshAuditCacheAndDashboard() {
+  async function refreshAuditCacheAndDashboard(useSharedSnapshot) {
     const me = bridge().getMe?.();
     if (!me || me.role !== "admin") return;
+    const snap = useSharedSnapshot ? window.__defenxLatestAuditLogs : null;
+    if (snap && Array.isArray(snap.logs) && (Date.now() - Number(snap.at || 0)) < 5000) {
+      cachedAuditLogs = snap.logs;
+      renderFullAuditTable();
+      return;
+    }
     try {
       const r = await api("/api/audit?limit=1000");
       const d = await r.json();
@@ -935,7 +952,7 @@
     wrap.id = "fullAuditEventsSection";
     wrap.innerHTML = '<div class="panelTitle">ALL SYSTEM &amp; SECURITY AUDIT EVENTS</div><div id="fullAuditEventsWrap" class="tablewrap"></div>';
     auditTable.parentNode.appendChild(wrap);
-    new MutationObserver(() => refreshAuditCacheAndDashboard()).observe(auditTable, { childList: true });
+    new MutationObserver(() => refreshAuditCacheAndDashboard(true)).observe(auditTable, { childList: true });
   }
 
   function syncEstop(d) {

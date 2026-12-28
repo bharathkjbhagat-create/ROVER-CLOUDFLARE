@@ -253,15 +253,27 @@
     };
   }
   async function poll(now) {
+    if (window.__defenxAuthRedirectHold || (me && me.must_change_password)) return;
     if (busy && !now) return; busy = true; clearTimeout(pollTimer);
     try {
       const { r, j } = await api("/api/fleet/state");
       if (!r.ok) throw new Error("http " + r.status);
       data = j; primary = j.primary || primary; fails = 0; setAttr(conn, "s", "online"); setTxt(conn, "SYNCED"); render(); if (deviceAdmin && deviceAdmin.refresh) deviceAdmin.refresh();
     } catch (_) { fails++; setAttr(conn, "s", fails > 2 ? "offline" : "reconnecting"); setTxt(conn, fails > 2 ? "API OFFLINE" : "RECONNECTING"); }
-    busy = false; pollTimer = setTimeout(poll, document.hidden ? 10000 : 4000);
+    busy = false;
+    if (!(window.__defenxAuthRedirectHold || (me && me.must_change_password))) {
+      pollTimer = setTimeout(poll, document.hidden ? 10000 : 4000);
+    }
   }
   buildActions();
-  fetch("/api/me", { credentials: "same-origin" }).then(r => r.json()).then(j => { me = j.user || j; actionsState(false); if (me && me.role === "admin") buildDeviceAdmin(); poll(true); }).catch(() => poll(true));
+  fetch("/api/me", { credentials: "same-origin" }).then(r => r.json()).then(j => {
+    me = j.user || j;
+    actionsState(false);
+    if (me && me.must_change_password) return;
+    if (me && me.role === "admin") buildDeviceAdmin();
+    poll(true);
+  }).catch(() => {
+    if (!window.__defenxAuthRedirectHold) poll(true);
+  });
   window.DEFENX_FLEET = { active, command, returnToBase, saveBase, get primary() { return primary; } };
 })();

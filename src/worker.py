@@ -1678,20 +1678,27 @@ class Default(WorkerEntrypoint):
                         headers={"Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store"},
                     )
             elif session_hash and self._needs_revocation_check(url.path):
-                hub = self.env.REALTIME_HUB.getByName("defenx-global")
-                try:
-                    revoked = await hub.is_session_revoked(session_hash, int(time.time()))
-                    if not revoked:
-                        serializer = app.session_interface.get_signing_serializer(app)
-                        sdata = serializer.loads(
-                            session_cookie, max_age=int(app.permanent_session_lifetime.total_seconds())
-                        ) if serializer else {}
-                        uinfo = (sdata.get("user_cache") or sdata.get("fallback_user") or {}) if isinstance(sdata, dict) else {}
-                        revoked = await hub.is_user_revoked(
-                            uinfo.get("id"), uinfo.get("username"),
-                            sdata.get("login_at_ms", 0) if isinstance(sdata, dict) else 0,
-                        )
-                except BaseException:
+                revoked = False
+                last_revocation_exc = None
+                for _attempt in range(2):
+                    try:
+                        hub = self.env.REALTIME_HUB.getByName("defenx-global")
+                        revoked = await hub.is_session_revoked(session_hash, int(time.time()))
+                        if not revoked:
+                            serializer = app.session_interface.get_signing_serializer(app)
+                            sdata = serializer.loads(
+                                session_cookie, max_age=int(app.permanent_session_lifetime.total_seconds())
+                            ) if serializer else {}
+                            uinfo = (sdata.get("user_cache") or sdata.get("fallback_user") or {}) if isinstance(sdata, dict) else {}
+                            revoked = await hub.is_user_revoked(
+                                uinfo.get("id"), uinfo.get("username"),
+                                sdata.get("login_at_ms", 0) if isinstance(sdata, dict) else 0,
+                            )
+                        last_revocation_exc = None
+                        break
+                    except BaseException as exc:
+                        last_revocation_exc = exc
+                if last_revocation_exc is not None:
                     return Response(
                         json.dumps({"ok": False, "error": "Session security check unavailable. Please retry."}),
                         status=503,

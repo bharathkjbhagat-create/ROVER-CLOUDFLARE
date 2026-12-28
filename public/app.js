@@ -152,6 +152,7 @@ r=await fetch(url,{cache:"no-store",credentials:"same-origin",signal:controller.
 clearTimeout(timer);
 }
 if(r.status===401){
+if(window.__defenxAuthRedirectHold)return r;
 me=null;
 sessionStorage.removeItem("rover_user");
 location.replace("/login.html");
@@ -1139,6 +1140,7 @@ async function loadAudit(){
 const r=await api("/api/audit?limit=5000");const d=await r.json();
 if(!r.ok){$("auditTable").innerHTML="<div class='empty'>"+esc(d.error||"Could not load audit log")+"</div>";return}
 const logs=Array.isArray(d.logs)?d.logs:[];
+window.__defenxLatestAuditLogs={at:Date.now(),logs};
 const loginLogs=logs.filter(x=>x.action==="LOGIN"||x.action==="LOGOUT");
 if(!loginLogs.length){$("auditTable").innerHTML="<div class='auditRetentionNote'>Successful logins and logouts are retained for 7 days, then automatically deleted.</div><div class='empty'>"+esc(d.warning||"No login history recorded in the last 7 days.")+"</div>";return}
 const sessions=new Map(),other=[];
