@@ -107,6 +107,12 @@ captured.text().then(raw => process.stdout.write(raw));
         self.assertIn("applyConfig(activeCfg)", sec)
         self.assertIn("recordDetection", sec)
 
+    def test_defenx_home_header_brand_wordmark_uses_large_typography(self):
+        css = (PUBLIC / "unslop-refinement.css").read_text(encoding="utf-8")
+        self.assertIn("font-size: clamp(24px, 2vw, 30px) !important;", css)
+        self.assertIn("font-size: clamp(21px, 5.8vw, 24px) !important;", css)
+        self.assertNotIn("font-size: clamp(12px, 3.6vw, 15px)", css)
+
 
 class AuditBackendPermissionAndActivityTests(unittest.TestCase):
     def setUp(self):
