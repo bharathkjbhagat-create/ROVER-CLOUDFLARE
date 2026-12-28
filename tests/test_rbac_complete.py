@@ -526,26 +526,26 @@ class CompleteRBACTests(unittest.TestCase):
             self.assertTrue(all(x["username"].upper() == "MAHANTESH" for x in act_mah))
             self.assertTrue(all("ip_address" not in x for x in act_mah))
 
-            # 6. Temporary password reset + forced change on first login
+            # 6. Admin password reset takes effect directly (no forced onboarding change) + self-service password change
             mam_id = next(uid for uid, u in self.db.users.items() if u["username"] == "MAMALESHWAR")
-            reset = admin_c.post(f"/api/users/{mam_id}/reset-password", json={"password": "TempReset-2026!", "must_change_password": True})
+            reset = admin_c.post(f"/api/users/{mam_id}/reset-password", json={"password": "DirectReset-2026!"})
             self.assertEqual(reset.status_code, 200)
+            self.assertFalse(reset.get_json()["must_change_password"])
             # Old session is immediately revoked (auth_version incremented)
             self.assertEqual(mam_c.get("/api/me").status_code, 401)
-            # Login with new temporary password succeeds with must_change_password=True
-            mam_login = mam_c.post("/api/login", json={"username": "MAMALESHWAR", "password": "TempReset-2026!"})
+            # Login with admin-set password opens dashboard immediately with must_change_password=False
+            mam_login = mam_c.post("/api/login", json={"username": "MAMALESHWAR", "password": "DirectReset-2026!"})
             self.assertEqual(mam_login.status_code, 200)
-            self.assertTrue(mam_login.get_json()["user"]["must_change_password"])
-            # All normal endpoints are blocked until password changed
-            self.assertEqual(mam_c.get("/api/telemetry").status_code, 403)
-            self.assertEqual(mam_c.post("/api/command", json={"command": "STOP"}).status_code, 403)
-            # Reusing temporary password is rejected
+            self.assertFalse(mam_login.get_json()["user"]["must_change_password"])
+            self.assertEqual(mam_c.get("/api/telemetry").status_code, 200)
+            self.assertEqual(mam_c.post("/api/command", json={"command": "STOP"}).status_code, 200)
+            # Self-service password change still rejects reusing the current password
             self.assertEqual(mam_c.post("/api/password/change", json={
-                "current_password": "TempReset-2026!", "new_password": "TempReset-2026!"
+                "current_password": "DirectReset-2026!", "new_password": "DirectReset-2026!"
             }).status_code, 400)
-            # Valid change succeeds and unlocks access
+            # Valid self-service change succeeds and keeps dashboard accessible
             chg = mam_c.post("/api/password/change", json={
-                "current_password": "TempReset-2026!", "new_password": "Mamaleshwar-New-999!"
+                "current_password": "DirectReset-2026!", "new_password": "Mamaleshwar-New-999!"
             })
             self.assertEqual(chg.status_code, 200, chg.get_data(as_text=True))
             self.assertFalse(chg.get_json()["user"]["must_change_password"])

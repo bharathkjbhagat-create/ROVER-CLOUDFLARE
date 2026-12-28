@@ -331,7 +331,7 @@ class PasswordResetRegressionTests(unittest.TestCase):
             )
 
         self.assertEqual(response.status_code, 200, response.get_data(as_text=True))
-        self.assertEqual(response.get_json(), {"ok": True, "db_connected": True, "must_change_password": True})
+        self.assertEqual(response.get_json(), {"ok": True, "db_connected": True, "must_change_password": False})
         self.assertGreaterEqual(cursor.execute.call_count, 2)
         select_sql, select_params = cursor.execute.call_args_list[0].args
         update_sql, update_params = cursor.execute.call_args_list[1].args

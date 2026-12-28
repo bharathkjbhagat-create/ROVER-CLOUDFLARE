@@ -195,7 +195,7 @@ class RealtimeHub(DurableObject):
                     att["can_control"] = bool(user_data.get("can_control", True))
                     att["can_devices"] = bool(user_data.get("can_devices", True))
                     att["can_activity"] = bool(user_data.get("can_activity", True))
-                    att["must_change_password"] = bool(user_data.get("must_change_password", False))
+                    att["must_change_password"] = False
                     att["perm_checked_at"] = now
                     if not att["can_gps"] and att.get("phone_gps"):
                         att.pop("phone_gps", None)
@@ -478,8 +478,6 @@ class RealtimeHub(DurableObject):
                     ws.send(raw_message)
                     continue
                 att = ws.deserializeAttachment() or {}
-                if att.get("kind") == "operator" and att.get("must_change_password"):
-                    continue
                 if att.get("kind") == "operator" and str(att.get("role") or "user").lower() != "admin":
                     redacted = dict(payload)
                     redacted["telemetry"] = self._redact_ws_telemetry(payload["telemetry"], att)
@@ -498,8 +496,6 @@ class RealtimeHub(DurableObject):
             try:
                 attachment = ws.deserializeAttachment() or {}
                 if attachment.get("kind") != "operator":
-                    continue
-                if attachment.get("must_change_password"):
                     continue
                 if exclude_session and attachment.get("id") == exclude_session:
                     continue
@@ -657,7 +653,7 @@ class RealtimeHub(DurableObject):
                     "can_control": True if role == "admin" else bool(auth_user.get("can_control", True)),
                     "can_devices": True if role == "admin" else bool(auth_user.get("can_devices", True)),
                     "can_activity": True if role == "admin" else bool(auth_user.get("can_activity", True)),
-                    "must_change_password": bool(auth_user.get("must_change_password", False)),
+                    "must_change_password": False,
                     "perm_checked_at": int(time.time()),
                 }
             except Exception:
@@ -676,19 +672,18 @@ class RealtimeHub(DurableObject):
             server.send(json.dumps({
                 "type": "connected",
                 "realtime": True,
-                "must_change_password": bool(attachment.get("must_change_password", False)),
+                "must_change_password": False,
             }))
-            if not attachment.get("must_change_password"):
-                state = await self.get_state()
-                if state:
-                    server.send(json.dumps({
-                        "type": "state",
-                        "telemetry": self._redact_ws_telemetry(state, attachment),
-                        "source": "initial",
-                    }, separators=(",", ":")))
-                if attachment.get("role") == "admin" or attachment.get("can_gps", True):
-                    for gps_msg in self._active_phone_gps(exclude_session=session_id):
-                        server.send(json.dumps(gps_msg, separators=(",", ":")))
+            state = await self.get_state()
+            if state:
+                server.send(json.dumps({
+                    "type": "state",
+                    "telemetry": self._redact_ws_telemetry(state, attachment),
+                    "source": "initial",
+                }, separators=(",", ":")))
+            if attachment.get("role") == "admin" or attachment.get("can_gps", True):
+                for gps_msg in self._active_phone_gps(exclude_session=session_id):
+                    server.send(json.dumps(gps_msg, separators=(",", ":")))
             for fix in self._active_phone_gps(exclude_session=session_id):
                 server.send(json.dumps(fix, separators=(",", ":")))
         return Response(None, status=101, web_socket=client)
@@ -956,16 +951,13 @@ class RealtimeHub(DurableObject):
                         attachment["can_camera"] = True if role == "admin" else bool(auth_user.get("can_camera", True))
                         attachment["can_gps"] = True if role == "admin" else bool(auth_user.get("can_gps", True))
                         attachment["can_control"] = True if role == "admin" else bool(auth_user.get("can_control", True))
-                        attachment["must_change_password"] = bool(auth_user.get("must_change_password", False))
+                        attachment["must_change_password"] = False
                     attachment["rtc_auth_checked_at"] = int(time.time())
                     attachment["perm_checked_at"] = int(time.time())
                     ws.serializeAttachment(attachment)
                 except Exception:
                     ws.send(json.dumps({"type": "rtc_error", "error": "Camera authorization unavailable"}))
                     return
-            if attachment.get("must_change_password"):
-                ws.send(json.dumps({"type": "rtc_error", "error": "Password change required before using live channels"}))
-                return
             is_admin = str(attachment.get("role") or "user").lower() == "admin"
             if action == "phone_gps":
                 if not is_admin and not bool(attachment.get("can_gps", True)):
@@ -1012,9 +1004,6 @@ class RealtimeHub(DurableObject):
             auth_body = json.loads(str(await auth_response.text() or "{}"))
             auth_user = auth_body.get("user") if isinstance(auth_body, dict) else {}
             if isinstance(auth_user, dict):
-                if auth_user.get("must_change_password"):
-                    ws.send(json.dumps({"type": "command-error", "error": "Password change required before rover control"}))
-                    return
                 if str(auth_user.get("role") or "user").lower() != "admin" and not bool(auth_user.get("can_control", True)):
                     ws.send(json.dumps({"type": "command-error", "error": "Rover-control permission required"}))
                     return
@@ -1641,13 +1630,6 @@ class Default(WorkerEntrypoint):
             user = me_body.get("user") if isinstance(me_body, dict) else None
             if not isinstance(user, dict):
                 return self._json_response({"ok": False, "error": "Authentication required"}, 401)
-            if user.get("must_change_password"):
-                return self._json_response({
-                    "ok": False,
-                    "error": "Password change required before accessing the dashboard.",
-                    "code": "PASSWORD_CHANGE_REQUIRED",
-                    "must_change_password": True,
-                }, 403)
             if permission and str(user.get("role") or "user").lower() != "admin" and not bool(user.get(permission, True)):
                 label = "Camera" if permission == "can_camera" else ("GPS" if permission == "can_gps" else "Feature")
                 return self._json_response({"ok": False, "error": f"{label} access has been disabled by ADMIN"}, 403)

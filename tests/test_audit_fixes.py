@@ -74,14 +74,18 @@ captured.text().then(raw => process.stdout.write(raw));
         self.assertIn('<dimension ref="A1:AB2"/>', res.stdout)
         self.assertIn('<autoFilter ref="A1:AB2"/>', res.stdout)
 
-    def test_force_password_change_guards_against_concurrent_poll_401_race(self):
+    def test_temporary_onboarding_password_gate_removed_and_do_retry_present(self):
         fleet = (PUBLIC / "fleet-panel.js").read_text(encoding="utf-8")
         uac = (PUBLIC / "user-access-control.js").read_text(encoding="utf-8")
         app_js = (PUBLIC / "app.js").read_text(encoding="utf-8")
         worker_py = (ROOT / "src" / "worker.py").read_text(encoding="utf-8")
-        self.assertIn("me.must_change_password", fleet)
+        app_py = (ROOT / "src" / "app.py").read_text(encoding="utf-8")
+        self.assertNotIn("showForcePasswordModal", uac)
+        self.assertNotIn("TEMP RESET PENDING", uac)
+        self.assertNotIn("newMustChange", uac)
+        self.assertNotIn("PASSWORD_CHANGE_REQUIRED", worker_py)
+        self.assertNotIn("PASSWORD_CHANGE_REQUIRED", app_py)
         self.assertIn("__defenxAuthRedirectHold", fleet)
-        self.assertIn("window.__defenxAuthRedirectHold = true", uac)
         self.assertIn("if(window.__defenxAuthRedirectHold)return r", app_js)
         self.assertIn("window.__defenxLatestAuditLogs", app_js)
         self.assertIn("for _attempt in range(2):", worker_py)

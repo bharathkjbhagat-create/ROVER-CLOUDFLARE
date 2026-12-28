@@ -166,8 +166,7 @@
         '<label><input id="newCamera" type="checkbox" checked> Live camera</label>' +
         '<label><input id="newGps" type="checkbox" checked> GPS access</label>' +
         '<label><input id="newDevices" type="checkbox" checked> My Devices</label>' +
-        '<label><input id="newActivity" type="checkbox" checked> Recent activity</label>' +
-        '<label><input id="newMustChange" type="checkbox" checked> Require password change on first login</label>';
+        '<label><input id="newActivity" type="checkbox" checked> Recent activity</label>';
     }
     const hiddenLegacy = document.createElement("input");
     hiddenLegacy.type = "checkbox";
@@ -389,86 +388,14 @@
       recentCard.hidden = !canAct;
       recentCard.setAttribute("aria-hidden", String(!canAct));
     }
-    if (!isAdmin && canAct && !user.must_change_password) {
+    if (!isAdmin && canAct) {
       refreshRecentActivity();
     } else if (!canAct && userActivityTimer) {
       clearInterval(userActivityTimer);
       userActivityTimer = null;
     }
 
-    // Force Password Change Modal on temporary passwords.
-    if (user.must_change_password) showForcePasswordModal(user);
-    else $("forcePasswordModal")?.remove();
-  }
-
-  function showForcePasswordModal(user) {
-    if ($("forcePasswordModal")) return;
-    const modal = document.createElement("div");
-    modal.id = "forcePasswordModal";
-    modal.className = "modal forcePasswordModal";
-    modal.setAttribute("role", "dialog");
-    modal.setAttribute("aria-modal", "true");
-    modal.innerHTML =
-      '<div class="modalbox">' +
-        '<div class="modalhead"><b>PASSWORD CHANGE REQUIRED</b></div>' +
-        '<p class="forcePwNote">You signed in with a temporary password for <b>' + esc(user.username) + '</b>. You must set a new personal password (10+ characters) before accessing DEFENX.</p>' +
-        '<label>CURRENT / TEMPORARY PASSWORD</label>' +
-        '<input id="forceCurPw" type="password" autocomplete="current-password" placeholder="Enter temporary password">' +
-        '<label>NEW PASSWORD (MIN 10 CHARACTERS)</label>' +
-        '<input id="forceNewPw" type="password" autocomplete="new-password" placeholder="Choose a strong new password">' +
-        '<label>CONFIRM NEW PASSWORD</label>' +
-        '<input id="forceConfPw" type="password" autocomplete="new-password" placeholder="Confirm new password">' +
-        '<div id="forcePwMsg" class="formmsg"></div>' +
-        '<div class="forcePwActions">' +
-          '<button type="button" id="forcePwSubmitBtn">SET NEW PASSWORD &amp; CONTINUE</button>' +
-          '<button type="button" id="forcePwLogoutBtn" class="mini dangerMini">SIGN OUT</button>' +
-        '</div>' +
-      '</div>';
-    document.body.appendChild(modal);
-    attachPasswordTogglesDeep(modal);
-    $("forcePwLogoutBtn")?.addEventListener("click", async () => {
-      await fetch("/api/logout", { method: "POST", credentials: "same-origin" });
-      sessionStorage.removeItem("rover_user");
-      location.replace("/login.html");
-    });
-    $("forcePwSubmitBtn")?.addEventListener("click", async () => {
-      const btn = $("forcePwSubmitBtn");
-      const cur = $("forceCurPw").value;
-      const npw = $("forceNewPw").value;
-      const cpw = $("forceConfPw").value;
-      if (!cur) { setText("forcePwMsg", "Enter your temporary password."); return; }
-      if (npw.length < 10) { setText("forcePwMsg", "New password must be at least 10 characters."); return; }
-      if (npw !== cpw) { setText("forcePwMsg", "Passwords do not match."); return; }
-      if (npw === cur) { setText("forcePwMsg", "New password must differ from temporary password."); return; }
-      btn.disabled = true;
-      btn.textContent = "SAVING…";
-      setText("forcePwMsg", "");
-      window.__defenxAuthRedirectHold = true;
-      try {
-        const r = await api("/api/password/change", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ display_name: user.display_name || user.username, current_password: cur, new_password: npw }),
-        });
-        const d = await r.json();
-        if (!r.ok || !d.ok) {
-          window.__defenxAuthRedirectHold = false;
-          setText("forcePwMsg", d.error || "Could not update password.");
-          btn.disabled = false;
-          btn.textContent = "SET NEW PASSWORD & CONTINUE";
-          return;
-        }
-        try { sessionStorage.setItem("defenx_tab_auth", "1"); } catch (_) {}
-        if (d.user) bridge().setMe?.(d.user);
-        setText("forcePwMsg", "Password updated. Loading dashboard…");
-        location.replace("/");
-      } catch (_) {
-        window.__defenxAuthRedirectHold = false;
-        setText("forcePwMsg", "Connection error. Please retry.");
-        btn.disabled = false;
-        btn.textContent = "SET NEW PASSWORD & CONTINUE";
-      }
-    });
+    $("forcePasswordModal")?.remove();
   }
 
   async function submitProfileUpdate() {
@@ -513,7 +440,7 @@
 
   async function refreshRecentActivity() {
     const me = bridge().getMe?.();
-    if (!me || me.role === "admin" || me.can_activity === false || me.must_change_password) return;
+    if (!me || me.role === "admin" || me.can_activity === false) return;
     const el = $("recentActivity");
     if (!el) return;
     try {
@@ -629,7 +556,7 @@
         '<div><small>STATUS</small><b class="' + (user.enabled && !user.temporarily_disabled ? "statusGood" : "statusWarn") + '">' + esc(statusLabel) + '</b></div>' +
         '<div><small>LAST LOGIN</small><b>' + esc(lastLogin) + '</b></div>' +
         '<div><small>LIVE SESSIONS</small><b>' + activeSessions + '</b></div>' +
-        '<div><small>PASSWORD STATUS</small><b>' + (user.must_change_password ? "TEMP RESET PENDING" : (user.password_configured === false ? "NOT SET" : "CONFIGURED")) + '</b></div>' +
+        '<div><small>PASSWORD STATUS</small><b>' + (user.password_configured === false ? "NOT SET" : "CONFIGURED") + '</b></div>' +
       '</div>' +
       (isAdminUser
         ? '<p class="muted">ADMIN has unrestricted access across all systems and cannot be disabled or deleted. Edit display name in My Profile.</p>'
@@ -709,10 +636,10 @@
     if (!showActionModal) return;
     const res = await showActionModal({
       title: "Reset Password for " + user.username,
-      message: "Set a temporary password (min 10 characters). User will be required to change it on next login.",
+      message: "Set a new password (min 10 characters). Active sessions will be revoked immediately.",
       fields: [
-        { name: "password", label: "New Temporary Password", type: "password", autocomplete: "new-password", validate: v => v.length >= 10 ? "" : "Minimum 10 characters required." },
-        { name: "confirm", label: "Confirm Temporary Password", type: "password", autocomplete: "new-password", validate: (v, all) => v === all.password ? "" : "Passwords do not match." },
+        { name: "password", label: "New Password", type: "password", autocomplete: "new-password", validate: v => v.length >= 10 ? "" : "Minimum 10 characters required." },
+        { name: "confirm", label: "Confirm Password", type: "password", autocomplete: "new-password", validate: (v, all) => v === all.password ? "" : "Passwords do not match." },
       ],
       confirmText: "Reset Password",
     });
@@ -720,12 +647,12 @@
     const r = await api("/api/users/" + encodeURIComponent(user.id) + "/reset-password", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ password: res.password, must_change_password: true }),
+      body: JSON.stringify({ password: res.password, must_change_password: false }),
     });
     const d = await r.json();
-    setText("userMsg", r.ok ? ("Temporary password set for " + user.username + ". Active sessions revoked.") : (d.error || "Password reset failed."));
+    setText("userMsg", r.ok ? ("Password updated for " + user.username + ". Active sessions revoked.") : (d.error || "Password reset failed."));
     if (r.ok) {
-      user.must_change_password = d.must_change_password !== false;
+      user.must_change_password = false;
       user.password_configured = true;
       renderUserInspector(user, d.db_connected !== false);
       await loadUsersPanel();
@@ -781,7 +708,7 @@
       can_gps: $("newGps")?.checked !== false,
       can_devices: $("newDevices")?.checked !== false,
       can_activity: $("newActivity")?.checked !== false,
-      must_change_password: $("newMustChange")?.checked !== false,
+      must_change_password: false,
     };
     if (btn) btn.disabled = true;
     try {
@@ -987,7 +914,7 @@
     applyUser(user);
     if (user?.role === "admin") {
       refreshAuditCacheAndDashboard();
-    } else if (user && user.can_activity !== false && !user.must_change_password) {
+    } else if (user && user.can_activity !== false) {
       refreshRecentActivity();
       if (!userActivityTimer) userActivityTimer = setInterval(refreshRecentActivity, 15000);
     }

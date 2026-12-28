@@ -841,16 +841,6 @@ _PASSWORD_CHANGE_ALLOWED_PATHS = {
 
 @app.before_request
 def enforce_password_change_on_first_login():
-    if not request.path.startswith("/api/") or request.path in _PASSWORD_CHANGE_ALLOWED_PATHS:
-        return None
-    u = current_user()
-    if u and u.get("must_change_password"):
-        return jsonify({
-            "ok": False,
-            "error": "Password change required before accessing the dashboard.",
-            "code": "PASSWORD_CHANGE_REQUIRED",
-            "must_change_password": True,
-        }), 403
     return None
 
 @app.after_request
@@ -1294,6 +1284,8 @@ def ensure_db():
                     stage = "remove_revoked_user_anirudh"
                     cur.execute("DELETE FROM user_access_controls WHERE user_id IN (SELECT id FROM users WHERE UPPER(username)='ANIRUDH')")
                     cur.execute("DELETE FROM users WHERE UPPER(username)='ANIRUDH'")
+                    stage = "clear_onboarding_password_flags"
+                    cur.execute("UPDATE user_access_controls SET must_change_password=FALSE WHERE must_change_password IS TRUE")
                     stage = "find_default_device"
                     cur.execute("SELECT id FROM devices WHERE device_code=%s", ("ROVER-01",))
                     if not cur.fetchone():
@@ -1367,7 +1359,7 @@ def _build_public_user(row, include_admin_meta=False):
         "can_devices": True if is_admin else bool(row.get("can_devices", True)),
         "can_activity": True if is_admin else bool(row.get("can_activity", True)),
         "can_manage_users": True if is_admin else False,
-        "must_change_password": False if is_admin else bool(row.get("must_change_password", False)),
+        "must_change_password": False,
         "created_at": _iso_or_none(row.get("created_at")),
         "last_login_at": _iso_or_none(row.get("last_login_at")),
     }
@@ -2097,8 +2089,6 @@ def me():
 @require_login
 def bootstrap():
     u=current_user()
-    if u.get("must_change_password"):
-        return jsonify({"ok":True,"user":u,"password_change_required":True,"telemetry":None,"db_connected":db_available()})
     snapshot = read_shared_live_state(force=True)
     if snapshot:
         apply_shared_live_state(snapshot)
@@ -2603,7 +2593,7 @@ def profile():
                 if not safe_check_password_hash(row["password_hash"], current_password):
                     return jsonify({"ok": False, "error": "Current password is incorrect."}), 403
                 if _safe_equal(current_password, new_password):
-                    return jsonify({"ok": False, "error": "New password must differ from your current or temporary password."}), 400
+                    return jsonify({"ok": False, "error": "New password must differ from your current password."}), 400
                 cur.execute(
                     "UPDATE users SET display_name=%s,password_hash=%s,auth_version=auth_version+1 WHERE id=%s",
                     (display_name, generate_password_hash(new_password), u["id"]),
@@ -2745,7 +2735,6 @@ def create_user():
     can_gps = bool(data.get("can_gps", True))
     can_devices = bool(data.get("can_devices", True))
     can_activity = bool(data.get("can_activity", True))
-    must_change_password = bool(data.get("must_change_password", True))
     new_id = str(uuid.uuid4())
     try:
         with get_db() as conn:
@@ -2760,8 +2749,8 @@ def create_user():
                     cur, new_id,
                     can_camera=can_camera, can_gps=can_gps,
                     can_devices=can_devices, can_activity=can_activity,
-                    must_change_password=must_change_password,
-                    password_origin="admin_reset" if must_change_password else "existing",
+                    must_change_password=False,
+                    password_origin="existing",
                 )
         audit("USER_CREATED", f"Created user {username} ({display_name})", actor)
         return jsonify({"ok": True, "id": new_id})
@@ -2927,7 +2916,6 @@ def revoke_user_session(user_id):
 def reset_password(user_id):
     data = request.get_json(silent=True) or {}
     password = str(data.get("password", ""))
-    must_change = bool(data.get("must_change_password", data.get("temporary", True)))
     if len(password) < 10:
         return jsonify({"ok": False, "error": "Password must be at least 10 characters"}), 400
     actor = current_user()
@@ -2977,16 +2965,16 @@ def reset_password(user_id):
                 stage = "update_access_controls"
                 _upsert_user_access_controls(
                     cur, target["id"],
-                    must_change_password=must_change,
+                    must_change_password=False,
                     password_origin="admin_reset",
                 )
         _realtime_call("revoke_user", str(target["id"]), str(target["username"]).upper(), int(time.time() * 1000))
         audit(
             "PASSWORD_RESET",
-            f"Reset {'temporary ' if must_change else ''}password for {target['username']}",
+            f"Reset password for {target['username']}",
             actor,
         )
-        return jsonify({"ok": True, "db_connected": True, "must_change_password": must_change})
+        return jsonify({"ok": True, "db_connected": True, "must_change_password": False})
     except Exception as exc:
         mark_db_unavailable()
         err_code = _database_error_code(exc)

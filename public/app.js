@@ -1482,7 +1482,6 @@ window.__defenxAppBridge={api,showActionModal,setText,esc,sendCommand,loadAudit,
 try{
 await loadBootstrap();
 window.DEFENX_ACCESS_CONTROL?.onBoot?.(me);
-if(me&&me.must_change_password)return;
 await loadLastKnownLocation();
 loadMapAsync();
 connectRealtime();

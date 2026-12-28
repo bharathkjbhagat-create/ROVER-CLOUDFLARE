@@ -118,16 +118,16 @@ def run_e2e():
                 page.click("#inspSaveBtn")
                 page.wait_for_function("() => document.getElementById('userMsg')?.textContent?.includes('Permissions saved')", timeout=8000)
 
-                # Select DHANUSH and reset temporary password
+                # Select DHANUSH and reset password directly (no temporary onboarding gate)
                 dha_val = page.locator("#adminUserSelect option", has_text="DHANUSH").get_attribute("value")
                 page.select_option("#adminUserSelect", dha_val)
                 page.click("#inspResetPwBtn")
                 page.wait_for_selector("#defenxActionDialog input[type='password']", timeout=5000)
                 pw_fields = page.locator("#defenxActionDialog input[type='password']")
-                pw_fields.nth(0).fill("Dhanush-Temp-999!")
-                pw_fields.nth(1).fill("Dhanush-Temp-999!")
+                pw_fields.nth(0).fill("Dhanush-Direct-999!")
+                pw_fields.nth(1).fill("Dhanush-Direct-999!")
                 page.click("#defenxActionDialog button[type='submit']")
-                page.wait_for_function("() => document.getElementById('userMsg')?.textContent?.includes('Temporary password set')", timeout=8000)
+                page.wait_for_function("() => document.getElementById('userMsg')?.textContent?.includes('Password updated')", timeout=8000)
 
                 # Verify Audit Log & CSV/Excel/PDF exports exist, then close Admin Panel & log out
                 page.click("#auditTabBtn")
@@ -140,20 +140,15 @@ def run_e2e():
                 assert "/login.html" in page.url
                 ctx.close()
 
-                # -------- 2. DHANUSH Desktop Forced Password Change + Standard View --------
+                # -------- 2. DHANUSH Desktop Direct Login (No Temporary Modal) + Standard View --------
                 ctx2 = browser.new_context(viewport={"width": 1280, "height": 840})
                 p2 = ctx2.new_page()
                 p2.goto(base + "/login.html", wait_until="domcontentloaded")
                 p2.fill("#desktop-username", "DHANUSH")
-                p2.fill("#desktop-password", "Dhanush-Temp-999!")
+                p2.fill("#desktop-password", "Dhanush-Direct-999!")
                 p2.click("#desktop-submit")
-                p2.wait_for_selector("#forcePasswordModal", timeout=10000)
-                p2.fill("#forceCurPw", "Dhanush-Temp-999!")
-                p2.fill("#forceNewPw", "Dhanush-New-2026!!")
-                p2.fill("#forceConfPw", "Dhanush-New-2026!!")
-                p2.click("#forcePwSubmitBtn")
-                p2.wait_for_load_state("domcontentloaded")
                 p2.wait_for_selector("#controlPanel #emergencyStopBtn", timeout=10000)
+                assert p2.locator("#forcePasswordModal").count() == 0, "Temporary onboarding modal must be removed"
 
                 # Verify admin sections hidden completely
                 assert not p2.locator("#adminBtn").is_visible()
