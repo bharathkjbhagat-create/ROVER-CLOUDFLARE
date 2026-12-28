@@ -16,6 +16,36 @@ from app import app, LEGACY_AUTH_ENABLED, LEGACY_AUTH_URL, SESSION_SECRET, ADMIN
 from face_enrollment_store import FaceEnrollmentStore
 
 
+def _worker_env_value(env, name, default=""):
+    try:
+        value = getattr(env, name)
+        return str(value if value is not None else default)
+    except Exception:
+        return default
+
+
+def _sync_worker_secret_from_env(env):
+    """Synchronize Flask's session signing key with live Worker/DO bindings."""
+    secret = _worker_env_value(env, "SESSION_SECRET")
+    if not secret:
+        seed = (
+            _worker_env_value(env, "ROVER_DEVICE_TOKEN")
+            or _worker_env_value(env, "ADMIN_PASSWORD")
+            or _worker_env_value(env, "ADMIN_PASSWORD_HASH")
+            or _worker_env_value(env, "FRIEND_MAHANTESH_PASSWORD_HASH")
+            or _worker_env_value(env, "FRIEND_DHANUSH_PASSWORD_HASH")
+            or _worker_env_value(env, "FRIEND_MAMALESHWAR_PASSWORD_HASH")
+            or _worker_env_value(env, "FRIEND_MAMLESHWAR_PASSWORD_HASH")
+            or _worker_env_value(env, "FRIEND4_PASSWORD_HASH")
+        )
+        if seed:
+            secret = "defenx-session-" + hashlib.sha256(seed.encode("utf-8")).hexdigest()
+    if secret:
+        app.secret_key = secret
+        return True
+    return False
+
+
 class RealtimeHub(DurableObject):
     """Single authoritative live-state hub for DEFENX.
 
@@ -568,7 +598,9 @@ class RealtimeHub(DurableObject):
 
             # Validate the signed Flask session before exposing live telemetry.
             try:
-                from app import app
+                import app as rover_app
+                rover_app.sync_worker_bindings(self.env)
+                _sync_worker_secret_from_env(self.env)
                 session_cookie = None
                 for part in cookie.split(";"):
                     name, sep, value = part.strip().partition("=")
@@ -905,12 +937,16 @@ class RealtimeHub(DurableObject):
                         {"method": "GET", "headers": {"Cookie": cookie, "Accept": "application/json"}},
                     )
                     auth_response = await self.ctx.exports.Default.fetch(auth_request)
-                    if int(auth_response.status) >= 400:
+                    auth_status = int(auth_response.status)
+                    if auth_status in {401, 403}:
                         ws.send(json.dumps({"type": "session-revoked", "error": "Authentication expired"}))
                         try:
                             ws.close(4001, "Authentication expired")
                         except Exception:
                             pass
+                        return
+                    if auth_status >= 400:
+                        ws.send(json.dumps({"type": "rtc_error", "error": "Authorization check temporarily unavailable"}))
                         return
                     auth_body = json.loads(str(await auth_response.text() or "{}"))
                     auth_user = auth_body.get("user") if isinstance(auth_body, dict) else None
@@ -962,12 +998,16 @@ class RealtimeHub(DurableObject):
                 },
             )
             auth_response = await self.ctx.exports.Default.fetch(auth_request)
-            if int(auth_response.status) >= 400:
+            auth_status = int(auth_response.status)
+            if auth_status in {401, 403}:
                 ws.send(json.dumps({"type": "command-error", "error": "Authentication expired"}))
                 try:
                     ws.close(4001, "Authentication expired")
                 except Exception:
                     pass
+                return
+            if auth_status >= 400:
+                ws.send(json.dumps({"type": "command-error", "error": "Authorization check temporarily unavailable"}))
                 return
             auth_body = json.loads(str(await auth_response.text() or "{}"))
             auth_user = auth_body.get("user") if isinstance(auth_body, dict) else {}
@@ -1064,11 +1104,7 @@ class Default(WorkerEntrypoint):
 
     @staticmethod
     def _env_value(env, name, default=""):
-        try:
-            value = getattr(env, name)
-            return str(value if value is not None else default)
-        except Exception:
-            return default
+        return _worker_env_value(env, name, default)
 
     @staticmethod
     def _normalize_login(value):
@@ -1076,22 +1112,7 @@ class Default(WorkerEntrypoint):
 
     def _configure_app_secret(self):
         """Synchronize Flask's signing key with the live Worker bindings."""
-        secret = self._env_value(self.env, "SESSION_SECRET")
-        if not secret:
-            seed = (
-                self._env_value(self.env, "ROVER_DEVICE_TOKEN")
-                or self._env_value(self.env, "ADMIN_PASSWORD")
-                or self._env_value(self.env, "ADMIN_PASSWORD_HASH")
-                or self._env_value(self.env, "FRIEND_MAHANTESH_PASSWORD_HASH")
-                or self._env_value(self.env, "FRIEND_DHANUSH_PASSWORD_HASH")
-                or self._env_value(self.env, "FRIEND4_PASSWORD_HASH")
-            )
-            if seed:
-                secret = "defenx-session-" + hashlib.sha256(seed.encode("utf-8")).hexdigest()
-        if secret:
-            app.secret_key = secret
-            return True
-        return False
+        return _sync_worker_secret_from_env(self.env)
 
     @staticmethod
     def _make_user(username, role, display_name=None, can_manage_users=False, user_id=None):
