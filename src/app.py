@@ -4,9 +4,9 @@ from pathlib import Path
 from datetime import datetime, timezone, timedelta
 from werkzeug.security import check_password_hash as _werkzeug_check_password_hash
 
-# Cloudflare's Pyodide runtime does not expose hashlib.pbkdf2_hmac.
-# Implement PBKDF2-HMAC-SHA256 using supported HMAC/SHA256 operations.
-_PBKDF2_ITERATIONS = 600_000
+# Cloudflare's Pyodide runtime does not expose hashlib.pbkdf2_hmac, and the
+# Workers Web Crypto API (workerd) hard-caps PBKDF2 deriveBits at 100,000 iterations.
+_PBKDF2_ITERATIONS = 100_000
 
 
 def _pbkdf2_sha256(password, salt, iterations):
@@ -14,7 +14,7 @@ def _pbkdf2_sha256(password, salt, iterations):
     salt_bytes = str(salt).encode("utf-8")
 
     # In Cloudflare's Pyodide runtime, use platform Web Crypto PBKDF2.
-    # This avoids 600,000 interpreted Python HMAC rounds and stays within
+    # This avoids 100,000 interpreted Python HMAC rounds and stays within
     # the Workers CPU budget.
     try:
         from pyodide.ffi import run_sync, to_js
@@ -81,7 +81,7 @@ def check_password_hash(pwhash, password):
                 return False
             actual = _pbkdf2_sha256(password, salt, iterations)
             return hmac.compare_digest(actual, expected)
-    except (TypeError, ValueError, AttributeError):
+    except Exception:
         return False
     try:
         return bool(_werkzeug_check_password_hash(str(pwhash), str(password)))
@@ -2942,8 +2942,22 @@ def reset_password(user_id):
 
     try:
         password_hash = generate_password_hash(password)
+    except Exception as exc:
+        print(f"DEFENX password hash generation failed: {type(exc).__name__}")
+        return jsonify({
+            "ok": False,
+            "db_connected": True,
+            "error_class": type(exc).__name__,
+            "stage": "hash_password",
+            "error": "Password hashing failed on runtime. No password change was made.",
+        }), 500
+
+    stage = "connect"
+    try:
         with get_db() as conn:
+            conn.autocommit = False
             with conn.cursor(row_factory=_dict_row_factory()) as cur:
+                stage = "lookup_user"
                 cur.execute(
                     """SELECT id,username FROM users
                        WHERE id::text=%s OR UPPER(username)=UPPER(%s)
@@ -2955,10 +2969,12 @@ def reset_password(user_id):
                 if not target:
                     return jsonify({"ok": False, "error": "The selected account no longer exists in PostgreSQL. Refresh the user list and try again."}), 404
 
+                stage = "update_password_hash"
                 cur.execute(
                     "UPDATE users SET password_hash=%s,auth_version=auth_version+1 WHERE id=%s",
                     (password_hash, target["id"]),
                 )
+                stage = "update_access_controls"
                 _upsert_user_access_controls(
                     cur, target["id"],
                     must_change_password=must_change,
@@ -2973,10 +2989,14 @@ def reset_password(user_id):
         return jsonify({"ok": True, "db_connected": True, "must_change_password": must_change})
     except Exception as exc:
         mark_db_unavailable()
-        print(f"DEFENX password reset persistence failed: {type(exc).__name__}")
+        err_code = _database_error_code(exc)
+        print(f"DEFENX password reset persistence failed: class={type(exc).__name__}; stage={stage}; sqlstate={err_code or 'unavailable'}")
         return jsonify({
             "ok": False,
             "db_connected": False,
+            "error_class": type(exc).__name__,
+            "error_code": err_code,
+            "stage": stage,
             "error": "PostgreSQL could not save the password. No password change was confirmed; retry after the database reconnects."
         }), 503
 

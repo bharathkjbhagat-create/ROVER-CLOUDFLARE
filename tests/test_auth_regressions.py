@@ -24,7 +24,8 @@ class CloudflarePbkdf2CompatibilityTests(unittest.TestCase):
         with patch.object(rover_app.hashlib, "pbkdf2_hmac",
                           side_effect=AttributeError("not available"), create=True):
             encoded = rover_app.generate_password_hash("correct horse battery staple")
-            self.assertTrue(encoded.startswith("pbkdf2:sha256:600000$"))
+            self.assertEqual(rover_app._PBKDF2_ITERATIONS, 100_000)
+            self.assertTrue(encoded.startswith("pbkdf2:sha256:100000$"))
             self.assertTrue(rover_app.safe_check_password_hash(
                 encoded, "correct horse battery staple"
             ))
