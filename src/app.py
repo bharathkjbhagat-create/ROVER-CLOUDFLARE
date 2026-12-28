@@ -1285,7 +1285,11 @@ def ensure_db():
                     cur.execute("DELETE FROM user_access_controls WHERE user_id IN (SELECT id FROM users WHERE UPPER(username)='ANIRUDH')")
                     cur.execute("DELETE FROM users WHERE UPPER(username)='ANIRUDH'")
                     stage = "clear_onboarding_password_flags"
-                    cur.execute("UPDATE user_access_controls SET must_change_password=FALSE WHERE must_change_password IS TRUE")
+                    cur.execute(
+                        """UPDATE user_access_controls
+                           SET must_change_password=FALSE, disabled_until=NULL
+                           WHERE must_change_password IS TRUE OR disabled_until IS NOT NULL"""
+                    )
                     stage = "find_default_device"
                     cur.execute("SELECT id FROM devices WHERE device_code=%s", ("ROVER-01",))
                     if not cur.fetchone():
@@ -1334,8 +1338,7 @@ def _iso_or_none(value):
 
 
 def _is_temporarily_disabled(row):
-    dt = _parse_iso_datetime(row.get("disabled_until"))
-    return bool(dt and dt > datetime.now(timezone.utc))
+    return False
 
 
 def _build_public_user(row, include_admin_meta=False):
@@ -1343,16 +1346,14 @@ def _build_public_user(row, include_admin_meta=False):
     is_admin = role == "admin"
     username = str(row.get("username") or "").strip()
     display_name = str(row.get("display_name") or (ADMIN_DISPLAY_NAME if is_admin else username) or username).strip()
-    disabled_until_dt = _parse_iso_datetime(row.get("disabled_until"))
-    temp_disabled = bool(disabled_until_dt and disabled_until_dt > datetime.now(timezone.utc))
     data = {
         "id": str(row.get("id") or ""),
         "username": username,
         "display_name": display_name,
         "role": "admin" if is_admin else "user",
         "enabled": bool(row.get("enabled", True)),
-        "disabled_until": disabled_until_dt.isoformat() if temp_disabled else None,
-        "temporarily_disabled": temp_disabled,
+        "disabled_until": None,
+        "temporarily_disabled": False,
         "can_control": True if is_admin else bool(row.get("can_control", True)),
         "can_camera": True if is_admin else bool(row.get("can_camera", True)),
         "can_gps": True if is_admin else bool(row.get("can_gps", True)),
@@ -2796,30 +2797,7 @@ def update_user(user_id):
             can_gps = True if role == "admin" else bool(data.get("can_gps", target.get("can_gps", True)))
             can_devices = True if role == "admin" else bool(data.get("can_devices", target.get("can_devices", True)))
             can_activity = True if role == "admin" else bool(data.get("can_activity", target.get("can_activity", True)))
-            disabled_until = _UNSET
-            if "disable_minutes" in data:
-                try:
-                    mins = int(data.get("disable_minutes") or 0)
-                except (TypeError, ValueError):
-                    return jsonify({"ok": False, "error": "Invalid disable_minutes value"}), 400
-                if role == "admin" and mins > 0:
-                    return jsonify({"ok": False, "error": "Cannot temporarily disable ADMIN"}), 400
-                disabled_until = (datetime.now(timezone.utc) + timedelta(minutes=mins)) if mins > 0 else None
-            elif "disabled_until" in data:
-                raw_du = data.get("disabled_until")
-                if raw_du in (None, ""):
-                    disabled_until = None
-                else:
-                    parsed_du = _parse_iso_datetime(raw_du)
-                    if not parsed_du:
-                        return jsonify({"ok": False, "error": "Invalid disabled_until timestamp"}), 400
-                    if role == "admin":
-                        return jsonify({"ok": False, "error": "Cannot temporarily disable ADMIN"}), 400
-                    disabled_until = parsed_du
-
-            deactivating = (not enabled) or (
-                disabled_until is not _UNSET and disabled_until is not None and disabled_until > datetime.now(timezone.utc)
-            )
+            deactivating = not enabled
             cur.execute(
                 """UPDATE users SET display_name=%s,enabled=%s,can_control=%s,can_manage_users=%s,
                           auth_version=auth_version + %s
@@ -2830,7 +2808,7 @@ def update_user(user_id):
                 cur, target["id"],
                 can_camera=can_camera, can_gps=can_gps,
                 can_devices=can_devices, can_activity=can_activity,
-                disabled_until=disabled_until,
+                disabled_until=None,
             )
             cur.execute(
                 """SELECT u.*,
@@ -2853,9 +2831,7 @@ def update_user(user_id):
         _realtime_call("push_user_permissions", str(target["id"]), str(target["username"]).upper(), updated_user)
     summary = (
         f"Updated {target['username']} (enabled={enabled}, cam={can_camera}, gps={can_gps}, "
-        f"ctrl={can_control}, dev={can_devices}, act={can_activity}"
-        + (f", disabled_until={updated_user.get('disabled_until')}" if updated_user.get("temporarily_disabled") else "")
-        + ")"
+        f"ctrl={can_control}, dev={can_devices}, act={can_activity})"
     )
     audit("PERMISSION_UPDATED" if not deactivating else "USER_DISABLED", summary, actor)
     return jsonify({"ok": True, "user": updated_user})

@@ -551,18 +551,22 @@ class CompleteRBACTests(unittest.TestCase):
             self.assertFalse(chg.get_json()["user"]["must_change_password"])
             self.assertEqual(mam_c.get("/api/telemetry").status_code, 200)
 
-            # 7. Temp disable + Revoke active session + Create & Delete custom user
+            # 7. Disable/Enable user + Revoke active session + Create & Delete custom user
             mah_id = next(uid for uid, u in self.db.users.items() if u["username"] == "MAHANTESH")
             self.assertEqual(admin_c.post(f"/api/users/{mah_id}/revoke-session").status_code, 200)
             self.assertEqual(mah_c.get("/api/me").status_code, 401)
 
-            temp_dis = admin_c.patch(f"/api/users/{dha_id}", json={"disable_minutes": 15})
-            self.assertEqual(temp_dis.status_code, 200)
-            self.assertTrue(temp_dis.get_json()["user"]["temporarily_disabled"])
+            disabled_resp = admin_c.patch(f"/api/users/{dha_id}", json={"enabled": False})
+            self.assertEqual(disabled_resp.status_code, 200)
+            self.assertFalse(disabled_resp.get_json()["user"]["enabled"])
+            self.assertFalse(disabled_resp.get_json()["user"]["temporarily_disabled"])
             self.assertEqual(dha_c.get("/api/me").status_code, 401)
             # Valid password returns 403 disabled; wrong password returns 401
             self.assertEqual(dha_c.post("/api/login", json={"username": "DHANUSH", "password": "Dhanush-Pass-2026!"}).status_code, 403)
             self.assertEqual(dha_c.post("/api/login", json={"username": "DHANUSH", "password": "WrongPassword99"}).status_code, 401)
+            re_enabled = admin_c.patch(f"/api/users/{dha_id}", json={"enabled": True})
+            self.assertEqual(re_enabled.status_code, 200)
+            self.assertTrue(re_enabled.get_json()["user"]["enabled"])
 
             # Create and delete custom user (ADMIN cannot be deleted)
             created = admin_c.post("/api/users", json={"username": "TEST_OP", "display_name": "Test Op", "password": "TestOp-Pass-2026!"})

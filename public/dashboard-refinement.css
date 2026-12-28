@@ -475,10 +475,6 @@ body.defenx-role-user .returnBaseControls {
   border-radius: 8px; padding: 10px 12px; margin-bottom: 12px; font-size: 12px;
   display: grid; gap: 4px;
 }
-.forcePasswordModal { z-index: 10200 !important; background: rgba(5, 10, 16, .88) !important; }
-.forcePwNote { font-size: 13px; color: #cddae6; line-height: 1.5; margin: 6px 0 12px; }
-.forcePwActions { display: flex; gap: 10px; margin-top: 12px; flex-wrap: wrap; }
-.forcePwActions > button:first-child { flex: 1 1 200px; }
 
 .userInspectorCard {
   background: rgba(10, 22, 34, .82);
@@ -514,8 +510,6 @@ body.defenx-role-user .returnBaseControls {
   font-size: 12px;
 }
 .inspectorActions { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
-.tempDisableGroup { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-.tempDisableGroup select { padding: 6px 8px; border-radius: 6px; background: #0d1a27; color: #eef5fb; border: 1px solid #35516a; }
 .permPill { display: inline-block; padding: 2px 6px; border-radius: 5px; font-size: 10px; font-weight: 800; }
 .permPill.on { background: rgba(33, 213, 164, .18); color: #52f2c3; border: 1px solid rgba(33, 213, 164, .4); }
 .permPill.off { background: rgba(255, 92, 108, .14); color: #ff8c98; border: 1px solid rgba(255, 92, 108, .35); }
@@ -535,5 +529,4 @@ body.defenx-role-user .returnBaseControls {
 @media (max-width: 720px) {
   .inspectorHeader select { width: 100%; }
   .emergencyControlRow { flex-direction: column; }
-  .forcePwActions { flex-direction: column; }
 }

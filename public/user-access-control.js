@@ -543,9 +543,7 @@
     }
     const isAdminUser = user.role === "admin";
     const dis = dbConnected === false || user.database_pending ? " disabled" : "";
-    const statusLabel = user.temporarily_disabled
-      ? "TEMP DISABLED UNTIL " + new Date(user.disabled_until).toLocaleString()
-      : (user.enabled ? "ACTIVE" : "DISABLED");
+    const statusLabel = user.enabled ? "ACTIVE" : "DISABLED";
     const lastLogin = user.last_login_at ? new Date(user.last_login_at).toLocaleString() : "Never";
     const activeSessions = Number(user.active_sessions || 0);
 
@@ -553,7 +551,7 @@
       '<div class="inspectorMetaGrid">' +
         '<div><small>USERNAME</small><b>' + esc(user.username) + '</b></div>' +
         '<div><small>ROLE</small><b>' + esc(isAdminUser ? "ADMIN (UNRESTRICTED)" : "STANDARD USER") + '</b></div>' +
-        '<div><small>STATUS</small><b class="' + (user.enabled && !user.temporarily_disabled ? "statusGood" : "statusWarn") + '">' + esc(statusLabel) + '</b></div>' +
+        '<div><small>STATUS</small><b class="' + (user.enabled ? "statusGood" : "statusWarn") + '">' + esc(statusLabel) + '</b></div>' +
         '<div><small>LAST LOGIN</small><b>' + esc(lastLogin) + '</b></div>' +
         '<div><small>LIVE SESSIONS</small><b>' + activeSessions + '</b></div>' +
         '<div><small>PASSWORD STATUS</small><b>' + (user.password_configured === false ? "NOT SET" : "CONFIGURED") + '</b></div>' +
@@ -577,15 +575,6 @@
             '<button type="button" id="inspResetPwBtn" class="mini"' + dis + '>RESET PASSWORD</button>' +
             '<button type="button" id="inspRevokeBtn" class="mini dangerMini"' + dis + '>REVOKE SESSIONS</button>' +
             '<button type="button" id="inspDeleteBtn" class="mini dangerMini"' + dis + '>DELETE ACCOUNT</button>' +
-          '</div>' +
-          '<div class="tempDisableGroup">' +
-            '<select id="inspTempMins"' + dis + '>' +
-              '<option value="15">Temp disable: 15 minutes</option>' +
-              '<option value="60">Temp disable: 1 hour</option>' +
-              '<option value="1440">Temp disable: 24 hours</option>' +
-              '<option value="0">Clear temporary disable</option>' +
-            '</select>' +
-            '<button type="button" id="inspTempApplyBtn" class="mini"' + dis + '>APPLY TEMP DISABLE</button>' +
           '</div>'
         ));
 
@@ -603,10 +592,6 @@
       });
       $("inspToggleBtn")?.addEventListener("click", async () => {
         await patchUser(user.id, { enabled: !user.enabled }, (user.enabled ? "Disabled " : "Enabled ") + user.username + ".");
-      });
-      $("inspTempApplyBtn")?.addEventListener("click", async () => {
-        const mins = Number($("inspTempMins").value || 0);
-        await patchUser(user.id, { disable_minutes: mins }, mins > 0 ? ("Temporarily disabled " + user.username + " for " + mins + " min.") : ("Cleared temporary disable for " + user.username + "."));
       });
       $("inspResetPwBtn")?.addEventListener("click", () => promptResetPassword(user));
       $("inspRevokeBtn")?.addEventListener("click", () => revokeUserSessions(user));
@@ -777,7 +762,7 @@
               ["DEV", u.can_devices !== false],
               ["ACT", u.can_activity !== false],
             ].map(([lbl, on]) => '<span class="permPill ' + (on ? "on" : "off") + '">' + lbl + '</span>').join(" ");
-        const st = u.temporarily_disabled ? "TEMP DISABLED" : (u.enabled ? "ENABLED" : "DISABLED");
+        const st = u.enabled ? "ENABLED" : "DISABLED";
         const last = u.last_login_at ? new Date(u.last_login_at).toLocaleString() : "Never";
         const btns = isAdm
           ? '<button class="mini" data-select-user="' + esc(u.id) + '">INSPECT</button>'
